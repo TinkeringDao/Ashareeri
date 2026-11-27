@@ -7,31 +7,26 @@ Ashareeri consolidates scattered, publicly available government disclosures—fr
 ## Core Principles
 
 - **Strictly Non-Partisan, Primary-Source Only:** No news aggregation, opinion, or editorial commentary. Every project, tender, road warranty, bill, legislative record, or public camera entry links directly to its authoritative upstream government record with exact retrieval and `as_of` dates. Official executive progress trackers are explicitly labeled as **Official Self-Reported Status** alongside independent statutory records.
-- **Follow the Taxpayer Rupee:** Connect legislative promises, Assembly Q&As, Government Orders (Administrative & Technical Sanctions), e-tenders, contractor Defect Liability Periods (DLP), treasury bill queues, physical/financial progress, audit reports, and judicial stay orders into one auditable timeline.
-- **Layman-First Map Exploration:** Seamless 3D globe-to-ward-to-street zoom built on **MapLibre GL JS v5**, **`@deck.gl/maplibre`**, and **OpenStreetMap PMTiles**—running with zero paid map API keys and crisp Malayalam (`name:ml`) labeling.
+- **Follow the Taxpayer Rupee:** Connect legislative promises, Assembly Q&As, Government Orders (Administrative & Technical Sanctions), e-tenders, contractor Defect Liability Periods (DLP), treasury bill queues, physical/financial progress, audit reports, corporate CSR, and judicial stay orders into one auditable timeline.
+- **Dual-Mode Layman + OSINT Experience:** Built on **MapLibre GL JS v5**, **`@deck.gl/maplibre`**, and **OpenStreetMap PMTiles** with zero paid map API keys—defaulting to a high-sunlight **Civic Daylight** interface with crisp Malayalam/English legibility and offering a 1-click **Tactical OSINT** dark-map mode.
 - **Passive Public Data & Zero Citizen PII:** All connectors access strictly unauthenticated, CAPTCHA-free public disclosures (RTI Act 2005 § 4, GODL-India, ODbL 1.0) with strict schema allowlisting to comply with India's Digital Personal Data Protection Act, 2023 (DPDP Act).
 
-## Verified Public Data Planes
+## Documentation
 
-See [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the complete verified endpoint catalog, licensing boundaries, and technical architecture.
-
-| Civic Plane | Primary Authoritative Sources | Granularity |
-|---|---|---|
-| **Local Self Government (LSGD) & Public Finance** | Kerala LSGD Plan Dashboard (`lsgkerala.gov.in/plandashboard/plan/`), Sulekha (`plan.lsgkerala.gov.in`), Bhuvan GeoMGNREGA (`nrega_phase2` + 3-stage photos), KSAD AIMS Audit Dashboard, CAG Kerala Audit Reports, Kerala DataHub, eGramSwaraj | 1,200 LSGIs, 23,612 gazetted wards, GPS asset level |
-| **Roads, Pothole Accountability & Public Works** | Kerala PWD iROADS vector tiles (`8,921` sections / `31,296 km`) + DLP API, Kerala PRICE 3.0 (`17,066+` DLP works, cost variances, bill queues), KIIFB GIS (`3,267` projects + `699` road corridors), PMGSY DRRP (`34,766` rural roads), e-Tenders Kerala (GePNIC), JJM, LIFE Mission, MPLADS, SBM-G | Individual road section, corridor, habitation, ward |
-| **Legislation, Government Orders, Courts & RTI** | 16th & 15th Kerala Legislative Assembly (`niyamasabha.org` bills, Q&As, Assurances, PAC reports), Digital Sansad JSON APIs, PRS India, LSGD & Finance GOs (`31,476+` orders), Kerala Gazette (Part I/Extraordinary), Kerala High Court Judgments (AWS Open Data Registry `WP(C)`/`PIL`), CMO Aggregate Grievance Dashboard, 3-Tier RTI Filing Router | State, 140 LACs, 20 PCs, Department, Project |
-| **OSM Basemap, Streetlamps, Public Cameras & Telemetry** | OpenStreetMap & Mapathon Keralam (`494,079` roads, `5,700` streetlamps, `1,034` LSGIs), K-SMART 2025 Delimitation Wards, ISRO Bhuvan OGC WMS (`254` Kerala layers), Nilaavu LED Streetlight MIS (`518,810` demands), Safe Kerala MVD AI Camera Registry (`726` units), KSPCB Real-Time AQI (`18` stations), K-Fi Free Wi-Fi (`2,023` hotspots), KSDMA/KSEB Dam Levels (`37` dams), NDMA SACHET CAP Alerts | Street, pole, camera coordinate, ward, river basin |
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Geospatial engine, Kerala 5-key Rosetta Stone, 4-stack Point-in-Polygon resolver, OCDS 1.1 ledger schema, and two-tier ingestion architecture.
+- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — Complete verified catalog of **70+ public Kerala & Union data sources** across 8 civic transparency planes (LSGD/Finance, Roads/Works/Tenders, Legislation/GOs/Courts/RTI, OSM/Streetlamps/Cameras/Telemetry, Essential Services [Education/Health/Supplyco/Power/Water/Mobility], Environment/Quarries/CRZ/Landslides/CSR/PSUs, and free Sentinel-2/Panoramax verification).
+- [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Dual-Mode (`Civic Daylight` + `Tactical OSINT`) tokens, WCAG AA/AAA & Okabe-Ito status system, political-hue neutrality firewall, and bilingual Malayalam/English typography rules.
 
 ## Phased Build Roadmap
 
 1. **Phase 1 — Ward & Road Accountability Map:** Zero-key MapLibre v5 globe-to-ward client, 5-key Kerala geographic Rosetta Stone, PII-scrubbed 2025 ward PMTiles, PWD iROADS + PRICE 3.0 DLP road accountability inspector, KIIFB project/corridor overlay, and Safe Kerala AI camera registry.
-2. **Phase 2 — LSGD & Rural Expenditure Ledger:** Daily LSGD Plan Dashboard & 15th Finance Commission sync, Sulekha project & DPC sanction index, Bhuvan GeoMGNREGA GPS assets, Nilaavu LED streetlight ward tracker, PMGSY rural roads, JJM/LIFE/MPLADS/SBM feeds, and KSAD/CAG audit links.
-3. **Phase 3 — Legislation, Promises, Legal Stays & RTI Workbench:** KLA bills/assurances/Q&As, LSGD & Finance GOs, Gazette index, AWS Open Data Kerala High Court `WP(C)`/`PIL` stay tracker, CMO aggregate grievance stats, and client-side RTI Section 6(1) drafter routed to State, K-SMART (Local Body), or Central RTI portals.
-4. **Phase 4 — India-Region Tender & Live Civic Telemetry Sync:** Automated India-egress sync for geo-fenced NIC/GePNIC/eGramSwaraj/KSDI feeds, MCA corporate contractor lookup (`data.gov.in`), and live KSPCB AQI / KSDMA dam / NDMA alert overlays.
+2. **Phase 2 — LSGD, Essential Services & Rural Expenditure Ledger:** Daily LSGD Plan Dashboard & 15th Finance Commission sync, Sulekha project & DPC sanction index, Bhuvan GeoMGNREGA GPS assets, Nilaavu LED streetlights, PMGSY rural roads, Sametham schools, eHealth/Supplyco/Irrigation/NWDP, JJM/LIFE/MPLADS/SBM, and KSAD/CAG audits.
+3. **Phase 3 — Legislation, Promises, Environment, Courts & RTI Workbench:** KLA bills/assurances/Q&As, LSGD & Finance GOs, Gazette index, NCSCM CRZ/wetlands, GSI landslides, DMG KOMPAS quarries, PARIVESH EC/FC, CSRXchange, CMDRF, AWS Open Data Kerala High Court `WP(C)`/`PIL` stays, Sentinel-2/Panoramax verification, and 3-tier client-side RTI Section 6(1) drafter.
+4. **Phase 4 — India-Region Tender & Live Civic Telemetry Sync:** Automated India-egress sync for geo-fenced NIC/GePNIC/eGramSwaraj/KSDI/UDISE+/IGR feeds, MCA corporate contractor lookup (`data.gov.in`), and live KSPCB AQI / KSDMA dam / NDMA alert overlays.
 
 ## Repository Status
 
-Ashareeri is currently transitioning from **Phase 0 (empirical public-data discovery & architecture specification)** into **Phase 1 implementation**. Contributions must follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+Ashareeri is currently transitioning from **Phase 0 (empirical public-data verification, architecture & design system specification)** into **Phase 1 implementation**. Contributions must follow [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
 ---
 
