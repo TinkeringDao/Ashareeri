@@ -17,13 +17,15 @@
 
 | File | Purpose |
 |---|---|
-| `ashareeri-mark.svg` | Primary full-color symbol for light surfaces (`Civic Daylight`) |
-| `ashareeri-mark-tactical.svg` | Reversed full-color symbol for dark surfaces (`Tactical OSINT`, optically thinned `4%`) |
+| `ashareeri-wordmark.svg` | Primary bespoke calligraphic full wordmark (`Civic Daylight`, pure vector paths, zero `<text>`) |
+| `ashareeri-wordmark-tactical.svg` | Reversed full calligraphic wordmark (`Tactical OSINT`, optically thinned `4%`) |
+| `ashareeri-wordmark-mono-black.svg` / `white.svg` | Monochrome full calligraphic wordmark variants |
+| `ashareeri-mark.svg` | Standalone `Humanist a` aperture icon for square avatars & badges (`Civic Daylight`) |
+| `ashareeri-mark-tactical.svg` | Reversed standalone `Humanist a` symbol (`Tactical OSINT`, optically thinned `4%`) |
 | `ashareeri-mark-small.svg` | Optical small-size cut (`16–32 px`, weighted `+14%` for browser favicons) |
 | `ashareeri-mark-mono-black.svg` / `white.svg` | Single-color print, watermark, and high-contrast monochrome uses |
-| `ashareeri-lockup-horizontal.svg` / `-tactical.svg` | Horizontal header and documentation lockups |
-| `ashareeri-motion-daylight.gif` / `-tactical.gif` | Animated reveal hero assets (20fps, exact Final Frame Contract) |
-| `ashareeri-motion.html` | Interactive standalone browser motion study (`1.7s` splash / `0.6s` header / `0.4×` slow-mo) |
+| `ashareeri-motion-daylight.gif` / `-tactical.gif` | Sequential calligraphic write-on hero GIFs (20fps, exact Final Frame Contract) |
+| `ashareeri-motion.html` | Interactive standalone browser motion study |
 | `../icons/` | Production `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `maskable-512.png`, `site.webmanifest` |
 
 ---

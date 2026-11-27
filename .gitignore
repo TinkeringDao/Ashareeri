@@ -16,9 +16,13 @@ build/
 .turbo/
 coverage/
 
+# Worktrees
+.worktrees/
+
 # Local data snapshots & geospatial caches
 data/raw/
 data/cache/
+apps/web/public/data/
 *.duckdb
 *.duckdb.wal
 *.sqlite
