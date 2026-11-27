@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ashareeri-motion-tactical.gif" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/ashareeri-motion-daylight.gif" />
+    <img src="assets/brand/ashareeri-motion-daylight.gif" alt="Ashareeri — Kerala Open Civic & Public-Expenditure Ledger" width="640" />
+  </picture>
+</p>
+
 # Ashareeri
 
 **Open-source civic transparency and public-expenditure geospatial ledger for Kerala, India.**
