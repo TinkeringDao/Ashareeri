@@ -7,7 +7,8 @@ Contributions that expand verified Kerala and India public-data connectors, impr
 - Read and follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) in all issues, pull requests, commit messages, and discussions.
 - Review [`LEGAL.md`](LEGAL.md) before submitting any data connector or map layer. Every data source must be publicly accessible without authentication bypass or CAPTCHA circumvention, and must cite its authoritative primary URL and license.
 - **Strict Non-Partisanship:** Never inject editorial commentary, unverified news articles, or political framing into code, schemas, or UI copy. Let primary government records and verifiable timestamps speak for themselves.
-- **Zero Citizen PII:** Never commit or ingest private citizen names, phone numbers, Aadhaar numbers, residential addresses, credentials, or private network addresses in code, fixtures, or logs.
+- **Zero Citizen PII & Zero Client Secrets:** Never commit or ingest private citizen names, phone numbers, Aadhaar numbers, individual PANs, residential addresses, private API credentials (`DATA_GOV_IN_API_KEY`, `VITE_*TOKEN*`), or private network addresses in code, fixtures, or logs. All text and upstream records must pass `@ashareeri/compliance`.
+- **Verified Field Checks & Corrections:** Submit ground-truth asset observations strictly via the **Verified Field Check** Issue/PR template using auto-blurred **Panoramax** UUIDs and controlled factual enums (zero free-text commentary; requires a signed **2-of-N District Verifier Quorum**). Submit repair updates or statutory disputes via the **Record Correction / DSA Art. 16** template.
 - Report security vulnerabilities or accidental PII exposures privately via [`SECURITY.md`](SECURITY.md).
 
 ## Pull Request Workflow

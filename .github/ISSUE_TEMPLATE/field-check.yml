@@ -1,0 +1,78 @@
+name: Verified Field Check (Ground-Truth Asset Observation)
+description: Submit a structured, Panoramax-blurred field observation to be reviewed by a 2-Verifier District Quorum. Zero free-text commentary permitted.
+title: "[Field Check]: "
+labels: ["field-check", "needs-verifier-quorum"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Strict Rules (`LEGAL.md`):**
+        - **Zero Free-Text Accusations:** Only controlled factual physical tags are accepted. Submissions containing commentary, individual names, phone numbers, or accusations are rejected automatically.
+        - **Zero Citizen PII:** Upload your street photo first to [Panoramax](https://api.panoramax.xyz/) so faces, vehicle number plates, and personal EXIF fields are irreversibly blurred before pasting the Photo UUID below.
+  - type: input
+    id: target_asset_id
+    attributes:
+      label: Target Official Asset / Project / Road Section ID
+      placeholder: "e.g. KPWD/EKM/SH/15/1 or KIIFB-PRJ-0412"
+    validations:
+      required: true
+  - type: dropdown
+    id: factual_tag
+    attributes:
+      label: Observed Physical Condition (Controlled Enum)
+      options:
+        - SURFACE_DAMAGED
+        - UNPAVED
+        - WORK_NOT_VISIBLE_AT_GPS
+        - STREETLIGHT_OUT
+        - WATERLOGGING
+        - IN_PROGRESS
+        - VERIFIED_INTACT
+    validations:
+      required: true
+  - type: input
+    id: coordinates
+    attributes:
+      label: Capture Coordinates (WGS84 lat, lon — must be within 50m of asset)
+      placeholder: "9.9818, 76.3001"
+    validations:
+      required: true
+  - type: input
+    id: captured_at
+    attributes:
+      label: Photo Capture Date (ISO 8601 UTC)
+      placeholder: "2026-11-27T09:30:00Z"
+    validations:
+      required: true
+  - type: dropdown
+    id: panoramax_host
+    attributes:
+      label: Panoramax Instance
+      options:
+        - api.panoramax.xyz
+        - panoramax.openstreetmap.fr
+    validations:
+      required: true
+  - type: input
+    id: panoramax_uuid
+    attributes:
+      label: Panoramax Picture UUID (Face & Plate Blur Ready)
+      placeholder: "550e8400-e29b-41d4-a716-446655440000"
+    validations:
+      required: true
+  - type: input
+    id: official_ticket_ref
+    attributes:
+      label: Optional Official PWD4U / K-SMART / RTI Reference ID
+      placeholder: "PWD4U-2026-88412"
+    validations:
+      required: false
+  - type: checkboxes
+    id: compliance_attestation
+    attributes:
+      label: Mandatory Legal & Privacy Attestations
+      options:
+        - label: I confirm the linked Panoramax photo has completed automatic face and vehicle license-plate blurring and contains zero private citizen PII.
+          required: true
+        - label: I confirm this submission contains strictly objective physical coordinates/tags with zero partisan or defamatory commentary.
+          required: true

@@ -57,6 +57,23 @@ ALL SOURCE CODE, PARSERS, MAPS, AND DOCUMENTATION PUBLISHED IN THIS REPOSITORY A
 
 ---
 
+## 7. Zero-Tracking Architecture, Edge-Transit Privacy (`GDPR Art. 13`), & Operator Notice (`§ 5 DDG` / `§ 18 MStV`)
+
+- **Zero Cookies, Zero Analytics, Self-Hosted Assets Only:** Any official public web deployment of Ashareeri must operate with **zero tracking cookies**, **zero client-side telemetry or analytics beacons**, **`Referrer-Policy: no-referrer`** (preventing outbound clicks to `.gov.in` portals from leaking which ward or project a citizen inspected), and **strictly self-hosted web fonts** (forbidding remote Google Fonts connections in accordance with *LG München I, 20.01.2022, Az. 3 O 17493/20*).
+- **Minimal Technical Edge Transit (`GDPR Art. 6(1)(f)`):** When served via static edge infrastructure (such as Cloudflare Pages and EU-jurisdiction Cloudflare R2 object storage, certified under the EU–U.S. Data Privacy Framework) or when fetching public map tiles (`OpenFreeMap`, `Esri World Imagery`, `AWS Terrarium`, `Panoramax`), transient client IP addresses are processed strictly in memory for TLS termination, HTTP Range delivery, and DDoS rate-limiting, with persistent visitor access logs disabled.
+- **Public Deployment Imprint (`§ 5 DDG` / `§ 18 Abs. 1 MStV`):** Pre-release staging builds operated from Germany remain access-restricted to closed verifier groups. Any publicly accessible instance operated from Germany displays a dedicated `/legal` provider notice (*Impressum* with a summonable *ladungsfähige Anschrift* and monitored electronic contact) alongside a dedicated `/privacy` disclosure (*Datenschutzerklärung*).
+
+---
+
+## 8. Peer-Verified Field Checks, Election-Silence Freeze (`RPA 1951 § 126`), & Notice-and-Action (`EU DSA Art. 6, 7 & 16`)
+
+- **Two-Column Truth Separation (Zero Editorial Adoption):** Community ground-truth observations (`Verified Field Check`) never overwrite upstream government disclosures (`Official Portal Record`). Both records are displayed side by side with explicit timestamps and provenance badges.
+- **Controlled Factual Enums & Mandatory Panoramax Anonymization:** Field checks accept **only** predefined physical condition enums (`SURFACE_DAMAGED`, `UNPAVED`, `WORK_NOT_VISIBLE_AT_GPS`, `STREETLIGHT_OUT`, `WATERLOGGING`, `IN_PROGRESS`, `VERIFIED_INTACT`), GPS coordinates within `50 m` of the asset, and picture UUIDs hosted on pinned **Panoramax** instances where irreversible AI face and vehicle license-plate blurring and EXIF stripping are verified. Free-text prose commentary is technically rejected at schema level (`BNS § 356` & German *Zueigenmachen* safeguard), and approved entries require a signed **2-of-N District Verifier Quorum** (`submitter != verifier_1 != verifier_2`).
+- **90-Day Staleness Decay & Election-Silence Freeze:** Field checks older than **90 days** or predating a newer official completion date automatically transition to `Historical — Needs Re-Verification`. Merging new field checks is frozen for any constituency inside a **48-hour pre-poll silence window** under Section 126 of India's Representation of the People Act, 1951.
+- **Notice-and-Action & Correction Procedure (`EU DSA Art. 16` — `<= 72h` Triage):** Any public authority, contractor, or citizen may submit a structured repair update, clerical correction, or legal notice via the repository's **Record Correction / DSA Art. 16** template (or privately via [`SECURITY.md`](./SECURITY.md) if personal data is involved). Substantiated notices receive provisional masking or correction within **72 hours**.
+
+---
+
 ## Addendum: German Statutory References (Applicable to Residents of Germany)
 
 For users, contributors, and maintainers residing or operating in Germany, the European Union directives and legal principles set forth above are implemented into German national law via the following corresponding statutory provisions:

@@ -29,6 +29,6 @@ All security testing and connector development must comply with [`LEGAL.md`](./L
 - **Passive Public Endpoints Only:** Never bypass authentication, CAPTCHAs, or rate limits on any government or third-party portal (`18 U.S.C. § 1030 (CFAA)`, India `IT Act, 2000 §§ 43, 66`).
 - **Zero Citizen PII:** Never include private individual details, phone numbers, Aadhaar numbers, or private IP cameras in issues, fixtures, or pull requests.
 
-## Disclosure Policy
+## Disclosure & Notice-and-Action SLA
 
-Reports are triaged upon receipt. Once a fix or redaction is verified and merged to `main`, coordinated disclosure is published via a GitHub Security Advisory.
+Reports are triaged upon receipt. Substantiated personal-data (PII) redaction requests and statutory **EU Digital Services Act (Art. 16)** notices receive provisional masking or correction within **72 hours**. Once a security fix or redaction is verified and merged to `main`, coordinated disclosure is published via a GitHub Security Advisory.

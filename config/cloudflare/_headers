@@ -1,0 +1,15 @@
+# Production Security & Privacy Headers for Cloudflare Pages (`apps/web/public/_headers`)
+# Enforces Zero Tracking, Zero Remote Google Fonts (LG Muenchen I Az. 3 O 17493/20),
+# and Zero Referer Leakage to upstream .gov.in portals.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Cross-Origin-Opener-Policy: same-origin
+  Permissions-Policy: accelerometer=(), autoplay=(), camera=(), display-capture=(), encrypted-media=(), fullscreen=(self), geolocation=(self), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), picture-in-picture=(), publickey-credentials-get=(), usb=(), browsing-topics=(), interest-cohort=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://server.arcgisonline.com https://s3.amazonaws.com https://tiles.mapterhorn.com https://api.panoramax.xyz https://panoramax.openstreetmap.fr; connect-src 'self' https://tiles.openfreemap.org https://server.arcgisonline.com https://s3.amazonaws.com https://tiles.mapterhorn.com https://api.panoramax.xyz https://panoramax.openstreetmap.fr; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+
+/data/*
+  Cache-Control: public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400
+  X-Content-Type-Options: nosniff

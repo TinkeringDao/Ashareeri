@@ -50,9 +50,9 @@ jobs:
             exit 1
           fi
 
-          for req in LEGAL.md LICENSE SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md; do
+          for req in LEGAL.md LICENSE SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/field-check.yml .github/ISSUE_TEMPLATE/dispute-correction.yml config/cloudflare/_headers data/verifiers/VERIFIERS.json; do
             if [[ ! -s "$req" ]]; then
-              echo "ERROR: Required governance file '$req' is missing or empty." >&2
+              echo "ERROR: Required governance or hardening file '$req' is missing or empty." >&2
               exit 1
             fi
           done
@@ -60,6 +60,47 @@ jobs:
             echo "ERROR: LEGAL.md is missing the German Statutory References Addendum." >&2
             exit 1
           fi
+          jq -e '.schemaVersion == 1 and .quorum >= 2 and .maxDistanceMeters <= 50' data/verifiers/VERIFIERS.json >/dev/null
+
+      - name: Verify zero local-path, remote-font, tracker, and hijacked-domain leaks
+        run: |
+          set -euo pipefail
+
+          # 1. Local workstation paths in tracked source/docs
+          if git grep -nI -E -e '(/Users/[A-Za-z0-9_-]+/|/home/[A-Za-z0-9_-]+/)' -- \
+            ':(exclude).github/workflows/security.yml' ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.gif' ':(exclude)*.pdf'; then
+            echo "ERROR: Local workstation filesystem path detected in tracked files." >&2
+            exit 1
+          fi
+
+          # 2. GDPR remote Google Fonts & third-party analytics/tracker ban (LG Muenchen I Az. 3 O 17493/20)
+          if git grep -nI -E -e '(fonts\.googleapis\.com|fonts\.gstatic\.com|google-analytics\.com|googletagmanager\.com|clarity\.ms|connect\.facebook\.net)' -- \
+            ':(exclude).github/workflows/security.yml' ':(exclude)LEGAL.md' ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.gif'; then
+            echo "ERROR: Remote Google Fonts or third-party tracker domain detected. Self-host all fonts and disable all trackers." >&2
+            exit 1
+          fi
+
+          # 3. Hijacked & retired domain denylist check (all 11 denylisted domains)
+          if git grep -nI -E -e '(openbudgetsindia\.org|indiabullsmf\.com|localbodydata\.com|kiifb\.kerala\.gov\.in|go\.kerala\.gov\.in|egazette\.kerala\.gov\.in|progressreport\.kerala\.gov\.in|keralamfirst\.kerala\.gov\.in|xvfcgrant\.in|hckerala\.nic\.in|keralasic\.gov\.in)' -- \
+            ':(exclude).github/workflows/security.yml' ':(exclude)packages/compliance/**' ':(exclude)docs/DATA_SOURCES.md'; then
+            echo "ERROR: Hijacked or denylisted domain reference detected outside compliance denylist." >&2
+            exit 1
+          fi
+
+          # 4. Client-bundle secret exposure guard (forbid VITE_* secret/token variables)
+          if git grep -nI -E -e 'VITE_[A-Z0-9_]*(TOKEN|SECRET|API_KEY|PRIVATE|R2_KEY)' -- \
+            ':(exclude).github/workflows/security.yml'; then
+            echo "ERROR: Client-exposed VITE_* secret or token variable detected." >&2
+            exit 1
+          fi
+
+      - name: Run @ashareeri/compliance typecheck, unit tests, and ledger verification
+        run: |
+          set -euo pipefail
+          npm --prefix packages/compliance ci
+          npm --prefix packages/compliance run typecheck
+          npm --prefix packages/compliance test
+          npm --prefix packages/compliance run verify-ledger
 
       - name: Verify cryptographic commit signatures on pull request
         if: github.event_name == 'pull_request'

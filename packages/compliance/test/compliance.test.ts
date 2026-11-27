@@ -1,0 +1,405 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertFactualCopy,
+  assertSafeUpstreamUrl,
+  buildEdgeCacheHeaders,
+  evaluateFieldCheck,
+  fetchPinnedUpstream,
+  handleKeralaPwdRequest,
+  isAllowedOfficialEmail,
+  normalizeKiifbCrores,
+  scrubPiiText,
+  validateFieldChecksLedger,
+  type FieldCheckEvaluationContext,
+  type FieldCheckSubmission,
+  type VerifiersManifest,
+} from "../src/index";
+
+describe("@ashareeri/compliance public seam", () => {
+  describe("DPDP Act 2023 & GDPR PII Scrubber", () => {
+    it("redacts spaced, hyphenated, zero-prefixed mobile numbers and Kerala STD landlines", () => {
+      const raw =
+        "Surveyor: +91 98470 12345, alt 09847-012-345, landlines 0471-2324567, 0468-2223344, 04994-255123, PWD code PW05010102036310";
+      const clean = scrubPiiText(raw);
+      expect(clean).not.toContain("98470 12345");
+      expect(clean).not.toContain("09847-012-345");
+      expect(clean).not.toContain("0471-2324567");
+      expect(clean).not.toContain("0468-2223344");
+      expect(clean).not.toContain("04994-255123");
+      expect(clean).toContain("PW05010102036310");
+    });
+
+    it("redacts 12-digit Aadhaar numbers and individual PANs (upper & lower) while keeping corporate PANs intact", () => {
+      const raw = "Aadhaar 4589 1234 9087, Indiv PAN ABCPK1234F and abcpk9999z, Company PAN AAACK9876L";
+      const clean = scrubPiiText(raw);
+      expect(clean).not.toContain("4589 1234 9087");
+      expect(clean).not.toContain("ABCPK1234F");
+      expect(clean).not.toContain("abcpk9999z");
+      expect(clean).toContain("AAACK9876L");
+    });
+
+    it("redacts ALL non-gov.in / non-nic.in emails (allowlist over 5-domain denylist)", () => {
+      const raw =
+        "Personal: user@proton.me, a@icloud.com, c@contractor.co.in; Official: ee-ekm.pwd@kerala.gov.in, support@nic.in";
+      const clean = scrubPiiText(raw);
+      expect(clean).not.toContain("user@proton.me");
+      expect(clean).not.toContain("a@icloud.com");
+      expect(clean).not.toContain("c@contractor.co.in");
+      expect(clean).toContain("ee-ekm.pwd@kerala.gov.in");
+      expect(clean).toContain("support@nic.in");
+
+      expect(isAllowedOfficialEmail("ee-ekm.pwd@kerala.gov.in")).toBe(true);
+      expect(isAllowedOfficialEmail("spoof@kerala.gov.in.evil.com")).toBe(false);
+      expect(isAllowedOfficialEmail("contractor@gmail.com")).toBe(false);
+    });
+  });
+
+  describe("BNS Sec. 356 Bilingual Factual-Copy Guard", () => {
+    it("allows neutral empirical English and Malayalam status descriptions", () => {
+      expect(assertFactualCopy("Final Bill +18.4% vs Agreed PAC · DLP Active until 2028-03-31")).toBe(true);
+      expect(assertFactualCopy("ഔദ്യോഗിക സർക്കാർ രേഖ പ്രകാരം പ്രവൃത്തി പൂർത്തിയായി")).toBe(true);
+    });
+
+    it("rejects both English and Malayalam defamatory/accusatory terms", () => {
+      expect(assertFactualCopy("This contractor is a corrupt cartel scam")).toBe(false);
+      expect(assertFactualCopy("ഇത് വലിയ അഴിമതിയും തട്ടിപ്പും ആണ്")).toBe(false);
+      expect(assertFactualCopy("കൈക്കൂലി വാങ്ങി റോഡ് കൊള്ള നടത്തി")).toBe(false);
+    });
+  });
+
+  describe("SSRF, Redirect & Denylist Upstream URL Guard", () => {
+    it("accepts clean HTTPS public upstream URLs (including fc* domains) and rejects SSRF/CAPTCHA/denylisted targets", () => {
+      expect(assertSafeUpstreamUrl("https://gis.kiifb.org/").ok).toBe(true);
+      expect(assertSafeUpstreamUrl("https://fci.gov.in/").ok).toBe(true);
+      expect(assertSafeUpstreamUrl("http://gis.kiifb.org/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://user:pass@gis.kiifb.org/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://169.254.169.254/latest/meta-data/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://[::ffff:127.0.0.1]/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://[::ffff:169.254.169.254]/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://10.255.0.1/internal").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://172.16.0.1/internal").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://localhost:5173/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://openbudgetsindia.org/dataset").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://kiifb.kerala.gov.in/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://localbodydata.com/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://saankhya.lsgkerala.gov.in/").ok).toBe(false);
+      expect(assertSafeUpstreamUrl("https://eoffice.kerala.gov.in/").ok).toBe(false);
+      expect(normalizeKiifbCrores("12,45,00,000", "markers_rupees")).toBe(12.45);
+      expect(normalizeKiifbCrores(12.45, "transport_crores")).toBe(12.45);
+    });
+
+    it("caches strictly on 2xx responses and emits no-store on 4xx/5xx", () => {
+      expect(buildEdgeCacheHeaders(200, 3600)["Cache-Control"]).toContain("s-maxage=3600");
+      expect(buildEdgeCacheHeaders(502, 3600)["Cache-Control"]).toBe("no-store");
+      expect(buildEdgeCacheHeaders(404, 3600)["Cache-Control"]).toBe("no-store");
+    });
+  });
+
+  describe("Verified Field Check & Anti-Sybil 2-Verifier Quorum", () => {
+    const baseCtx: FieldCheckEvaluationContext = {
+      assetLat: 9.9816,
+      assetLon: 76.2999,
+      nowIso: "2026-11-27T12:00:00Z",
+      officialCompletionDate: "2026-02-10",
+      activeVerifierIds: new Set(["verifier-ekm-1", "verifier-ekm-2", "verifier-tvm-1"]),
+      electionSilenceConstituencies: new Set(["LAC-083"]),
+    };
+
+    const validSub: FieldCheckSubmission = {
+      targetAssetId: "KPWD-EKM-101",
+      constituencyCode: "LAC-082",
+      submitterId: "citizen-reporter-9",
+      tag: "SURFACE_DAMAGED",
+      lat: 9.9818,
+      lon: 76.3001,
+      capturedAt: "2026-11-20T09:30:00Z",
+      panoramaxUuid: "550e8400-e29b-41d4-a716-446655440000",
+      panoramaxHost: "api.panoramax.xyz",
+      blurVerified: true,
+      exifStripped: true,
+      officialTicketRef: "PWD4U-2026-88412",
+      approvals: [
+        { verifierId: "verifier-ekm-1", signedCommit: true, approvedAt: "2026-11-21T10:00:00Z" },
+        { verifierId: "verifier-ekm-2", signedCommit: true, approvedAt: "2026-11-21T14:00:00Z" },
+      ],
+    };
+
+    it("accepts a valid 2-verifier Panoramax-blurred field check within 50m (point or road LineString)", () => {
+      const res = evaluateFieldCheck(validSub, baseCtx);
+      expect(res.accepted).toBe(true);
+      if (res.accepted) {
+        expect(res.badgeState).toBe("verified_active");
+        expect(res.distanceMeters).toBeLessThanOrEqual(50);
+        expect(res.panoramaxUrl).toBe(
+          "https://api.panoramax.xyz/api/pictures/550e8400-e29b-41d4-a716-446655440000/hd.jpg",
+        );
+      }
+
+      // Linear road corridor where centroid is >2 km away but polyline passes 10m from photo
+      const lineRes = evaluateFieldCheck(
+        { ...validSub, lat: 10.0101, lon: 76.3001 },
+        {
+          ...baseCtx,
+          assetLat: 9.9816,
+          assetLon: 76.2999,
+          assetLineCoords: [
+            [76.3, 9.98],
+            [76.3, 10.02],
+          ],
+        },
+      );
+      expect(lineRes.accepted).toBe(true);
+    });
+
+    it("rejects Sybil self-approval, duplicate verifiers, unsigned commits, or unlisted verifiers", () => {
+      const selfApprove = evaluateFieldCheck(
+        { ...validSub, submitterId: "verifier-ekm-1" },
+        baseCtx,
+      );
+      expect(selfApprove.accepted).toBe(false);
+
+      const duplicateVerifier = evaluateFieldCheck(
+        {
+          ...validSub,
+          approvals: [
+            { verifierId: "verifier-ekm-1", signedCommit: true, approvedAt: "2026-11-21T10:00:00Z" },
+            { verifierId: "verifier-ekm-1", signedCommit: true, approvedAt: "2026-11-21T11:00:00Z" },
+          ],
+        },
+        baseCtx,
+      );
+      expect(duplicateVerifier.accepted).toBe(false);
+
+      const unsigned = evaluateFieldCheck(
+        {
+          ...validSub,
+          approvals: [
+            { verifierId: "verifier-ekm-1", signedCommit: false, approvedAt: "2026-11-21T10:00:00Z" },
+            { verifierId: "verifier-ekm-2", signedCommit: true, approvedAt: "2026-11-21T14:00:00Z" },
+          ],
+        },
+        baseCtx,
+      );
+      expect(unsigned.accepted).toBe(false);
+    });
+
+    it("rejects non-Panoramax hosts, unblurred photos, GPS > 50m away, or free-text extra fields", () => {
+      expect(
+        evaluateFieldCheck({ ...validSub, panoramaxHost: "i.imgur.com" }, baseCtx).accepted,
+      ).toBe(false);
+      expect(evaluateFieldCheck({ ...validSub, blurVerified: false }, baseCtx).accepted).toBe(false);
+      expect(evaluateFieldCheck({ ...validSub, lat: 10.05 }, baseCtx).accepted).toBe(false);
+      expect(
+        evaluateFieldCheck(
+          { ...validSub, extraFields: { comment: "Corrupt road work" } },
+          baseCtx,
+        ).accepted,
+      ).toBe(false);
+    });
+
+    it("decays checks older than 90 days or older than a newer official completion date to historical_reverify_needed", () => {
+      const oldPhoto = evaluateFieldCheck(
+        { ...validSub, capturedAt: "2026-06-01T08:00:00Z" },
+        baseCtx,
+      );
+      expect(oldPhoto.accepted).toBe(true);
+      if (oldPhoto.accepted) {
+        expect(oldPhoto.badgeState).toBe("historical_reverify_needed");
+      }
+
+      const supersededByRepair = evaluateFieldCheck(validSub, {
+        ...baseCtx,
+        officialCompletionDate: "2026-11-25",
+      });
+      expect(supersededByRepair.accepted).toBe(true);
+      if (supersededByRepair.accepted) {
+        expect(supersededByRepair.badgeState).toBe("historical_reverify_needed");
+      }
+    });
+
+    it("blocks publishing new field checks in constituencies inside RPA 1951 Sec. 126 48-hour election silence", () => {
+      const frozen = evaluateFieldCheck(
+        { ...validSub, constituencyCode: "LAC-083" },
+        baseCtx,
+      );
+      expect(frozen.accepted).toBe(false);
+    });
+  });
+
+  describe("Pinned Streaming Upstream Fetch & Edge Kerala PWD Proxy", () => {
+    it("rejects unlisted hosts, blocks redirects (redirect: error), and aborts oversize streams", async () => {
+      await expect(
+        fetchPinnedUpstream("https://evil.example.com/data", {
+          allowedHosts: new Set(["pwdrmms.kerala.gov.in"]),
+        }),
+      ).rejects.toThrow(/host_not_pinned/);
+
+      let capturedRedirectMode: RequestRedirect | undefined;
+      const redirectSpyFetch: typeof fetch = async (_input, init) => {
+        capturedRedirectMode = init?.redirect;
+        throw new TypeError("redirect mode error");
+      };
+      await expect(
+        fetchPinnedUpstream("https://pwdrmms.kerala.gov.in/citizen/kstp-network-sections/10/720/480.mvt", {
+          allowedHosts: new Set(["pwdrmms.kerala.gov.in"]),
+          fetchImpl: redirectSpyFetch,
+        }),
+      ).rejects.toThrow();
+      expect(capturedRedirectMode).toBe("error");
+
+      // Stream 4096 bytes without Content-Length when maxBytes is 1024
+      const oversizeStream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(600));
+          controller.enqueue(new Uint8Array(600));
+          controller.close();
+        },
+      });
+      const oversizeFetch: typeof fetch = async () =>
+        new Response(oversizeStream, { status: 200 });
+
+      await expect(
+        fetchPinnedUpstream("https://pwdrmms.kerala.gov.in/citizen/kstp-network-sections/10/720/480.mvt", {
+          allowedHosts: new Set(["pwdrmms.kerala.gov.in"]),
+          maxBytes: 1024,
+          fetchImpl: oversizeFetch,
+        }),
+      ).rejects.toThrow(/response_exceeds_max_bytes/);
+    });
+
+    it("handles /api/pwd/dlp/:id with allowlist PII scrubbing, blocks path traversal, and sets no-store on upstream failure", async () => {
+      expect(await handleKeralaPwdRequest("/api/pwd/dlp/101/../admin")).toBeNull();
+
+      const mockPwdFetch: typeof fetch = async () =>
+        new Response(
+          JSON.stringify({
+            data: {
+              roadName: "Aluva - Perumbavoor Road",
+              divisionName: "PWD Roads Ernakulam",
+              contractorName: "ABC Infra (+91 98470 12345, personal@proton.me)",
+              officeEmail: "ee-ekm.pwd@kerala.gov.in",
+              dlpStartDate: "2025-05-01",
+              dlpEndDate: "2028-05-01",
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+
+      const okRes = await handleKeralaPwdRequest("/api/pwd/dlp/101", mockPwdFetch);
+      expect(okRes).not.toBeNull();
+      expect(okRes!.status).toBe(200);
+      expect(okRes!.headers.get("Cache-Control")).toContain("s-maxage=3600");
+      const body = (await okRes!.json()) as Record<string, unknown>;
+      expect(String(body.contractor)).not.toContain("98470 12345");
+      expect(String(body.contractor)).not.toContain("proton.me");
+      expect(body.officeEmail).toBe("ee-ekm.pwd@kerala.gov.in");
+
+      const failFetch: typeof fetch = async () => new Response("Bad Gateway", { status: 502 });
+      const failTile = await handleKeralaPwdRequest("/api/pwd/mvt/10/720/480.mvt", failFetch);
+      expect(failTile!.status).toBe(502);
+      expect(failTile!.headers.get("Cache-Control")).toBe("no-store");
+
+      // HTTP-200 HTML maintenance page masquerading as MVT must be rejected with 502 + no-store
+      const htmlMasqueradeFetch: typeof fetch = async () =>
+        new Response("<html><body>Maintenance</body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      const htmlTile = await handleKeralaPwdRequest("/api/pwd/mvt/10/720/480.mvt", htmlMasqueradeFetch);
+      expect(htmlTile!.status).toBe(502);
+      expect(htmlTile!.headers.get("Cache-Control")).toBe("no-store");
+    });
+  });
+
+  describe("Verifiers Manifest & Ledger Batch Validator", () => {
+    const manifest: VerifiersManifest = {
+      schemaVersion: 1,
+      quorum: 2,
+      maxDistanceMeters: 50,
+      stalenessDays: 90,
+      allowedPanoramaxHosts: ["api.panoramax.xyz", "panoramax.openstreetmap.fr"],
+      electionSilenceConstituencies: [],
+      verifiers: [
+        { id: "v-1", district: "Ernakulam", addedAt: "2026-11-27" },
+        { id: "v-2", district: "Ernakulam", addedAt: "2026-11-27" },
+      ],
+    };
+
+    it("validates clean manifests and rejects weakened quorum or invalid ledger entries", () => {
+      expect(validateFieldChecksLedger(manifest, [], "2026-11-27T12:00:00Z").valid).toBe(true);
+      expect(
+        validateFieldChecksLedger({ ...manifest, quorum: 1 }, [], "2026-11-27T12:00:00Z").valid,
+      ).toBe(false);
+      expect(
+        validateFieldChecksLedger(
+          manifest,
+          [
+            {
+              id: "fc-1",
+              targetAssetId: "KPWD-101",
+              assetLat: 9.9816,
+              assetLon: 76.2999,
+              submitterId: "v-1", // self-verify violation!
+              tag: "SURFACE_DAMAGED",
+              lat: 9.9817,
+              lon: 76.3,
+              capturedAt: "2026-11-26T10:00:00Z",
+              panoramaxUuid: "550e8400-e29b-41d4-a716-446655440000",
+              panoramaxHost: "api.panoramax.xyz",
+              blurVerified: true,
+              exifStripped: true,
+              approvals: [
+                { verifierId: "v-1", signedCommit: true, approvedAt: "2026-11-26T11:00:00Z" },
+                { verifierId: "v-2", signedCommit: true, approvedAt: "2026-11-26T12:00:00Z" },
+              ],
+            },
+          ],
+          "2026-11-27T12:00:00Z",
+        ).valid,
+      ).toBe(false);
+
+      // Top-level unknown free-text JSON property must be rejected at schema level
+      const sneakyRaw = {
+        id: "fc-2",
+        targetAssetId: "KPWD-101",
+        district: "Ernakulam",
+        assetLat: 9.9816,
+        assetLon: 76.2999,
+        submitterId: "citizen-9",
+        tag: "SURFACE_DAMAGED",
+        lat: 9.9817,
+        lon: 76.3,
+        capturedAt: "2026-11-26T10:00:00Z",
+        panoramaxUuid: "550e8400-e29b-41d4-a716-446655440000",
+        panoramaxHost: "api.panoramax.xyz",
+        blurVerified: true,
+        exifStripped: true,
+        approvals: [
+          { verifierId: "v-1", signedCommit: true, approvedAt: "2026-11-26T11:00:00Z" },
+          { verifierId: "v-2", signedCommit: true, approvedAt: "2026-11-26T12:00:00Z" },
+        ],
+        comment: "Sneaky top-level free-text prose",
+      };
+      expect(
+        validateFieldChecksLedger(manifest, [sneakyRaw as never], "2026-11-27T12:00:00Z").valid,
+      ).toBe(false);
+
+      // Manifest quorum=3 must require 3 distinct verifiers (not hardcoded 2), and district mismatch must fail
+      const manifestQ3: VerifiersManifest = { ...manifest, quorum: 3 };
+      const cleanEntry = { ...sneakyRaw };
+      delete (cleanEntry as Record<string, unknown>).comment;
+      expect(
+        validateFieldChecksLedger(manifestQ3, [cleanEntry as never], "2026-11-27T12:00:00Z").valid,
+      ).toBe(false);
+
+      const wrongDistrictEntry = { ...cleanEntry, district: "Kozhikode" };
+      expect(
+        validateFieldChecksLedger(
+          manifest,
+          [wrongDistrictEntry as never],
+          "2026-11-27T12:00:00Z",
+        ).valid,
+      ).toBe(false);
+    });
+  });
+});

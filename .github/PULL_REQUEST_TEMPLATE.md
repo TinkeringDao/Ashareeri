@@ -4,7 +4,9 @@
 
 ## Verification
 
-- [ ] Build, linter, and unit tests pass locally
+- [ ] Build, linter, and unit tests pass locally (including `packages/compliance`)
 - [ ] Commits are cryptographically signed
-- [ ] All data connectors access only passive public endpoints with zero citizen PII
+- [ ] All data connectors access only passive public endpoints with zero citizen PII (`@ashareeri/compliance` allowlist scrubber)
+- [ ] Zero remote Google Fonts, third-party analytics/trackers, local machine paths, or hijacked domains introduced
+- [ ] UI copy (English & Malayalam) passes `assertFactualCopy` neutrality checks and external links include `rel="noopener noreferrer"`
 - [ ] Contribution complies with [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) and [`LEGAL.md`](../LEGAL.md)

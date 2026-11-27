@@ -1,0 +1,41 @@
+name: Record Correction, Repair Update, or DSA Art. 16 Notice
+description: Report a newly completed repair, an upstream clerical update, or request removal/review of a disputed record (<= 72h triage SLA).
+title: "[Correction / Notice]: "
+labels: ["notice-and-action", "priority-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do NOT include personal phone numbers, residential addresses, or private citizen PII in this public form.** For PII redaction or security issues, use [Private Security Advisories](https://github.com/TinkeringDao/Ashareeri/security/advisories/new) instead.
+  - type: input
+    id: record_id
+    attributes:
+      label: Affected Asset / Project / Field-Check ID or Map URL
+      placeholder: "e.g. KPWD/EKM/SH/15/1"
+    validations:
+      required: true
+  - type: dropdown
+    id: notice_category
+    attributes:
+      label: Correction Category
+      options:
+        - Road / asset repaired since prior Verified Field Check (submit updated Panoramax UUID)
+        - Upstream official .gov.in portal record updated or superseded
+        - Unit / coordinate / crosswalk mapping error in ETL
+        - Legal notice under EU Digital Services Act (Art. 16) / statutory dispute
+    validations:
+      required: true
+  - type: input
+    id: primary_evidence_url
+    attributes:
+      label: Authoritative Upstream .gov.in URL or Updated Panoramax UUID
+      placeholder: "https://pwdrmms.kerala.gov.in/... or Panoramax UUID"
+    validations:
+      required: true
+  - type: checkboxes
+    id: good_faith
+    attributes:
+      label: Good-Faith Declaration (EU DSA Art. 16(2)(d))
+      options:
+        - label: I confirm my bona fide belief that the information and official reference provided above are accurate and complete, and contain zero personal data (PII).
+          required: true

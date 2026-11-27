@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "quorum": 2,
+  "maxDistanceMeters": 50,
+  "stalenessDays": 90,
+  "allowedPanoramaxHosts": [
+    "api.panoramax.xyz",
+    "panoramax.openstreetmap.fr"
+  ],
+  "electionSilenceConstituencies": [],
+  "verifiers": []
+}
