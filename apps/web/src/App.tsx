@@ -42,6 +42,10 @@ const LazyCivicInspector = lazy(() =>
   import("./components/CivicInspector").then((m) => ({ default: m.CivicInspector })),
 );
 
+// Prefetch mapEngine + maplibre chunks immediately in parallel with initial UI paint (saves 1 RTT on LCP)
+const mapEngineModulePromise =
+  typeof window !== "undefined" ? import("./lib/mapEngine") : null;
+
 // Launch with 19 of 21 civic layers active so first-time visitors immediately see Kerala's rich public map;
 // only the two dense statewide road-polyline overlays stay off until toggled, and user choices persist locally.
 export const INITIAL_LAYERS: Record<LayerId, boolean> = {
@@ -993,7 +997,7 @@ export function App() {
     if (!container || engineRef.current) return;
     let cancelled = false;
 
-    void import("./lib/mapEngine").then(({ AshareeriMapEngine: Engine }) => {
+    void (mapEngineModulePromise ?? import("./lib/mapEngine")).then(({ AshareeriMapEngine: Engine }) => {
       if (cancelled || !mapHostRef.current || engineRef.current) return;
       const vs = viewStateRef.current;
       const engine = new Engine({
