@@ -235,9 +235,8 @@ interface AnimatedWordmarkProps {
   className?: string;
 }
 
-export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "" }: AnimatedWordmarkProps) {
-  const shadowRefs = useRef<(SVGPathElement | null)[]>([]);
-  const outlineRefs = useRef<(SVGPathElement | null)[]>([]);
+export function AnimatedWordmark({ height = 88, durationMs = 2000, className = "" }: AnimatedWordmarkProps) {
+  const highlightRefs = useRef<(SVGPathElement | null)[]>([]);
   const fillRefs = useRef<(SVGPathElement | null)[]>([]);
   const originRef = useRef<SVGCircleElement | null>(null);
   const beaconRef = useRef<SVGCircleElement | null>(null);
@@ -246,12 +245,11 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
   const renderFinal = useCallback(() => {
     FLAT_STROKES.forEach((st, idx) => {
       const d = buildRibbonPath(st.segs, st.wFn, 1, 0, st.samples);
-      shadowRefs.current[idx]?.setAttribute("d", d);
-      outlineRefs.current[idx]?.setAttribute("d", d);
+      highlightRefs.current[idx]?.setAttribute("d", d);
       fillRefs.current[idx]?.setAttribute("d", d);
     });
-    originRef.current?.setAttribute("r", "14");
-    beaconRef.current?.setAttribute("r", "14");
+    originRef.current?.setAttribute("r", "12.5");
+    beaconRef.current?.setAttribute("r", "12.5");
   }, []);
 
   const play = useCallback(() => {
@@ -265,30 +263,27 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / durationMs);
       const tOrig = Math.min(1, t / 0.16);
-      originRef.current?.setAttribute("r", (tOrig > 0 ? Math.max(0, 14 * easeOutBack(tOrig)) : 0).toFixed(2));
+      originRef.current?.setAttribute("r", (tOrig > 0 ? Math.max(0, 12.5 * easeOutBack(tOrig)) : 0).toFixed(2));
 
       FLAT_STROKES.forEach((st, idx) => {
         const fillEl = fillRefs.current[idx];
-        const outEl = outlineRefs.current[idx];
-        const shEl = shadowRefs.current[idx];
+        const hiEl = highlightRefs.current[idx];
         if (!fillEl) return;
         const local = Math.min(1, Math.max(0, (t - st.s0) / Math.max(0.01, st.s1 - st.s0)));
         if (local <= 0) {
           fillEl.setAttribute("d", "");
-          outEl?.setAttribute("d", "");
-          shEl?.setAttribute("d", "");
+          hiEl?.setAttribute("d", "");
           return;
         }
         const prog = t < 1 ? easeInOutCubic(local) : 1;
-        const sway = t < 1 ? (1 - local) * 4.2 * Math.sin(local * Math.PI) : 0;
+        const sway = t < 1 ? (1 - local) * 3.8 * Math.sin(local * Math.PI) : 0;
         const d = buildRibbonPath(st.segs, st.wFn, prog, sway, st.samples);
-        shEl?.setAttribute("d", d);
-        outEl?.setAttribute("d", d);
+        hiEl?.setAttribute("d", d);
         fillEl.setAttribute("d", d);
       });
 
       const tBeac = Math.min(1, Math.max(0, (t - 0.78) / 0.2));
-      beaconRef.current?.setAttribute("r", (tBeac > 0 ? Math.max(0, 14 * easeOutBack(tBeac)) : 0).toFixed(2));
+      beaconRef.current?.setAttribute("r", (tBeac > 0 ? Math.max(0, 12.5 * easeOutBack(tBeac)) : 0).toFixed(2));
 
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
@@ -311,7 +306,7 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
   // Expanded comic canvas (-95..995 x -88..308 -> 1090x396) for billowing pop-art puff, halftone halo, curls & stars
   const width = Math.round((height * 1090) / 396);
 
-  // Organic billowing pop-art comic cloud hugging the ashareeri wordmark
+  // Organic billowing pop-art comic cloud hugging the ashareeri wordmark with clean inner breathing room
   const puffPath =
     "M 62 152 " +
     "C 4 140 -6 72 44 44 " +
@@ -344,7 +339,7 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
         <title>ashareeri</title>
         <defs>
           <pattern id="ash-benday-dots" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(18)">
-            <circle cx="11" cy="11" r="4.3" fill="currentColor" />
+            <circle cx="11" cy="11" r="4.1" fill="currentColor" />
           </pattern>
           <radialGradient id="ash-halftone-fade" cx="50%" cy="50%" r="50%">
             <stop offset="56%" stopColor="#ffffff" stopOpacity="1" />
@@ -389,67 +384,51 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
           </g>
 
           {/* 4. Billowing Dopamine-Yellow Comic Cloud Puff + Hard Black Drop Shadow */}
-          <g className="pop-puff-float">
-            <path d={puffPath} transform="translate(14, 15)" fill="#0B1016" />
-            <path d={puffPath} fill="#FFE600" stroke="#0B1016" strokeWidth="13" strokeLinejoin="round" />
-            {/* Playful warm comic highlight & inner puff crease lines */}
-            <path
-              d="M 122 184 C 194 228 320 236 422 204"
-              fill="none"
-              stroke="#0B1016"
-              strokeWidth="8"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 556 218 C 636 234 736 220 792 182"
-              fill="none"
-              stroke="#0B1016"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 188 18 C 220 2 264 -2 292 12"
-              fill="none"
-              stroke="#0B1016"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 548 10 C 584 -4 624 2 648 20"
-              fill="none"
-              stroke="#0B1016"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-          </g>
-
-          {/* 5. Pop-Art 3D Calligraphic Wordmark: Solid Black Offset Shadow + Thick Ink Outline + Pure White Fill */}
-          <g transform="translate(11, 13)">
-            {FLAT_STROKES.map((st, idx) => (
-              <path
-                key={`sh-${st.key}`}
-                ref={(el) => {
-                  shadowRefs.current[idx] = el;
-                }}
-                fill="#0B1016"
-                stroke="#0B1016"
-                strokeWidth="22"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ))}
-          </g>
-
           <g>
+            <path d={puffPath} transform="translate(13, 14)" fill="#0B1016" />
+            <path d={puffPath} fill="#FFE600" stroke="#0B1016" strokeWidth="12" strokeLinejoin="round" />
+            {/* Crisp outer puff accent arcs kept well clear of the lettering */}
+            <path
+              d="M 152 222 C 216 246 312 248 394 228"
+              fill="none"
+              stroke="#0B1016"
+              strokeWidth="6.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 578 228 C 652 242 742 234 794 202"
+              fill="none"
+              stroke="#0B1016"
+              strokeWidth="6.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 192 8 C 228 -8 272 -10 302 4"
+              fill="none"
+              stroke="#0B1016"
+              strokeWidth="5.5"
+              strokeLinecap="round"
+            />
+            <path
+              d="M 552 2 C 588 -12 628 -6 654 12"
+              fill="none"
+              stroke="#0B1016"
+              strokeWidth="5.5"
+              strokeLinecap="round"
+            />
+          </g>
+
+          {/* 5. Razor-Sharp 16.8:1 Contrast Calligraphic Lettering: Crisp White 3D Offset Pop + Pure Jet-Black Fill (wide-open counters!) */}
+          <g transform="translate(6, 7)">
             {FLAT_STROKES.map((st, idx) => (
               <path
-                key={`out-${st.key}`}
+                key={`hi-${st.key}`}
                 ref={(el) => {
-                  outlineRefs.current[idx] = el;
+                  highlightRefs.current[idx] = el;
                 }}
-                fill="#0B1016"
-                stroke="#0B1016"
-                strokeWidth="20"
+                fill="#FFFFFF"
+                stroke="#FFFFFF"
+                strokeWidth="4"
                 strokeLinejoin="round"
                 strokeLinecap="round"
               />
@@ -463,12 +442,12 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
                 ref={(el) => {
                   fillRefs.current[idx] = el;
                 }}
-                fill="#FFFFFF"
+                fill="#0B1016"
               />
             ))}
           </g>
 
-          {/* Signature Pop-Art 'a' Origin Dot & 'i' Signal Dot */}
+          {/* Signature Pop-Art 'a' Origin Dot (Hot Magenta) & 'i' Signal Dot (Electric Cyan) */}
           <circle
             ref={originRef}
             cx="116"
@@ -476,57 +455,61 @@ export function AnimatedWordmark({ height = 84, durationMs = 2200, className = "
             r="0"
             fill="#FF1E8E"
             stroke="#0B1016"
-            strokeWidth="7.5"
+            strokeWidth="4.5"
           />
           <circle
             ref={beaconRef}
             cx="818"
             cy="55"
             r="0"
-            fill="#00E5FF"
+            fill="#00B8FF"
             stroke="#0B1016"
-            strokeWidth="7.5"
+            strokeWidth="4.5"
           />
 
-          {/* 6. Pop-Art 5-Point Comic Stars with Burst Lines */}
-          <g className="pop-star-a" transform="translate(888, -28) rotate(12)">
-            <polygon
-              points="0,-38 11,-12 38,-10 17,8 24,35 0,20 -24,35 -17,8 -38,-10 -11,-12"
-              transform="translate(7, 7)"
-              fill="#0B1016"
-            />
-            <polygon
-              points="0,-38 11,-12 38,-10 17,8 24,35 0,20 -24,35 -17,8 -38,-10 -11,-12"
-              fill="#FF1E8E"
-              stroke="#0B1016"
-              strokeWidth="8.5"
-              strokeLinejoin="round"
-            />
-            <g className="pop-outer-stroke" strokeWidth="5.5" strokeLinecap="round">
-              <line x1="20" y1="-44" x2="28" y2="-62" />
-              <line x1="48" y1="-22" x2="66" y2="-28" />
-              <line x1="48" y1="6" x2="66" y2="12" />
-              <line x1="-36" y1="-34" x2="-52" y2="-44" />
+          {/* 6. Pop-Art 5-Point Comic Stars (positioned in outer <g> so inner CSS scale never overrides translate!) */}
+          <g transform="translate(894, -20) rotate(12)">
+            <g className="pop-star-a">
+              <polygon
+                points="0,-36 10,-11 36,-9 16,8 22,33 0,19 -22,33 -16,8 -36,-9 -10,-11"
+                transform="translate(6, 6)"
+                fill="#0B1016"
+              />
+              <polygon
+                points="0,-36 10,-11 36,-9 16,8 22,33 0,19 -22,33 -16,8 -36,-9 -10,-11"
+                fill="#FF1E8E"
+                stroke="#0B1016"
+                strokeWidth="8"
+                strokeLinejoin="round"
+              />
+              <g className="pop-outer-stroke" strokeWidth="5.5" strokeLinecap="round">
+                <line x1="20" y1="-42" x2="28" y2="-58" />
+                <line x1="46" y1="-20" x2="62" y2="-26" />
+                <line x1="46" y1="6" x2="62" y2="12" />
+                <line x1="-34" y1="-32" x2="-48" y2="-42" />
+              </g>
             </g>
           </g>
 
-          <g className="pop-star-b" transform="translate(-32, 232) rotate(-14)">
-            <polygon
-              points="0,-32 9,-10 32,-8 14,7 20,29 0,16 -20,29 -14,7 -32,-8 -9,-10"
-              transform="translate(6, 6)"
-              fill="#0B1016"
-            />
-            <polygon
-              points="0,-32 9,-10 32,-8 14,7 20,29 0,16 -20,29 -14,7 -32,-8 -9,-10"
-              fill="#00E5FF"
-              stroke="#0B1016"
-              strokeWidth="8"
-              strokeLinejoin="round"
-            />
-            <g className="pop-outer-stroke" strokeWidth="5" strokeLinecap="round">
-              <line x1="-42" y1="-16" x2="-58" y2="-22" />
-              <line x1="-38" y1="14" x2="-54" y2="20" />
-              <line x1="-14" y1="40" x2="-20" y2="54" />
+          <g transform="translate(-26, 224) rotate(-14)">
+            <g className="pop-star-b">
+              <polygon
+                points="0,-30 8,-9 30,-7 13,7 19,27 0,15 -19,27 -13,7 -30,-7 -8,-9"
+                transform="translate(5, 5)"
+                fill="#0B1016"
+              />
+              <polygon
+                points="0,-30 8,-9 30,-7 13,7 19,27 0,15 -19,27 -13,7 -30,-7 -8,-9"
+                fill="#00E5FF"
+                stroke="#0B1016"
+                strokeWidth="7.5"
+                strokeLinejoin="round"
+              />
+              <g className="pop-outer-stroke" strokeWidth="5" strokeLinecap="round">
+                <line x1="-40" y1="-14" x2="-54" y2="-20" />
+                <line x1="-36" y1="14" x2="-50" y2="20" />
+                <line x1="-14" y1="38" x2="-20" y2="52" />
+              </g>
             </g>
           </g>
         </g>
