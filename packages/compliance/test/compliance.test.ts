@@ -12,6 +12,7 @@ import {
   isAllowedOfficialEmail,
   isAuthoritativeSourceUrl,
   normalizeKiifbCrores,
+  sanitizeClientTelemetryBatch,
   scrubPiiText,
   selectSortitionVerifiers,
   validateFieldChecksLedger,
@@ -712,6 +713,93 @@ describe("@ashareeri/compliance public seam", () => {
       });
       expect(alappuzhaTrace.isRaining).toBe(false);
       expect(alappuzhaTrace.rainMm).toBe(0);
+    });
+  });
+
+  describe("Zero-Cookie PostHog EU Telemetry Allowlist & PII Sanitizer", () => {
+    it("sanitizes $exception, $web_vitals, and coarse layer events with $ip: null, personless flag, and PII scrubbing", () => {
+      const batchJson = JSON.stringify({
+        events: [
+          {
+            event: "$exception",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            pathname: "/?q=9847012345&lat=9.9312&lon=76.2673#ward=12",
+            exception_type: "WebGLContextLostError",
+            exception_value: "Context lost for user@gmail.com phone +91 98470 12345 Aadhaar 4589 1234 9087",
+            handled: false,
+            frames: [
+              {
+                filename: "https://ashareeri.tinkeringdao.dev/assets/mapEngine-abc123.js?token=secret#L1",
+                function: "renderDeckOverlay",
+                lineno: 412,
+                colno: 18,
+              },
+            ],
+            viewport_class: "mobile",
+            lat: 9.9312,
+            lon: 76.2673,
+            wardCode: "G07012",
+            q: "house search",
+          },
+          {
+            event: "$web_vitals",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            pathname: "/",
+            metric_name: "LCP",
+            metric_value: 1420.5,
+            metric_rating: "good",
+            viewport_class: "mobile",
+          },
+          {
+            event: "ashareeri_layer_toggled",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            layer_id: "kiifb-projects",
+            enabled: true,
+            locale: "ml",
+          },
+        ],
+      });
+
+      const res = sanitizeClientTelemetryBatch(batchJson);
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      expect(res.summary).toEqual({
+        total: 3,
+        exceptions: 1,
+        vitals: 1,
+        interactions: 1,
+      });
+
+      const exc = res.events[0]!;
+      expect(exc.event).toBe("$exception");
+      expect(exc.properties.$ip).toBeNull();
+      expect(exc.properties.$process_person_profile).toBe(false);
+      expect(exc.properties.$pathname).toBe("/");
+      expect(exc.properties.$current_url).toBe("https://ashareeri.tinkeringdao.dev/");
+      expect("lat" in exc.properties).toBe(false);
+      expect("lon" in exc.properties).toBe(false);
+      expect("wardCode" in exc.properties).toBe(false);
+      expect("q" in exc.properties).toBe(false);
+
+      const excList = exc.properties.$exception_list as Array<Record<string, unknown>>;
+      expect(Array.isArray(excList)).toBe(true);
+      expect(excList[0]?.type).toBe("WebGLContextLostError");
+      expect(String(excList[0]?.value)).not.toContain("user@gmail.com");
+      expect(String(excList[0]?.value)).not.toContain("98470 12345");
+      expect(String(excList[0]?.value)).not.toContain("4589 1234 9087");
+      const stack = excList[0]?.stacktrace as { frames: Array<Record<string, unknown>> };
+      expect(stack.frames[0]?.filename).toBe("/assets/mapEngine-abc123.js");
+    });
+
+    it("rejects unallowlisted event names, empty batches, and oversized payloads", () => {
+      expect(
+        sanitizeClientTelemetryBatch(
+          JSON.stringify({ events: [{ event: "$autocapture", distinct_id: "550e8400-e29b-41d4-a716-446655440000" }] }),
+        ).ok,
+      ).toBe(false);
+      expect(sanitizeClientTelemetryBatch(JSON.stringify({ events: [] })).ok).toBe(false);
+      expect(sanitizeClientTelemetryBatch("x".repeat(40_000)).ok).toBe(false);
     });
   });
 });

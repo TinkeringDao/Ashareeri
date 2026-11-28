@@ -95,4 +95,90 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       logSpy.mockRestore();
     }
   });
+
+  it("proxies POST /api/telemetry-ingest to PostHog EU with stripped client IP and records Analytics Engine metrics", async () => {
+    const aePoints: Array<Record<string, unknown>> = [];
+    const outboundCalls: Array<{ url: string; headers: Headers; body: string }> = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      outboundCalls.push({
+        url,
+        headers: new Headers(init?.headers),
+        body: typeof init?.body === "string" ? init.body : "",
+      });
+      return new Response(JSON.stringify({ status: 1 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const req = new Request("https://ashareeri.tinkeringdao.dev/api/telemetry-ingest", {
+        method: "POST",
+        headers: {
+          Origin: "https://ashareeri.tinkeringdao.dev",
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": "198.51.100.77",
+          "X-Forwarded-For": "198.51.100.77",
+          Cookie: "__cf_bm=should_not_forward",
+        },
+        body: JSON.stringify({
+          events: [
+            {
+              event: "$exception",
+              distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+              pathname: "/?lat=10.01&lon=76.31",
+              exception_type: "TypeError",
+              exception_value: "Failed map worker for citizen@gmail.com",
+              handled: false,
+            },
+          ],
+        }),
+      });
+
+      const pending: Promise<unknown>[] = [];
+      const res = await onRequest({
+        request: Object.assign(req, { cf: { colo: "COK", country: "IN" } }),
+        env: {
+          POSTHOG_PROJECT_KEY: "phc_test_eu_token",
+          ASHAREERI_METRICS: {
+            writeDataPoint: (pt) => aePoints.push(pt as unknown as Record<string, unknown>),
+          },
+        },
+        waitUntil: (p) => pending.push(p),
+      });
+      await Promise.all(pending);
+
+      expect(res.status).toBe(202);
+      expect(aePoints.length).toBe(1);
+      expect(outboundCalls.length).toBe(1);
+      expect(outboundCalls[0]!.url).toBe("https://eu.i.posthog.com/batch/");
+      expect(outboundCalls[0]!.headers.get("CF-Connecting-IP")).toBeNull();
+      expect(outboundCalls[0]!.headers.get("X-Forwarded-For")).toBeNull();
+      expect(outboundCalls[0]!.headers.get("Cookie")).toBeNull();
+
+      const forwarded = JSON.parse(outboundCalls[0]!.body) as {
+        api_key: string;
+        batch: Array<{ event: string; properties: Record<string, unknown> }>;
+      };
+      expect(forwarded.api_key).toBe("phc_test_eu_token");
+      expect(forwarded.batch[0]!.properties.$ip).toBeNull();
+      expect(forwarded.batch[0]!.properties.$process_person_profile).toBe(false);
+      expect(outboundCalls[0]!.body).not.toContain("citizen@gmail.com");
+      expect(outboundCalls[0]!.body).not.toContain("198.51.100.77");
+      expect(outboundCalls[0]!.body).not.toContain("76.31");
+
+      // Cross-origin POST must be rejected with 403
+      const badOriginReq = new Request("https://ashareeri.tinkeringdao.dev/api/telemetry-ingest", {
+        method: "POST",
+        headers: { Origin: "https://evil.example", "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [{ event: "ashareeri_locale_changed", locale: "ml" }] }),
+      });
+      const badRes = await onRequest({ request: badOriginReq, env: {} });
+      expect(badRes.status).toBe(403);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

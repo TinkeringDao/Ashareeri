@@ -30,6 +30,7 @@ import {
   X,
 } from "lucide-react";
 import { AccountabilityTree } from "./AccountabilityTree";
+import { diagnostics } from "../lib/telemetry";
 import {
   buildRtiRoute,
   estimateFlightProgress,
@@ -1616,7 +1617,10 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                     </button>
                     <button
                       type="button"
-                      onClick={() => openPrintableRtiForm(rti)}
+                      onClick={() => {
+                        diagnostics.captureRtiPrinted(isMl ? "ml" : "en");
+                        openPrintableRtiForm(rti);
+                      }}
                       className="inline-flex items-center justify-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
                     >
                       <Printer className="h-3.5 w-3.5 text-[var(--accent-primary)]" />

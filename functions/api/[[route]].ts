@@ -1,8 +1,10 @@
 import {
+  PINNED_POSTHOG_INGEST_HOSTS,
   buildEdgeCacheHeaders,
   computeDistrictWeatherConsensus,
   fetchPinnedUpstream,
   handleKeralaPwdRequest,
+  sanitizeClientTelemetryBatch,
   scrubNullableField,
   type OpenMeteoModelSample,
 } from "../../packages/compliance/src/index";
@@ -11,9 +13,21 @@ interface PagesAssetsBinding {
   fetch: (input: Request | string) => Promise<Response>;
 }
 
+export interface AnalyticsEngineDataset {
+  writeDataPoint: (event: {
+    indexes?: string[];
+    blobs?: string[];
+    doubles?: number[];
+  }) => void;
+}
+
 export interface PagesContext {
-  request: Request & { cf?: { colo?: string } };
-  env?: { ASSETS?: PagesAssetsBinding };
+  request: Request & { cf?: { colo?: string; country?: string } };
+  env?: {
+    ASSETS?: PagesAssetsBinding;
+    POSTHOG_PROJECT_KEY?: string;
+    ASHAREERI_METRICS?: AnalyticsEngineDataset;
+  };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -43,6 +57,7 @@ function withCacheHeader(res: Response, status: "HIT" | "MISS"): Response {
 
 const KNOWN_API_ROUTES = new Set([
   "/api/health",
+  "/api/telemetry-ingest",
   "/api/geocode",
   "/api/reverse",
   "/api/telemetry",
@@ -855,7 +870,7 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
       data_age_hours: dataAgeHours,
       stale,
       counts,
-      privacy: "zero-cookies,zero-client-beacons,zero-pii-logs",
+      privacy: "zero-cookies,ip-stripped-same-origin-telemetry,zero-pii-logs",
     },
     {
       status: 200,
@@ -865,6 +880,123 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
       },
     },
   );
+}
+
+function recordAnalyticsEnginePoint(
+  context: PagesContext,
+  indexKey: string,
+  blobs: string[],
+  doubles: number[],
+): void {
+  try {
+    context.env?.ASHAREERI_METRICS?.writeDataPoint({
+      indexes: [indexKey.slice(0, 96)],
+      blobs,
+      doubles,
+    });
+  } catch {
+    // Analytics Engine writes must never disrupt request handling
+  }
+}
+
+function isAllowedSameOriginPost(request: Request, url: URL): boolean {
+  const secFetchSite = request.headers.get("Sec-Fetch-Site");
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return false;
+  }
+  const origin = request.headers.get("Origin");
+  if (!origin) return secFetchSite === "same-origin";
+  try {
+    const parsedOrigin = new URL(origin);
+    return parsedOrigin.origin === url.origin;
+  } catch {
+    return false;
+  }
+}
+
+function methodNotAllowedResponse(): Response {
+  return new Response("Method Not Allowed", {
+    status: 405,
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+
+function withServerTiming(res: Response, t0: number): { response: Response; durationMs: number } {
+  const durationMs = Math.max(0, Math.round(performance.now() - t0));
+  const headers = new Headers(res.headers);
+  headers.set("Server-Timing", `edge;dur=${durationMs}`);
+  return {
+    response: new Response(res.body, {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    }),
+    durationMs,
+  };
+}
+
+async function handleTelemetryIngest(context: PagesContext, url: URL): Promise<Response> {
+  if (!isAllowedSameOriginPost(context.request, url)) {
+    return jsonResponse({ accepted: false, reason: "cross_origin_rejected" }, 403, 0);
+  }
+  const contentLength = Number(context.request.headers.get("Content-Length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > 32_768) {
+    return jsonResponse({ accepted: false, reason: "payload_too_large" }, 413, 0);
+  }
+
+  let rawBody = "";
+  try {
+    rawBody = await context.request.text();
+  } catch {
+    return jsonResponse({ accepted: false, reason: "unreadable_body" }, 400, 0);
+  }
+
+  const sanitized = sanitizeClientTelemetryBatch(rawBody, { publicOrigin: url.origin });
+  if (!sanitized.ok) {
+    return jsonResponse({ accepted: false, reason: sanitized.reason }, 400, 0);
+  }
+
+  const colo = context.request.cf?.colo ?? "edge";
+  const country = context.request.cf?.country ?? "XX";
+  recordAnalyticsEnginePoint(
+    context,
+    "/api/telemetry-ingest",
+    ["client_telemetry", colo, country],
+    [
+      sanitized.summary.total,
+      sanitized.summary.exceptions,
+      sanitized.summary.vitals,
+      sanitized.summary.interactions,
+    ],
+  );
+
+  const phKey = (context.env?.POSTHOG_PROJECT_KEY ?? "").trim();
+  if (phKey) {
+    const forwardPromise = fetchPinnedUpstream("https://eu.i.posthog.com/batch/", {
+      method: "POST",
+      allowedHosts: PINNED_POSTHOG_INGEST_HOSTS,
+      timeoutMs: 4000,
+      forbidHtmlContentType: false,
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "Ashareeri-EdgeProxy/1.0",
+      },
+      body: JSON.stringify({
+        api_key: phKey,
+        historical_migration: false,
+        batch: sanitized.events,
+      }),
+    }).catch(() => null);
+
+    if (context.waitUntil) {
+      context.waitUntil(forwardPromise);
+    } else {
+      await forwardPromise;
+    }
+  }
+
+  return jsonResponse({ accepted: true, queued: sanitized.summary.total }, 202, 0);
 }
 
 async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Response> {
@@ -924,38 +1056,42 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
  * 2xx-only edge caching, `Server-Timing` diagnostics, and zero-PII structured edge logs.
  */
 export async function onRequest(context: PagesContext): Promise<Response> {
-  if (context.request.method !== "GET") {
-    return new Response("Method Not Allowed", {
-      status: 405,
-      headers: { "Cache-Control": "no-store" },
-    });
-  }
   const t0 = performance.now();
   const url = new URL(context.request.url);
+  const method = context.request.method.toUpperCase();
+
+  if (url.pathname === "/api/telemetry-ingest") {
+    if (method !== "POST") return methodNotAllowedResponse();
+    const ingestRes = await handleTelemetryIngest(context, url);
+    return withServerTiming(ingestRes, t0).response;
+  }
+
+  if (method !== "GET") return methodNotAllowedResponse();
   const routeBucket = classifyApiRouteBucket(url.pathname);
   const rawRes = await dispatchApiRoute(context, url);
-  const durationMs = Math.max(0, Math.round(performance.now() - t0));
-
-  const headers = new Headers(rawRes.headers);
-  headers.set("Server-Timing", `edge;dur=${durationMs}`);
+  const { response: timedRes, durationMs } = withServerTiming(rawRes, t0);
 
   const colo = context.request.cf?.colo ?? "edge";
+  const country = context.request.cf?.country ?? "XX";
+  const cacheHeader = timedRes.headers.get("X-Ashareeri-Cache") ?? "BYPASS";
+  recordAnalyticsEnginePoint(
+    context,
+    routeBucket,
+    ["edge_api", routeBucket, colo, country, cacheHeader],
+    [1, durationMs, timedRes.status, timedRes.status >= 500 ? 1 : 0],
+  );
   const logLine = JSON.stringify({
     event: "ashareeri_api",
     route: routeBucket,
-    status: rawRes.status,
+    status: timedRes.status,
     duration_ms: durationMs,
     colo,
   });
-  if (rawRes.status >= 500) {
+  if (timedRes.status >= 500) {
     console.error(logLine);
   } else {
     console.log(logLine);
   }
 
-  return new Response(rawRes.body, {
-    status: rawRes.status,
-    statusText: rawRes.statusText,
-    headers,
-  });
+  return timedRes;
 }
