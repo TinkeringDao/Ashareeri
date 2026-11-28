@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="https://ashareeri.tinkeringdao.dev"><img src="https://img.shields.io/badge/Live_Map-ashareeri.tinkeringdao.dev-0b5d63" alt="Open Live Map" /></a>
+  <a href="#16-gift-a-narangamittayi-forward-0-cut--direct-official-ngo-links-only"><img src="https://img.shields.io/badge/Narangamittayi-100%25_Direct_to_Charity-d97706" alt="Gift a Narangamittayi Forward — 100% Direct to Charity" /></a>
   <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml/badge.svg" alt="Security" /></a>
   <a href="https://doi.org/10.5281/zenodo.24615300"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24615300.svg" alt="Zenodo Monograph DOI" /></a>
@@ -23,6 +24,7 @@
 
 <p align="center">
   <strong><a href="https://ashareeri.tinkeringdao.dev">Open Live Map</a></strong> ·
+  <a href="#16-gift-a-narangamittayi-forward-0-cut--direct-official-ngo-links-only">Gift a Narangamittayi (100% Charity)</a> ·
   <a href="https://tinkeringdao.dev">TinkeringDao Labs</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=feature-request.yml">Suggest an Idea</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=bug-report.yml">Report a Problem</a> ·
@@ -35,7 +37,7 @@
 
 Finding simple answers about everyday public life in Kerala usually means hunting across dozens of separate government websites, department circulars, and unsearchable PDFs. Whether you want to check if a pothole-ridden road near your house is still under free contractor warranty, see where your state taxes actually go, find out who runs streetlights in your ward, or read the official water-level rule at Mullaperiyar Dam, the facts already exist in public records — they are just scattered and written in bureaucratic jargon.
 
-**Ashareeri** brings Kerala's verified public records onto one fast, free map written for everyday residents first. There are no accounts to create, no ads, no cookies, and no tracking. Every screen starts in plain everyday words and links straight to the official government portal so you can verify every figure yourself.
+**Ashareeri** brings Kerala's verified public records onto one fast, free map written for everyday residents first. There are no accounts to create, no ads, no cookies, no tracking, and **no "Buy Me a Coffee" tip jar** — instead, **[Gift a Narangamittayi Forward](#16-gift-a-narangamittayi-forward-0-cut--direct-official-ngo-links-only)** routes **100% directly to 6 independent charities** on their own official websites (`0%` cut; TinkeringDao Labs never collects or holds donations). Every screen starts in plain everyday words and links straight to the official government portal so you can verify every figure yourself.
 
 <p align="center">
   <a href="https://ashareeri.tinkeringdao.dev">
@@ -208,7 +210,15 @@ Click **About** (`ആമുഖം`) in the top-right bar (or **TinkeringDao Labs
 
 ### 16. Gift a Narangamittayi Forward (`0%` Cut · Direct Official NGO Links Only)
 
-Ashareeri never shows ads, paywalls, or tip jars. If this map helped your family or neighbourhood, click **Gift a Narangamittayi Forward** (`ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ`) in the bottom bar to donate directly on the official websites of **6 independently vetted non-partisan charities** across rural schooling, hunger relief, Kerala home hospice care, Adivasi healthcare, and sight-restoring eye care — with `0%` platform fee, zero intermediaries, and zero tracking parameters.
+Ashareeri never shows ads, paywalls, or a "Buy Me a Coffee" tip jar. If this map helped your family or neighbourhood, click **Gift a Narangamittayi Forward** (`ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ`) in the top or bottom bar to donate **100% directly** on the official websites of **6 independently vetted non-partisan charities** — with `0%` platform fee, zero intermediaries, zero tracking parameters, and zero funds ever collected or held by TinkeringDao Labs:
+
+- **Pallium India** (Thiruvananthapuram, Kerala — WHO-recognized hospice & palliative care)
+- **Alpha Palliative Care** (Thrissur, Kerala — free community-led home & inpatient hospice care)
+- **ASHWINI — Gudalur Adivasi Hospital** (Wayanad–Nilgiris border — Adivasi-owned forest healthcare)
+- **Aravind Eye Care System (Govel Trust)** & **Seva Foundation** (free & subsidized sight-restoring eye care)
+- **The Satsang Foundation** (Satsang Vidyalaya free rural schools, Annadaanam hunger relief & MyTree ecology)
+
+*(TinkeringDao Labs is not affiliated with these charities, never processes donations, and cannot issue tax receipts; all contributions happen directly on each organization's official 80G / FCRA / 501(c)(3) portal.)*
 
 <p align="center">
   <img src="docs/screenshots/narangamittayi-forward.jpg" alt="Gift a Narangamittayi Forward drawer with the Kerala citrus-wedge candy mark, mandatory non-affiliation disclaimer, cause filter pills, 80G/FCRA/501c3 badges, and direct official NGO donation links" width="100%" />
@@ -226,8 +236,9 @@ Whether you want to fix ward names in your home district with **zero coding**, r
 
 ## Public-Interest Safeguards
 
-- **Non-Partisan & Verifiable** — Zero party bias, zero editorial accusations, and automated English/Malayalam `BNS § 356` neutrality checks. Community ground-photo checks stay separate from official government claims and require blurred faces/plates plus two-verifier approval.
+- **Non-Partisan & Verifiable** — Zero party bias, zero editorial accusations, and automated English/Malayalam `BNS § 356` neutrality checks. Community ground-photo checks stay separate from official government claims and require blurred faces/plates plus cross-district volunteer approval.
 - **Zero Tracking & Zero Personal Data** — Zero accounts, zero cookies, zero analytics, zero remote Google Fonts, and automated **DPDP Act 2023** filters stripping private phone numbers, landlines, Aadhaar, individual PANs, and personal emails while keeping official `.gov.in` and `.nic.in` contacts intact.
+- **Zero Ads & `0%`-Cut Charity-Forward (`Gift a Narangamittayi Forward`)** — No tip jar, paywall, or sponsorships; anyone who wishes to give back is routed directly to 6 independent non-partisan charities on their own official portals (`0%` intermediary cut).
 - **Open Source & Defensively Published (`Apache-2.0`)** — Free to inspect, run, and verify with zero paid map API keys, backed by permanent CERN Zenodo prior-art DOIs so the public architecture stays open to everyone.
 
 ---
