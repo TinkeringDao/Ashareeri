@@ -55,10 +55,10 @@ const HYBRID_SATELLITE_STYLE: StyleSpecification = {
       minzoom: 12,
       layout: {
         "symbol-placement": "line",
-        "text-field": ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]],
+        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]],
         "text-font": ["Noto Sans Regular"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 12, 10.5, 16, 13],
-        "text-max-angle": 30,
+        "text-max-angle": 35,
       },
       paint: {
         "text-color": "#ffffff",
@@ -73,7 +73,7 @@ const HYBRID_SATELLITE_STYLE: StyleSpecification = {
       "source-layer": "place",
       minzoom: 6,
       layout: {
-        "text-field": ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]],
+        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]],
         "text-font": ["Noto Sans Bold"],
         "text-size": ["interpolate", ["linear"], ["zoom"], 6, 11, 12, 13.5, 15, 15],
       },
@@ -90,7 +90,7 @@ const HYBRID_SATELLITE_STYLE: StyleSpecification = {
       "source-layer": "poi",
       minzoom: 14.5,
       layout: {
-        "text-field": ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]],
+        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]],
         "text-font": ["Noto Sans Regular"],
         "text-size": 11,
       },
@@ -235,7 +235,13 @@ export class AshareeriMapEngine {
   }
 
   private resolveStyle(): string | StyleSpecification {
-    if (this.basemap === "satellite") return HYBRID_SATELLITE_STYLE;
+    if (this.basemap === "satellite") {
+      return {
+        ...HYBRID_SATELLITE_STYLE,
+        sources: { ...HYBRID_SATELLITE_STYLE.sources },
+        layers: HYBRID_SATELLITE_STYLE.layers.map((l) => ({ ...l })),
+      };
+    }
     return this.theme === "tactical" ? OPENFREEMAP_DARK : OPENFREEMAP_STREET_LIGHT;
   }
 
@@ -392,6 +398,104 @@ export class AshareeriMapEngine {
       } catch {
         // ignore
       }
+    }
+  }
+
+  /**
+   * Mounts clean, high-contrast street & road name labels directly above civic road/corridor
+   * overlays across Daylight Vector, Tactical Dark, and Hybrid Satellite styles.
+   * Replaces upstream OpenFreeMap road-text layers (which hide minor streets until z15,
+   * use low-contrast dark-gray text, and concatenate non-Latin glyphs missing in PBF fonts).
+   */
+  private mountZoomedStreetLabels(isDark: boolean) {
+    if (!this.map.getSource("openmaptiles")) return;
+
+    const legacyStreetLayers = [
+      "highway-name-major",
+      "highway-name-minor",
+      "highway-name-path",
+      "highway_name_other",
+      "sat-road-names",
+    ];
+    for (const lid of legacyStreetLayers) {
+      if (this.map.getLayer(lid)) {
+        try {
+          this.map.setLayoutProperty(lid, "visibility", "none");
+        } catch {
+          // ignore style transition races
+        }
+      }
+    }
+
+    const streetNameExpr: maplibregl.ExpressionSpecification = [
+      "coalesce",
+      ["get", "name:latin"],
+      ["get", "name_en"],
+      ["get", "name"],
+    ];
+
+    if (!this.map.getLayer("ashareeri-street-names-major")) {
+      this.map.addLayer({
+        id: "ashareeri-street-names-major",
+        type: "symbol",
+        source: "openmaptiles",
+        "source-layer": "transportation_name",
+        minzoom: 11,
+        filter: [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary"], true, false],
+        ],
+        layout: {
+          "symbol-placement": "line",
+          "symbol-spacing": 210,
+          "text-field": streetNameExpr,
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 10.5, 14, 12.5, 17, 14.5],
+          "text-rotation-alignment": "map",
+          "text-pitch-alignment": "viewport",
+          "text-max-angle": 35,
+          "text-padding": 2,
+        },
+        paint: {
+          "text-color": isDark ? "#f4f8ff" : "#14222b",
+          "text-halo-color": isDark ? "rgba(5, 10, 20, 0.96)" : "rgba(255, 255, 255, 0.94)",
+          "text-halo-width": isDark ? 2.2 : 2.0,
+          "text-halo-blur": 0.4,
+        },
+      });
+    }
+
+    if (!this.map.getLayer("ashareeri-street-names-minor")) {
+      this.map.addLayer({
+        id: "ashareeri-street-names-minor",
+        type: "symbol",
+        source: "openmaptiles",
+        "source-layer": "transportation_name",
+        minzoom: 12.6,
+        filter: [
+          "all",
+          ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
+          ["!", ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary", "tertiary"], true, false]],
+        ],
+        layout: {
+          "symbol-placement": "line",
+          "symbol-spacing": 175,
+          "text-field": streetNameExpr,
+          "text-font": ["Noto Sans Regular"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12.6, 10, 15, 11.8, 18, 13.5],
+          "text-rotation-alignment": "map",
+          "text-pitch-alignment": "viewport",
+          "text-max-angle": 38,
+          "text-padding": 2,
+        },
+        paint: {
+          "text-color": isDark ? "#dbeaff" : "#223442",
+          "text-halo-color": isDark ? "rgba(5, 10, 20, 0.95)" : "rgba(255, 255, 255, 0.92)",
+          "text-halo-width": isDark ? 2.0 : 1.8,
+          "text-halo-blur": 0.3,
+        },
+      });
     }
   }
 
@@ -657,6 +761,9 @@ export class AshareeriMapEngine {
         },
       });
     }
+
+    // 3c. Crisp Zoomed-In Street & Road Name Labels (mounted ABOVE highway/PWD/corridor lines across Daylight, Dark & Satellite)
+    this.mountZoomedStreetLabels(isDark);
 
     // 4. KIIFB 3,267 Geolocated Works — Iconographed by Sector & Factual Status
     if (!this.map.getSource("kiifb-projects")) {
@@ -1927,7 +2034,7 @@ export class AshareeriMapEngine {
     if (this.theme === theme && this.basemap === basemap) return;
     this.theme = theme;
     this.basemap = basemap;
-    this.map.setStyle(this.resolveStyle());
+    this.map.setStyle(this.resolveStyle(), { diff: false });
   }
 
   public setGlobe(globe: boolean) {
