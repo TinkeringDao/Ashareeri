@@ -65,6 +65,34 @@ def http_get(url: str, timeout: int = 20, data: bytes | None = None, headers: di
         return resp.read()
 
 
+LIVE_SNAPSHOT_BASE = "https://ashareeri.tinkeringdao.dev/data"
+
+
+def load_seed_bytes(local_path: pathlib.Path, fallback_url: str, label: str, timeout: int = 35) -> bytes | None:
+    """Read local open-data seed if present; otherwise fetch live from the upstream
+    public repository so clean CI/CD runners build the complete dataset identically.
+    """
+    if local_path.exists():
+        return local_path.read_bytes()
+    try:
+        print(f"Fetching {label} from {fallback_url}...")
+        return http_get(fallback_url, timeout=timeout)
+    except Exception as exc:
+        print(f"WARN: {label} fetch failed ({exc})")
+        return None
+
+
+def fetch_live_snapshot_json(filename: str, timeout: int = 20):
+    """Preserve the last verified production snapshot from ashareeri.tinkeringdao.dev
+    when a transient Indian .gov.in portal timeout occurs on a stateless CI runner.
+    """
+    try:
+        raw = http_get(f"{LIVE_SNAPSHOT_BASE}/{filename}", timeout=timeout)
+        return json.loads(raw.decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+
+
 def round_coords(obj, prec=4):
     if isinstance(obj, list):
         if len(obj) >= 2 and isinstance(obj[0], (int, float)) and isinstance(obj[1], (int, float)):
@@ -96,10 +124,16 @@ def simplify_geom(geom):
 
 def sync_lsgi_boundaries():
     src = SCRATCH_REPOS / "opendatakerala__lsg-kerala-data" / "data" / "kerala_lsg_data.geojson"
-    if not src.exists():
+    raw_bytes = load_seed_bytes(
+        src,
+        "https://raw.githubusercontent.com/opendatakerala/lsg-kerala-data/main/data/kerala_lsg_data.geojson",
+        "LSGI GeoJSON",
+        timeout=45,
+    )
+    if not raw_bytes:
         print("WARN: LSGI GeoJSON seed missing, skipping")
         return 0
-    raw = json.loads(src.read_text(encoding="utf-8"))
+    raw = json.loads(raw_bytes.decode("utf-8", errors="replace"))
     # Strict allowlist — drop everything except non-PII civic governance identifiers!
     feats = []
     index_rows = []
@@ -155,12 +189,18 @@ def sync_wards_index():
     HARD ALLOWLIST: explicitly drops Surveyor, Mob_No, and any non-governance fields.
     """
     zpath = SCRATCH_REPOS / "madpk__kerala-ward-map" / "Kerala_ward_boundaries.zip"
-    if not zpath.exists():
+    raw_zip = load_seed_bytes(
+        zpath,
+        "https://raw.githubusercontent.com/madpk/kerala-ward-map/main/Kerala_ward_boundaries.zip",
+        "Kerala Wards ZIP",
+        timeout=60,
+    )
+    if not raw_zip:
         print("WARN: Kerala_ward_boundaries.zip missing, skipping wards index")
         (OUT / "wards-index.json").write_text("[]")
         return 0
     rows = []
-    with zipfile.ZipFile(zpath) as zf:
+    with zipfile.ZipFile(io.BytesIO(raw_zip)) as zf:
         gj_name = next((n for n in zf.namelist() if "ward" in n.lower() and n.endswith(".geojson")), None)
         if not gj_name:
             (OUT / "wards-index.json").write_text("[]")
@@ -211,28 +251,32 @@ def sync_wards_index():
 def sync_ai_cameras():
     # Official MVD Safe Kerala AI Camera registry (location metadata only — zero private streams)
     csv_path = SCRATCH_REPOS / "geospatial-iot" / "Open-Oven_mvd_kerala_ai" / "mvd_ai_cams.csv"
+    raw_csv = load_seed_bytes(
+        csv_path,
+        "https://raw.githubusercontent.com/Open-Oven/mvd_kerala_ai/main/mvd_ai_cams.csv",
+        "Safe Kerala AI Cameras CSV",
+    )
     feats = []
-    if csv_path.exists():
-        with csv_path.open(encoding="utf-8", errors="replace") as fh:
-            for row in csv.DictReader(fh):
-                try:
-                    lat = float(row.get("Lat") or row.get("Latitude") or row.get("lat") or 0)
-                    lon = float(row.get("Long") or row.get("Longitude") or row.get("lon") or row.get("Lng") or 0)
-                except ValueError:
-                    continue
-                if not (8.0 <= lat <= 12.9 and 74.7 <= lon <= 77.6):
-                    continue
-                feats.append({
-                    "type": "Feature",
-                    "properties": {
-                        "id": scrub_text(row.get("Unique_id") or row.get("Camera_ID") or row.get("Sl_No") or f"cam-{len(feats)+1}"),
-                        "location": scrub_text(row.get("Location") or row.get("Place") or row.get("location") or ""),
-                        "district": scrub_text(row.get("District") or row.get("district") or ""),
-                        "cam_type": scrub_text(row.get("Camera_Type") or row.get("Type") or "AICS"),
-                        "source_url": "https://mvd.kerala.gov.in/",
-                    },
-                    "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
-                })
+    if raw_csv:
+        for row in csv.DictReader(io.StringIO(raw_csv.decode("utf-8", errors="replace"))):
+            try:
+                lat = float(row.get("Lat") or row.get("Latitude") or row.get("lat") or 0)
+                lon = float(row.get("Long") or row.get("Longitude") or row.get("lon") or row.get("Lng") or 0)
+            except ValueError:
+                continue
+            if not (8.0 <= lat <= 12.9 and 74.7 <= lon <= 77.6):
+                continue
+            feats.append({
+                "type": "Feature",
+                "properties": {
+                    "id": scrub_text(row.get("Unique_id") or row.get("Camera_ID") or row.get("Sl_No") or f"cam-{len(feats)+1}"),
+                    "location": scrub_text(row.get("Location") or row.get("Place") or row.get("location") or ""),
+                    "district": scrub_text(row.get("District") or row.get("district") or ""),
+                    "cam_type": scrub_text(row.get("Camera_Type") or row.get("Type") or "AICS"),
+                    "source_url": "https://mvd.kerala.gov.in/",
+                },
+                "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
+            })
     (OUT / "ai-cameras.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":"))
     )
@@ -261,8 +305,29 @@ def sync_kiifb():
         html = http_get("https://gis.kiifb.org/", timeout=25).decode("utf-8", errors="replace")
     except Exception as exc:
         print(f"WARN: KIIFB live fetch failed ({exc})")
-        (OUT / "kiifb-projects.geojson").write_text('{"type":"FeatureCollection","features":[]}')
-        (OUT / "kiifb-corridors.geojson").write_text('{"type":"FeatureCollection","features":[]}')
+        proj_path = OUT / "kiifb-projects.geojson"
+        corr_path = OUT / "kiifb-corridors.geojson"
+        proj_fc = None
+        corr_fc = None
+        if proj_path.exists() and corr_path.exists():
+            try:
+                proj_fc = json.loads(proj_path.read_text(encoding="utf-8"))
+                corr_fc = json.loads(corr_path.read_text(encoding="utf-8"))
+            except Exception:
+                proj_fc, corr_fc = None, None
+        if not (isinstance(proj_fc, dict) and proj_fc.get("features")):
+            proj_fc = fetch_live_snapshot_json("kiifb-projects.geojson")
+            corr_fc = fetch_live_snapshot_json("kiifb-corridors.geojson")
+        if isinstance(proj_fc, dict) and isinstance(proj_fc.get("features"), list) and proj_fc["features"]:
+            proj_path.write_text(json.dumps(proj_fc, ensure_ascii=False, separators=(",", ":")))
+            corr_feats = corr_fc.get("features", []) if isinstance(corr_fc, dict) else []
+            corr_path.write_text(
+                json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
+            )
+            print(f"KIIFB preserved verified snapshot: {len(proj_fc['features'])} projects, {len(corr_feats)} corridors")
+            return len(proj_fc["features"]), len(corr_feats)
+        proj_path.write_text('{"type":"FeatureCollection","features":[]}')
+        corr_path.write_text('{"type":"FeatureCollection","features":[]}')
         return 0, 0
 
     m_mk = re.search(r"const\s+MARKERS\s*=\s*(\[.*?\]);\s*\n", html, re.S)
@@ -380,11 +445,16 @@ def sync_kerala_mask():
     visual focus squarely on Kerala.
     """
     src = SCRATCH_REPOS / "geospatial-iot" / "geohacker_kerala" / "geojsons" / "state.geojson"
-    if not src.exists():
+    raw_bytes = load_seed_bytes(
+        src,
+        "https://raw.githubusercontent.com/geohacker/kerala/master/geojsons/state.geojson",
+        "Kerala State Boundary GeoJSON",
+    )
+    if not raw_bytes:
         (OUT / "kerala-mask.geojson").write_text('{"type":"FeatureCollection","features":[]}')
         (OUT / "kerala-border.geojson").write_text('{"type":"FeatureCollection","features":[]}')
         return 0
-    raw = json.loads(src.read_text(encoding="utf-8", errors="replace"))
+    raw = json.loads(raw_bytes.decode("utf-8", errors="replace"))
     holes = []
     border_feats = []
     for f in raw.get("features", []):
@@ -424,10 +494,15 @@ def sync_kerala_mask():
 
 def sync_taluks():
     src = SCRATCH_REPOS / "geospatial-iot" / "geohacker_kerala" / "geojsons" / "taluk.geojson"
+    raw_bytes = load_seed_bytes(
+        src,
+        "https://raw.githubusercontent.com/geohacker/kerala/master/geojsons/taluk.geojson",
+        "Kerala Taluk Boundaries GeoJSON",
+    )
     feats = []
     index_rows = []
-    if src.exists():
-        raw = json.loads(src.read_text(encoding="utf-8", errors="replace"))
+    if raw_bytes:
+        raw = json.loads(raw_bytes.decode("utf-8", errors="replace"))
         for f in raw.get("features", []):
             p = f.get("properties") or {}
             geom = f.get("geometry")
@@ -939,9 +1014,14 @@ def sync_dams():
 
     for fname, default_src in (("live.json", "KSEB"), ("irrigation_live.json", "Irrigation")):
         p = dam_dir / fname
-        if not p.exists():
+        raw_bytes = load_seed_bytes(
+            p,
+            f"https://raw.githubusercontent.com/amith-vp/Kerala-Dam-Water-Levels/main/{fname}",
+            f"Kerala Dams ({default_src})",
+        )
+        if not raw_bytes:
             continue
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(raw_bytes.decode("utf-8", errors="replace"))
         rows = data if isinstance(data, list) else data.get("dams") or data.get("data") or []
         for d in rows:
             if not isinstance(d, dict):
@@ -1139,14 +1219,19 @@ def sync_gsi_landslides():
                 break
 
     out_path = OUT / "landslides.geojson"
-    if live_added == 0 and out_path.exists():
-        try:
-            prev = json.loads(out_path.read_text(encoding="utf-8"))
-            if isinstance(prev.get("features"), list) and len(prev["features"]) > len(feats):
-                print(f"GSI Landslides preserved previous rich snapshot: {len(prev['features'])} points")
-                return len(prev["features"])
-        except Exception:
-            pass
+    if live_added == 0:
+        prev = None
+        if out_path.exists():
+            try:
+                prev = json.loads(out_path.read_text(encoding="utf-8"))
+            except Exception:
+                prev = None
+        if not (isinstance(prev, dict) and isinstance(prev.get("features"), list) and len(prev["features"]) > len(feats)):
+            prev = fetch_live_snapshot_json("landslides.geojson")
+        if isinstance(prev, dict) and isinstance(prev.get("features"), list) and len(prev["features"]) > len(feats):
+            out_path.write_text(json.dumps(prev, ensure_ascii=False, separators=(",", ":")))
+            print(f"GSI Landslides preserved verified snapshot: {len(prev['features'])} points")
+            return len(prev["features"])
 
     out_path.write_text(
         json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":"))
@@ -1595,7 +1680,7 @@ def sync_nilaavu_and_summary(counts: dict):
             {"name": "KSPCB CAAQMS & KSDMA Dam Bulletins", "license": "Public Safety Disclosure", "url": "https://sdma.kerala.gov.in/dam-water-level/"},
         ],
     }
-    # Compare against prior snapshot to generate a public civic change-log
+    # Compare against prior snapshot (local or live production) to maintain an auditable public civic change-log
     prev_summary = None
     summary_path = OUT / "state-summary.json"
     if summary_path.exists():
@@ -1603,6 +1688,10 @@ def sync_nilaavu_and_summary(counts: dict):
             prev_summary = json.loads(summary_path.read_text(encoding="utf-8"))
         except Exception:
             prev_summary = None
+    if prev_summary is None:
+        live_prev = fetch_live_snapshot_json("state-summary.json")
+        if isinstance(live_prev, dict):
+            prev_summary = live_prev
 
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2))
     sync_changelog(prev_summary, summary)
@@ -1622,6 +1711,10 @@ def sync_changelog(prev_summary: dict | None, curr_summary: dict):
                 existing = raw
         except Exception:
             existing = []
+    if not existing:
+        live_log = fetch_live_snapshot_json("changelog.json")
+        if isinstance(live_log, list):
+            existing = live_log
 
     now_iso = curr_summary.get("retrieved_at") or dt.datetime.now(dt.timezone.utc).isoformat()
     today = now_iso[:10]
