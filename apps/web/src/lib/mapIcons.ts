@@ -1,4 +1,4 @@
-import type { Map as MapLibreMap, StyleImageInterface } from "maplibre-gl";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import type { DistrictMeta, ThemeMode } from "./types";
 
 /**
@@ -366,6 +366,28 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       },
     },
     {
+      id: "icon-mullaperiyar-anim",
+      bg: isDark ? "#F5AE52" : "#B84A27",
+      ring,
+      fg: "#FFFFFF",
+      shape: "shield",
+      draw: (ctx) => {
+        strokePath(ctx, "M4 17l3-11h10l3 11", 2.4);
+        strokePath(ctx, "M5 13q3.5-3 7 0t7 0", 2.2);
+      },
+    },
+    {
+      id: "icon-festival-anim",
+      bg: isDark ? "#E6C96E" : "#A66300",
+      ring,
+      fg,
+      shape: "circle",
+      draw: (ctx) => {
+        strokePath(ctx, "M4 10l8-6l8 6z", 2.2);
+        strokePath(ctx, "M6 10v8M12 10v8M18 10v8M3.5 18.5h17", 2.2);
+      },
+    },
+    {
       id: "icon-focus-pin",
       bg: isDark ? "#EF8362" : "#B84A27",
       ring,
@@ -376,146 +398,17 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
   ];
 }
 
-/**
- * Creates a GPU-accelerated pulsing MapLibre StyleImageInterface icon for live beacons
- * (Mullaperiyar Dam Watch & Active Kerala Pooram/Fireworks Venues).
- */
-function createAnimatedBeaconImage(
-  map: MapLibreMap,
-  opts: { primary: string; ring: string; glyphType: "dam-watch" | "fireworks"; periodMs: number },
-): StyleImageInterface {
-  const size = 96;
-  const reducedMotion =
-    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  const image: StyleImageInterface & { context?: CanvasRenderingContext2D | null } = {
-    width: size,
-    height: size,
-    data: new Uint8Array(size * size * 4),
-
-    onAdd() {
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      this.context = canvas.getContext("2d", { willReadFrequently: true });
-    },
-
-    render() {
-      const ctx = this.context;
-      if (!ctx) return false;
-      const t = reducedMotion ? 0.35 : (performance.now() % opts.periodMs) / opts.periodMs;
-      const eased = 1 - Math.pow(1 - t, 3);
-      const cx = size / 2;
-      const cy = size / 2;
-
-      ctx.clearRect(0, 0, size, size);
-
-      // Expanding organic sonar/spark pulse ring
-      const outerR = 19 + eased * 25;
-      ctx.beginPath();
-      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-      ctx.fillStyle = opts.primary;
-      ctx.globalAlpha = Math.max(0, (1 - t) * 0.28);
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = opts.primary;
-      ctx.globalAlpha = Math.max(0, (1 - t) * 0.8);
-      ctx.stroke();
-
-      // Solid core badge
-      ctx.globalAlpha = 1;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-      ctx.fillStyle = opts.primary;
-      ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = opts.ring;
-      ctx.stroke();
-
-      // Crisp inner OSIB-style vector emblem
-      ctx.strokeStyle = "#FFFFFF";
-      ctx.fillStyle = "#FFFFFF";
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      if (opts.glyphType === "dam-watch") {
-        // Wave + dam crest mark
-        ctx.beginPath();
-        ctx.moveTo(cx - 8, cy + 5);
-        ctx.lineTo(cx - 5, cy - 6);
-        ctx.lineTo(cx + 5, cy - 6);
-        ctx.lineTo(cx + 8, cy + 5);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - 7, cy + 1);
-        ctx.quadraticCurveTo(cx - 3.5, cy - 2, cx, cy + 1);
-        ctx.quadraticCurveTo(cx + 3.5, cy + 4, cx + 7, cy + 1);
-        ctx.stroke();
-      } else {
-        // Architectural Statutory Devaswom / Civic Institution pillared roof emblem (zero AI sparkle stars)
-        ctx.beginPath();
-        ctx.moveTo(cx - 8, cy - 2);
-        ctx.lineTo(cx, cy - 8);
-        ctx.lineTo(cx + 8, cy - 2);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - 6, cy - 2);
-        ctx.lineTo(cx - 6, cy + 6);
-        ctx.moveTo(cx, cy - 2);
-        ctx.lineTo(cx, cy + 6);
-        ctx.moveTo(cx + 6, cy - 2);
-        ctx.lineTo(cx + 6, cy + 6);
-        ctx.moveTo(cx - 8.5, cy + 6.5);
-        ctx.lineTo(cx + 8.5, cy + 6.5);
-        ctx.stroke();
-      }
-
-      this.data = ctx.getImageData(0, 0, size, size).data;
-      if (!reducedMotion) {
-        map.triggerRepaint();
-      }
-      return true;
-    },
-  };
-  return image;
-}
+const STATIC_ICON_CACHE = new Map<string, ImageData>();
 
 export function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): void {
-  const isDark = theme === "tactical";
-  const ring = isDark ? "#090F15" : "#FFFFFF";
-
-  // 1. Register GPU-animated WebGL beacons (Mullaperiyar Watch & Pooram/Festivals)
-  const animBeacons: Array<{ id: MapIconId; spec: StyleImageInterface }> = [
-    {
-      id: "icon-mullaperiyar-anim",
-      spec: createAnimatedBeaconImage(map, {
-        primary: isDark ? "#F5AE52" : "#B84A27",
-        ring,
-        glyphType: "dam-watch",
-        periodMs: 1800,
-      }),
-    },
-    {
-      id: "icon-festival-anim",
-      spec: createAnimatedBeaconImage(map, {
-        primary: isDark ? "#E6C96E" : "#A66300",
-        ring,
-        glyphType: "fireworks",
-        periodMs: 2400,
-      }),
-    },
-  ];
-  for (const b of animBeacons) {
-    if (map.hasImage(b.id)) map.removeImage(b.id);
-    map.addImage(b.id, b.spec, { pixelRatio: 2 });
-  }
-
-  // 2. Register crisp static HiDPI OSIB-inspired vector icons synchronously via Path2D ImageData
   const specs = getStaticSpecs(theme);
   for (const spec of specs) {
-    const imgData = renderStaticIconData(spec);
+    const cacheKey = `${theme}:${spec.id}`;
+    let imgData = STATIC_ICON_CACHE.get(cacheKey) ?? null;
+    if (!imgData) {
+      imgData = renderStaticIconData(spec);
+      if (imgData) STATIC_ICON_CACHE.set(cacheKey, imgData);
+    }
     if (!imgData) continue;
     if (map.hasImage(spec.id)) {
       map.removeImage(spec.id);
@@ -571,8 +464,8 @@ export function registerDistrictLabelSprites(
 
 /**
  * Renders crisp live weather & cloud-cover pill sprites hovering over Kerala's 14 districts
- * (bilingual EN/ML) so turning on "Live Rain Radar & Clouds" visibly displays live weather
- * & cloud cover even during dry skies when precipitation radar tiles are transparent.
+ * (bilingual EN/ML) so turning on "Live District Weather & Sky" displays stationary, factual
+ * district temperature, cloud cover, and verified rainfall without synthetic canvas streaks.
  */
 export function registerWeatherPillSprites(
   map: MapLibreMap,
@@ -593,41 +486,30 @@ export function registerWeatherPillSprites(
 
   for (const d of districts) {
     const tempStr = d.tempC !== null ? `${d.tempC}°C` : "—";
-    const rainingNow = Boolean(d.isRaining);
-    const next6hMm = d.next6hRainMm ?? 0;
-    const imminentProb = d.rainProbPct ?? 0;
-    const rainImminent = !rainingNow && imminentProb >= 65 && next6hMm >= 1.5;
+    const rainingNow = Boolean(d.isRaining && d.rainMm >= 0.5);
 
     const border = rainingNow
       ? isDark
         ? "rgba(56, 189, 248, 0.96)"
         : "rgba(255, 255, 255, 0.96)"
-      : rainImminent
-        ? isDark
-          ? "rgba(56, 212, 222, 0.9)"
-          : "rgba(255, 255, 255, 0.95)"
-        : isDark
-          ? "rgba(148, 180, 207, 0.72)"
-          : "rgba(255, 255, 255, 0.92)";
+      : isDark
+        ? "rgba(148, 180, 207, 0.72)"
+        : "rgba(255, 255, 255, 0.92)";
 
     const bg = rainingNow
       ? isDark
         ? "rgba(7, 65, 115, 0.95)"
         : "rgba(3, 105, 161, 0.95)"
-      : rainImminent
-        ? isDark
-          ? "rgba(11, 40, 68, 0.93)"
-          : "rgba(14, 116, 144, 0.93)"
-        : isDark
-          ? "rgba(11, 22, 34, 0.90)"
-          : "rgba(20, 83, 94, 0.88)";
+      : isDark
+        ? "rgba(11, 22, 34, 0.90)"
+        : "rgba(20, 83, 94, 0.88)";
 
     const skyEn =
       d.cloudPct === null
         ? ""
         : d.cloudPct <= 25
           ? "Clear"
-          : d.cloudPct <= 60
+          : d.cloudPct <= 65
             ? "Partly Cloudy"
             : `${d.cloudPct}% Cloud`;
     const skyMl =
@@ -635,24 +517,20 @@ export function registerWeatherPillSprites(
         ? ""
         : d.cloudPct <= 25
           ? "തെളിഞ്ഞ ആകാശം"
-          : d.cloudPct <= 60
+          : d.cloudPct <= 65
             ? "ഭാഗിക മേഘം"
             : `${d.cloudPct}% മേഘം`;
 
     const enLabel = rainingNow
-      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm/h Rain` : "Rain Now"}`
-      : rainImminent
-        ? `${tempStr} · Rain Soon (${imminentProb}%)`
-        : skyEn
-          ? `${tempStr} · ${skyEn}`
-          : tempStr;
+      ? `${tempStr} · ${d.rainMm.toFixed(1)}mm/h Rain`
+      : skyEn
+        ? `${tempStr} · ${skyEn}`
+        : tempStr;
     const mlLabel = rainingNow
-      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm മഴ` : "ഇപ്പോൾ മഴ"}`
-      : rainImminent
-        ? `${tempStr} · ഉടൻ മഴ (${imminentProb}%)`
-        : skyMl
-          ? `${tempStr} · ${skyMl}`
-          : tempStr;
+      ? `${tempStr} · ${d.rainMm.toFixed(1)}mm മഴ`
+      : skyMl
+        ? `${tempStr} · ${skyMl}`
+        : tempStr;
 
     for (const [suffix, text, font] of [
       ["en", enLabel, '700 20px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],

@@ -44,6 +44,7 @@ interface LayerRailProps {
   onSetAllLayers: (mode: "all" | "none" | "default") => void;
   onSelectHit: (hit: SearchHit) => void;
   onResetView: () => void;
+  onSearchFocus?: () => void;
 }
 
 const REGION_PRESETS = [
@@ -183,6 +184,7 @@ export function LayerRail({
   onSetAllLayers,
   onSelectHit,
   onResetView,
+  onSearchFocus,
 }: LayerRailProps) {
   const [query, setQuery] = useState("");
   const [geoHits, setGeoHits] = useState<SearchHit[]>([]);
@@ -398,7 +400,11 @@ export function LayerRail({
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onFocus={() => onSearchFocus?.()}
+            onChange={(e) => {
+              onSearchFocus?.();
+              setQuery(e.target.value);
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape" && query) {
                 e.stopPropagation();

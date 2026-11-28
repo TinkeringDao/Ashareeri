@@ -1504,12 +1504,13 @@ export function computeDistrictWeatherConsensus(
 
   const modelCurRains = activeModels.map((m) => curPrecip(m.current));
   const medianCurRain = medianOf(modelCurRains);
-  const modelsRainingCount = modelCurRains.filter((v) => v >= 0.2).length;
+  const modelsRainingCount = modelCurRains.filter((v) => v >= 0.8).length;
   const modelsWmoRainCount = activeModels.filter(
-    (m) => typeof m.current?.weather_code === "number" && m.current.weather_code >= 51,
+    (m) => typeof m.current?.weather_code === "number" && m.current.weather_code >= 61,
   ).length;
 
-  const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|GR|GS)\b/.test(rawMetar);
+  // Exclude "VC" (in the vicinity, 8-16 km away) and dry "TS" without precipitation
+  const metarRain = /(?:\s|^)(?:\+|-)?(?:RA|DZ|SHRA|TSRA|GR|GS)\b/.test(rawMetar);
   const metarDryClearSky =
     Boolean(rawMetar) &&
     !metarRain &&
@@ -1520,17 +1521,17 @@ export function computeDistrictWeatherConsensus(
   let rainMm = 0;
   if (metarRain) {
     isRaining = true;
-    rainMm = Number(Math.max(0.2, medianCurRain, ...modelCurRains).toFixed(1));
-  } else if (input.isAirportDistrict && metarDryClearSky && medianCurRain < 0.8) {
+    rainMm = Number(Math.max(0.5, medianCurRain, ...modelCurRains).toFixed(1));
+  } else if (metarDryClearSky && medianCurRain < 1.5) {
     isRaining = false;
     rainMm = 0;
   } else if (
-    (modelsRainingCount >= 2 && medianCurRain >= 0.2) ||
-    medianCurRain >= 0.5 ||
-    (modelsWmoRainCount >= 2 && medianCurRain >= 0.2)
+    (modelsRainingCount >= 2 && medianCurRain >= 0.8) ||
+    medianCurRain >= 1.5 ||
+    (modelsWmoRainCount >= 2 && medianCurRain >= 0.8)
   ) {
     isRaining = true;
-    rainMm = Number(Math.max(0.2, medianCurRain).toFixed(1));
+    rainMm = Number(medianCurRain.toFixed(1));
   }
 
   const next3hProbs: number[] = [];
