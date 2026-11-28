@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
-import { CivicAlmanac } from "./components/CivicAlmanac";
-import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import {
@@ -16,11 +14,13 @@ import {
 } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
-import { AshareeriMapEngine, fetchCivicJson } from "./lib/mapEngine";
-import { keralaPhoneticKey, normalizeMalayalamChillus, normalizeSearchText } from "./lib/plainLanguage";
+import { fetchCivicJson } from "./lib/civicCache";
+import type { AshareeriMapEngine } from "./lib/mapEngine";
+import { normalizeMalayalamChillus, prewarmSearchCorpusSlice } from "./lib/plainLanguage";
 import type {
   BasemapMode,
   CivicChangeEntry,
+  KiifbCorridorIndexRow,
   Language,
   LayerId,
   LiveOsintStats,
@@ -33,6 +33,14 @@ import type {
   ThemeMode,
   WardIndexRow,
 } from "./lib/types";
+
+const LazyCivicAlmanac = lazy(() =>
+  import("./components/CivicAlmanac").then((m) => ({ default: m.CivicAlmanac })),
+);
+
+const LazyCivicInspector = lazy(() =>
+  import("./components/CivicInspector").then((m) => ({ default: m.CivicInspector })),
+);
 
 // Launch with 19 of 21 civic layers active so first-time visitors immediately see Kerala's rich public map;
 // only the two dense statewide road-polyline overlays stay off until toggled, and user choices persist locally.
@@ -145,6 +153,9 @@ export function App() {
   layersOpenRef.current = layersOpen;
   const visibleLayersRef = useRef(visibleLayers);
   visibleLayersRef.current = visibleLayers;
+  const viewStateRef = useRef({ theme, basemap, lang, globe, terrain });
+  viewStateRef.current = { theme, basemap, lang, globe, terrain };
+  const pendingCameraRef = useRef<{ lon: number; lat: number; zoom: number; label: string } | null>(null);
 
   const almanacOpen = rightSheet === "almanac";
   const aboutOpen = rightSheet === "about";
@@ -179,6 +190,8 @@ export function App() {
   };
 
   const [summary, setSummary] = useState<StateSummary | null>(null);
+  const summaryRef = useRef<StateSummary | null>(null);
+  summaryRef.current = summary;
   const [changelog, setChangelog] = useState<CivicChangeEntry[]>([]);
   const [searchCorpus, setSearchCorpus] = useState<SearchHit[]>([]);
   const [festivalHits, setFestivalHits] = useState<SearchHit[]>([]);
@@ -265,25 +278,16 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [layersOpen, rightSheet, selected]);
 
-  // Two-phase civic data & search hydration:
-  // Phase 1 (T=0ms): fetch ONLY tiny shell manifests (~27 KB) so OpenFreeMap vector tiles load uncontested.
-  // Phase 2 (T=1,600ms idle OR immediate on Search input focus): reuse shared RAM cache (fetchCivicJson)
-  // for active GeoJSONs, index 20,999 wards in non-blocking 2,500-row slices, and skip 3.92 MB kiifb-corridors
-  // until either its layer is toggled ON or the user focuses Search.
+  // Three-tier zero-jank civic data & search hydration:
+  // Tier 0 (T=0ms): fetch ONLY tiny shell manifests (~27 KB) so OpenFreeMap vector tiles load uncontested.
+  // Tier 1 (T=1,600ms idle OR immediate on Search hover/focus): reuse shared RAM cache (fetchCivicJson)
+  //   for active GeoJSONs + compact 162 KB kiifb-corridors-index.json (never 3.92 MB polyline GeoJSON).
+  // Tier 2 (Search hover/focus OR T=4,200ms post-LCP idle): slice 20,999 wards in non-blocking 2,500-row chunks;
+  //   Unicode/phonetic keys are lazily memoized on demand inside searchKeralaCorpus (zero startup regex freeze).
   const mountedRef = useRef(true);
   const coreHydrationStartedRef = useRef(false);
-  const corridorsHydratedRef = useRef(false);
+  const wardsHydratedRef = useRef(false);
   const wardSliceTimerRef = useRef<number | null>(null);
-
-  const indexHit = useCallback((hit: SearchHit): SearchHit => {
-    const extra =
-      hit.payload && "notes" in hit.payload && typeof hit.payload.notes === "string"
-        ? hit.payload.notes
-        : "";
-    hit.searchNorm = normalizeSearchText(`${hit.title} ${hit.titleMl ?? ""} ${hit.subtitle} ${extra}`);
-    hit.searchPhonetic = keralaPhoneticKey(`${hit.title} ${hit.titleMl ?? ""} ${extra}`);
-    return hit;
-  }, []);
 
   const mergeSearchHits = useCallback((incoming: SearchHit[]) => {
     if (incoming.length === 0 || !mountedRef.current) return;
@@ -307,53 +311,63 @@ export function App() {
     });
   }, []);
 
-  const ensureCorridorsHydrated = useCallback(() => {
-    if (corridorsHydratedRef.current) return;
-    corridorsHydratedRef.current = true;
-    fetchCivicJson<LineFC>("/data/kiifb-corridors.geojson", { features: [] })
-      .then((kiifbCorridors) => {
-        if (!mountedRef.current) return;
-        const corrHits: SearchHit[] = [];
-        for (const f of kiifbCorridors.features) {
-          const p = f.properties;
-          const mid = firstLonLatFromGeometry(f.geometry.coordinates);
-          if (!mid) continue;
-          const statusRaw = String(p.status_raw ?? "Approved");
-          corrHits.push(
-            indexHit({
-              id: `kcorr-${String(p.id ?? "")}`,
-              title: String(p.name ?? "KIIFB Road Corridor"),
-              titleMl: String(p.name ?? "KIIFB Road Corridor"),
-              subtitle: `KIIFB Highway Upgrade, ${String(p.district ?? "")}`,
-              subtitleMl: `കിഫ്ബി റോഡ് ഇടനാഴി · ${formatDistrictMl(String(p.district ?? ""))}`,
-              kind: "kiifb-corridor",
-              lon: mid[0],
-              lat: mid[1],
-              zoom: 12.6,
+  const ensureWardsHydrated = useCallback(() => {
+    if (wardsHydratedRef.current) return;
+    wardsHydratedRef.current = true;
+    fetchCivicJson<WardIndexRow[]>("/data/wards-index.json", [])
+      .then((wards) => {
+        if (!mountedRef.current || wards.length === 0) return;
+        const wardHits: SearchHit[] = new Array(wards.length);
+        const CHUNK = 2500;
+        let cursorIdx = 0;
+
+        const processNextSlice = () => {
+          if (!mountedRef.current) return;
+          const end = Math.min(cursorIdx + CHUNK, wards.length);
+          for (let i = cursorIdx; i < end; i += 1) {
+            const w = wards[i]!;
+            const mlClean = normalizeMalayalamChillus(w.ml);
+            wardHits[i] = {
+              id: w.id,
+              title: mlClean ? `${w.n} (${mlClean})` : w.n,
+              titleMl: mlClean ? `വാർഡ് ${w.w}, ${mlClean}` : `വാർഡ് ${w.w}, ${w.n}`,
+              subtitle: `Ward ${w.w}, ${w.l} (${w.t}), ${w.d}`,
+              subtitleMl: `${formatDistrictMl(w.l)} (${formatLsgTypeMl(w.t)}) · ${formatDistrictMl(w.d)}`,
+              kind: "ward",
+              lon: w.x,
+              lat: w.y,
+              zoom: 15.2,
               payload: {
-                kind: "kiifb-corridor",
-                id: String(p.id ?? ""),
-                name: String(p.name ?? "KIIFB Road Corridor"),
-                district: String(p.district ?? ""),
-                contractor: String(p.contractor ?? ""),
-                asCr: p.as_cr !== undefined && p.as_cr !== null ? Number(p.as_cr) : null,
-                paidCr: p.paid_cr !== undefined && p.paid_cr !== null ? Number(p.paid_cr) : null,
-                achievedPct: p.achieved_pct !== undefined && p.achieved_pct !== null ? Number(p.achieved_pct) : null,
-                statusRaw,
-                statusKey: normalizeProjectStatus(statusRaw),
-                sourceUrl: String(p.source_url ?? "https://gis.kiifb.org/"),
-                lon: mid[0],
-                lat: mid[1],
+                kind: "ward",
+                id: w.id,
+                wardNo: w.w,
+                wardName: w.n,
+                wardNameMl: mlClean,
+                lsgiName: w.l,
+                lsgType: w.t,
+                district: w.d,
+                lbCode: w.c,
+                lon: w.x,
+                lat: w.y,
               },
-            }),
-          );
-        }
-        mergeSearchHits(corrHits);
+            };
+          }
+          prewarmSearchCorpusSlice(wardHits.slice(cursorIdx, end));
+          cursorIdx = end;
+          if (cursorIdx < wards.length) {
+            wardSliceTimerRef.current = window.setTimeout(processNextSlice, 0);
+          } else {
+            wardSliceTimerRef.current = null;
+            mergeSearchHits(wardHits);
+          }
+        };
+
+        wardSliceTimerRef.current = window.setTimeout(processNextSlice, 0);
       })
       .catch(() => {
-        corridorsHydratedRef.current = false;
+        wardsHydratedRef.current = false;
       });
-  }, [indexHit, mergeSearchHits]);
+  }, [mergeSearchHits]);
 
   const startCoreSearchHydration = useCallback(() => {
     if (coreHydrationStartedRef.current) return;
@@ -375,16 +389,16 @@ export function App() {
         { features: [] },
       ),
       fetchCivicJson<PointFC>("/data/kiifb-projects.geojson", { features: [] }),
+      fetchCivicJson<KiifbCorridorIndexRow[]>("/data/kiifb-corridors-index.json", []),
       fetchCivicJson<PointFC>("/data/ai-cameras.geojson", { features: [] }),
       fetchCivicJson<PointFC>("/data/landslides.geojson", { features: [] }),
     ])
-      .then(([lsgis, taluks, airports, maritime, seamarks, ksrtcHubs, pubInd, nhai, univs, eco, forests, kiifb, cams, landslides]) => {
+      .then(([lsgis, taluks, airports, maritime, seamarks, ksrtcHubs, pubInd, nhai, univs, eco, forests, kiifb, kiifbCorridors, cams, landslides]) => {
         if (!mountedRef.current) return;
         const hits: SearchHit[] = [];
-        const pushHit = (hit: SearchHit) => hits.push(indexHit(hit));
 
         for (const tk of taluks) {
-          pushHit({
+          hits.push({
             id: tk.id,
             title: `${tk.name} Taluk`,
             titleMl: `${tk.name} താലൂക്ക്`,
@@ -407,7 +421,7 @@ export function App() {
 
         for (const l of lsgis) {
           const mlClean = normalizeMalayalamChillus(l.name_ml);
-          pushHit({
+          hits.push({
             id: l.id,
             title: mlClean ? `${l.name} (${mlClean})` : l.name,
             titleMl: mlClean || l.name,
@@ -437,7 +451,7 @@ export function App() {
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
           const iataRaw = String(p.iata ?? "");
           const hasValidIata = /^[A-Z]{3}$/.test(iataRaw);
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: hasValidIata ? `${String(p.name ?? "")} (${iataRaw})` : String(p.name ?? ""),
             titleMl: mlClean ? (hasValidIata ? `${mlClean} (${iataRaw})` : mlClean) : String(p.name ?? ""),
@@ -469,7 +483,7 @@ export function App() {
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
           const subKind = (p.kind_sub as "port" | "harbour" | "water-metro" | "jetty" | "lighthouse") ?? "jetty";
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -501,7 +515,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates as [number, number];
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -532,7 +546,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -563,7 +577,7 @@ export function App() {
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
           const subKind = (p.kind_sub as "waste" | "psu-factory" | "industrial-park" | "solar-farm") ?? "psu-factory";
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -594,7 +608,7 @@ export function App() {
           const p = f.properties;
           const mid = firstLonLatFromGeometry(f.geometry.coordinates) ?? [76.27, 10.45];
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: String(p.name ?? "National Highway"),
             titleMl: mlClean || String(p.name ?? "National Highway"),
@@ -626,7 +640,7 @@ export function App() {
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
           const catRaw = String(p.category ?? "University");
           const catLow = catRaw.toLowerCase();
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -655,7 +669,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -688,7 +702,7 @@ export function App() {
           const subKind =
             (p.kind_sub as "protected-area" | "st-settlement" | "encroachment-audit" | "conflict-corridor") ??
             "protected-area";
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -719,7 +733,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const statusRaw = String(p.status_raw ?? "Approved");
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: String(p.name ?? ""),
             titleMl: String(p.name ?? ""),
@@ -749,10 +763,40 @@ export function App() {
           });
         }
 
+        for (const corr of kiifbCorridors) {
+          const statusRaw = String(corr.status_raw ?? "Approved");
+          hits.push({
+            id: `kcorr-${String(corr.id ?? "")}`,
+            title: String(corr.name ?? "KIIFB Road Corridor"),
+            titleMl: String(corr.name ?? "KIIFB Road Corridor"),
+            subtitle: `KIIFB Highway Upgrade, ${String(corr.district ?? "")}`,
+            subtitleMl: `കിഫ്ബി റോഡ് ഇടനാഴി · ${formatDistrictMl(String(corr.district ?? ""))}`,
+            kind: "kiifb-corridor",
+            lon: corr.lon,
+            lat: corr.lat,
+            zoom: 12.6,
+            payload: {
+              kind: "kiifb-corridor",
+              id: String(corr.id ?? ""),
+              name: String(corr.name ?? "KIIFB Road Corridor"),
+              district: String(corr.district ?? ""),
+              contractor: String(corr.contractor ?? ""),
+              asCr: corr.as_cr !== undefined && corr.as_cr !== null ? Number(corr.as_cr) : null,
+              paidCr: corr.paid_cr !== undefined && corr.paid_cr !== null ? Number(corr.paid_cr) : null,
+              achievedPct:
+                corr.achieved_pct !== undefined && corr.achieved_pct !== null ? Number(corr.achieved_pct) : null,
+              statusRaw,
+              statusKey: normalizeProjectStatus(statusRaw),
+              sourceUrl: String(corr.source_url ?? "https://gis.kiifb.org/"),
+              lon: corr.lon,
+              lat: corr.lat,
+            },
+          });
+        }
         for (const f of cams.features) {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: String(p.location ?? p.id ?? ""),
             titleMl: String(p.location ?? p.id ?? ""),
@@ -779,7 +823,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const loc = String(p.location ?? p.id ?? "Landslide Site");
-          pushHit({
+          hits.push({
             id: String(p.id ?? ""),
             title: loc,
             titleMl: loc,
@@ -804,68 +848,16 @@ export function App() {
         }
 
         mergeSearchHits(hits);
-
-        // Slice-index 20,999 Kerala wards in non-blocking 2,500-row chunks so main thread stays 60fps
-        return fetchCivicJson<WardIndexRow[]>("/data/wards-index.json", []).then((wards) => {
-          if (!mountedRef.current || wards.length === 0) return;
-          const wardHits: SearchHit[] = [];
-          const CHUNK = 2500;
-          let cursorIdx = 0;
-
-          const processNextSlice = () => {
-            if (!mountedRef.current) return;
-            const end = Math.min(cursorIdx + CHUNK, wards.length);
-            for (let i = cursorIdx; i < end; i += 1) {
-              const w = wards[i]!;
-              const mlClean = normalizeMalayalamChillus(w.ml);
-              wardHits.push(
-                indexHit({
-                  id: w.id,
-                  title: mlClean ? `${w.n} (${mlClean})` : w.n,
-                  titleMl: mlClean ? `വാർഡ് ${w.w}, ${mlClean}` : `വാർഡ് ${w.w}, ${w.n}`,
-                  subtitle: `Ward ${w.w}, ${w.l} (${w.t}), ${w.d}`,
-                  subtitleMl: `${formatDistrictMl(w.l)} (${formatLsgTypeMl(w.t)}) · ${formatDistrictMl(w.d)}`,
-                  kind: "ward",
-                  lon: w.x,
-                  lat: w.y,
-                  zoom: 15.2,
-                  payload: {
-                    kind: "ward",
-                    id: w.id,
-                    wardNo: w.w,
-                    wardName: w.n,
-                    wardNameMl: mlClean,
-                    lsgiName: w.l,
-                    lsgType: w.t,
-                    district: w.d,
-                    lbCode: w.c,
-                    lon: w.x,
-                    lat: w.y,
-                  },
-                }),
-              );
-            }
-            cursorIdx = end;
-            if (cursorIdx < wards.length) {
-              wardSliceTimerRef.current = window.setTimeout(processNextSlice, 0);
-            } else {
-              wardSliceTimerRef.current = null;
-              mergeSearchHits(wardHits);
-            }
-          };
-
-          wardSliceTimerRef.current = window.setTimeout(processNextSlice, 0);
-        });
       })
       .catch(() => {
         coreHydrationStartedRef.current = false;
       });
-  }, [indexHit, mergeSearchHits]);
+  }, [mergeSearchHits]);
 
-  const handleSearchFocus = useCallback(() => {
+  const handleSearchIntent = useCallback(() => {
     startCoreSearchHydration();
-    ensureCorridorsHydrated();
-  }, [startCoreSearchHydration, ensureCorridorsHydrated]);
+    ensureWardsHydrated();
+  }, [startCoreSearchHydration, ensureWardsHydrated]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -884,19 +876,17 @@ export function App() {
         const initialHits: SearchHit[] = [];
         if (sum) {
           for (const d of sum.districts) {
-            initialHits.push(
-              indexHit({
-                id: `dist-${d.lsgd_id}`,
-                title: `${d.name} (${d.name_ml})`,
-                titleMl: d.name_ml,
-                subtitle: `District, LGD ${d.lgd_code}, Nilaavu LED ${d.nilaavu_pct}%`,
-                subtitleMl: `ജില്ല · നിലാവ് LED ${d.nilaavu_pct}%`,
-                kind: "district",
-                lon: d.lon,
-                lat: d.lat,
-                zoom: 10.4,
-              }),
-            );
+            initialHits.push({
+              id: `dist-${d.lsgd_id}`,
+              title: `${d.name} (${d.name_ml})`,
+              titleMl: d.name_ml,
+              subtitle: `District, LGD ${d.lgd_code}, Nilaavu LED ${d.nilaavu_pct}%`,
+              subtitleMl: `ജില്ല · നിലാവ് LED ${d.nilaavu_pct}%`,
+              kind: "district",
+              lon: d.lon,
+              lat: d.lat,
+              zoom: 10.4,
+            });
           }
         }
 
@@ -905,7 +895,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
-          const fHit = indexHit({
+          const fHit: SearchHit = {
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
             titleMl: mlClean || String(p.name ?? ""),
@@ -930,7 +920,7 @@ export function App() {
               lon,
               lat,
             },
-          });
+          };
           initialHits.push(fHit);
           fList.push(fHit);
         }
@@ -941,7 +931,7 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const pct = p.storage_pct !== undefined && p.storage_pct !== null ? Number(p.storage_pct) : null;
-          const dHit = indexHit({
+          const dHit: SearchHit = {
             id: String(p.id ?? ""),
             title: String(p.name ?? ""),
             titleMl: Boolean(p.is_mullaperiyar) ? "മുല്ലപ്പെരിയാർ അണക്കെട്ട്" : `${String(p.name ?? "")} അണക്കെട്ട്`,
@@ -968,7 +958,7 @@ export function App() {
               lon,
               lat,
             },
-          });
+          };
           initialHits.push(dHit);
           dList.push(dHit);
         }
@@ -983,83 +973,97 @@ export function App() {
       startCoreSearchHydration();
     }, 1600);
 
+    const wardPrewarmTimer = window.setTimeout(() => {
+      ensureWardsHydrated();
+    }, 4200);
+
     return () => {
       mountedRef.current = false;
       window.clearTimeout(deferredSearchTimer);
+      window.clearTimeout(wardPrewarmTimer);
       if (wardSliceTimerRef.current !== null) {
         window.clearTimeout(wardSliceTimerRef.current);
         wardSliceTimerRef.current = null;
       }
     };
-  }, [indexHit, mergeSearchHits, startCoreSearchHydration]);
+  }, [ensureWardsHydrated, mergeSearchHits, startCoreSearchHydration]);
 
   useEffect(() => {
-    if (visibleLayers["kiifb-corridors"]) {
-      ensureCorridorsHydrated();
-    }
-  }, [visibleLayers, ensureCorridorsHydrated]);
+    const container = mapHostRef.current;
+    if (!container || engineRef.current) return;
+    let cancelled = false;
 
-  useEffect(() => {
-    if (!mapHostRef.current || engineRef.current) return;
-    const engine = new AshareeriMapEngine({
-      container: mapHostRef.current,
-      theme,
-      basemap,
-      lang,
-      globe,
-      terrain,
-      visibleLayers: visibleLayersRef.current,
-      districts: summary?.districts ?? [],
-      callbacks: {
-        onSelect: (entity) => {
-          reverseAbortRef.current?.abort();
-          setRightSheet(null);
-          setSelected(entity);
-        },
-        onBlankClick: (lon, lat) => {
-          reverseAbortRef.current?.abort();
-          const ac = new AbortController();
-          reverseAbortRef.current = ac;
-          setRightSheet(null);
-          fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { signal: ac.signal })
-            .then((r) => (r.ok ? (r.json() as Promise<ReverseAddress>) : ({ available: false } as ReverseAddress)))
-            .then((rev: ReverseAddress) => {
-              if (ac.signal.aborted || !rev.available || !rev.displayName) return;
-              const name =
-                [rev.houseNumber, rev.street].filter(Boolean).join(" ") ||
-                rev.locality ||
-                rev.displayName.split(",")[0] ||
-                "Kerala Street";
-              setSelected({
-                kind: "place",
-                id: `rev-${lat.toFixed(4)}-${lon.toFixed(4)}`,
-                name,
-                displayName: rev.displayName,
-                category: rev.street ? "street" : "locality",
-                street: rev.street ?? "",
-                houseNumber: rev.houseNumber ?? "",
-                postcode: rev.postcode ?? "",
-                district: rev.district ?? "",
-                localBody: rev.locality ?? "",
-                lon,
-                lat,
+    void import("./lib/mapEngine").then(({ AshareeriMapEngine: Engine }) => {
+      if (cancelled || !mapHostRef.current || engineRef.current) return;
+      const vs = viewStateRef.current;
+      const engine = new Engine({
+        container: mapHostRef.current,
+        theme: vs.theme,
+        basemap: vs.basemap,
+        lang: vs.lang,
+        globe: vs.globe,
+        terrain: vs.terrain,
+        visibleLayers: visibleLayersRef.current,
+        districts: summaryRef.current?.districts ?? [],
+        callbacks: {
+          onSelect: (entity) => {
+            reverseAbortRef.current?.abort();
+            setRightSheet(null);
+            setSelected(entity);
+          },
+          onBlankClick: (lon, lat) => {
+            reverseAbortRef.current?.abort();
+            const ac = new AbortController();
+            reverseAbortRef.current = ac;
+            setRightSheet(null);
+            fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { signal: ac.signal })
+              .then((r) => (r.ok ? (r.json() as Promise<ReverseAddress>) : ({ available: false } as ReverseAddress)))
+              .then((rev: ReverseAddress) => {
+                if (ac.signal.aborted || !rev.available || !rev.displayName) return;
+                const name =
+                  [rev.houseNumber, rev.street].filter(Boolean).join(" ") ||
+                  rev.locality ||
+                  rev.displayName.split(",")[0] ||
+                  "Kerala Street";
+                setSelected({
+                  kind: "place",
+                  id: `rev-${lat.toFixed(4)}-${lon.toFixed(4)}`,
+                  name,
+                  displayName: rev.displayName,
+                  category: rev.street ? "street" : "locality",
+                  street: rev.street ?? "",
+                  houseNumber: rev.houseNumber ?? "",
+                  postcode: rev.postcode ?? "",
+                  district: rev.district ?? "",
+                  localBody: rev.locality ?? "",
+                  lon,
+                  lat,
+                });
+              })
+              .catch(() => {
+                // ignore reverse geocode abort or network error
               });
-            })
-            .catch(() => {
-              // ignore reverse geocode abort or network error
-            });
+          },
+          onCursorMove: (coords) => setCursor(coords),
+          onLiveStats: (stats) => setLiveStats(stats),
         },
-        onCursorMove: (coords) => setCursor(coords),
-        onLiveStats: (stats) => setLiveStats(stats),
-      },
+      });
+      engineRef.current = engine;
+      if (pendingCameraRef.current) {
+        const cam = pendingCameraRef.current;
+        pendingCameraRef.current = null;
+        engine.setFocusMarker(cam.lon, cam.lat, cam.label);
+        engine.flyTo(cam.lon, cam.lat, cam.zoom);
+      }
     });
-    engineRef.current = engine;
+
     return () => {
+      cancelled = true;
       reverseAbortRef.current?.abort();
-      engine.destroy();
+      engineRef.current?.destroy();
       engineRef.current = null;
     };
-    // Mount MapLibre immediately on first render without waiting for summary fetch
+    // Mount MapLibre asynchronously on first render so initial UI shell paints without 1MB maplibre parse
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1149,8 +1153,17 @@ export function App() {
         engineRef.current?.setLayerVisibility(targetLayer, true);
       }
 
-      engineRef.current?.setFocusMarker(resolvedHit.lon, resolvedHit.lat, resolvedHit.title);
-      engineRef.current?.flyTo(resolvedHit.lon, resolvedHit.lat, resolvedHit.zoom);
+      if (engineRef.current) {
+        engineRef.current.setFocusMarker(resolvedHit.lon, resolvedHit.lat, resolvedHit.title);
+        engineRef.current.flyTo(resolvedHit.lon, resolvedHit.lat, resolvedHit.zoom);
+      } else {
+        pendingCameraRef.current = {
+          lon: resolvedHit.lon,
+          lat: resolvedHit.lat,
+          zoom: resolvedHit.zoom,
+          label: resolvedHit.title,
+        };
+      }
       setSelected(resolvedHit.payload ?? null);
     },
     [damHits],
@@ -1195,7 +1208,7 @@ export function App() {
         onSetAllLayers={handleSetAllLayers}
         onSelectHit={handleSelectHit}
         onResetView={handleResetView}
-        onSearchFocus={handleSearchFocus}
+        onSearchIntent={handleSearchIntent}
       />
 
       {/* Top-Right Single Unified Instrument Dock (Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
@@ -1513,31 +1526,37 @@ export function App() {
       />
 
       {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
-      <CivicAlmanac
-        open={almanacOpen}
-        lang={lang}
-        summary={summary}
-        changelog={changelog}
-        festivals={festivalHits}
-        dams={damHits}
-        cursor={cursor}
-        issueTelemetry={issueTelemetry}
-        onClose={() => setRightSheet(null)}
-        onJumpTo={handleSelectHit}
-      />
+      {almanacOpen && (
+        <Suspense fallback={null}>
+          <LazyCivicAlmanac
+            open={almanacOpen}
+            lang={lang}
+            summary={summary}
+            changelog={changelog}
+            festivals={festivalHits}
+            dams={damHits}
+            cursor={cursor}
+            issueTelemetry={issueTelemetry}
+            onClose={() => setRightSheet(null)}
+            onJumpTo={handleSelectHit}
+          />
+        </Suspense>
+      )}
 
       {/* Right Contextual Editorial Dossier */}
-      {rightSheet === null && (
-        <CivicInspector
-          entity={selected}
-          summary={summary}
-          lang={lang}
-          issueTelemetry={issueTelemetry}
-          onClose={() => {
-            setSelected(null);
-            engineRef.current?.clearFocusMarker();
-          }}
-        />
+      {rightSheet === null && selected !== null && (
+        <Suspense fallback={null}>
+          <LazyCivicInspector
+            entity={selected}
+            summary={summary}
+            lang={lang}
+            issueTelemetry={issueTelemetry}
+            onClose={() => {
+              setSelected(null);
+              engineRef.current?.clearFocusMarker();
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Shadowbroker-Inspired Dismissible Dashed-Amber Tactical Civic Watch Callouts (Tactical Dark only, auto-hidden when any right drawer opens) */}
