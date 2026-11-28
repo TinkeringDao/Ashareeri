@@ -433,7 +433,9 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
     entity.kind === "nhai-highway" ||
     (entity.kind === "airport" && (entity.category.includes("AAI") || entity.category.includes("Navy"))) ||
     (entity.kind === "maritime" && entity.authority.includes("Cochin Port")) ||
-    (entity.kind === "public-industry" && entity.authority.includes("Central PSU"));
+    (entity.kind === "public-industry" && entity.authority.includes("Central PSU")) ||
+    (entity.kind === "university" &&
+      /national importance|central|isro/i.test(entity.category));
   const tier: RtiRouteInfo["tier"] = isLsgd ? "lsgd" : isCentral ? "central" : "state";
 
   const portalName =

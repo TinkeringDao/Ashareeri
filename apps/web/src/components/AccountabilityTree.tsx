@@ -614,6 +614,163 @@ export function resolveAccountabilityChain(
     ];
   }
 
+  if (entity.kind === "university") {
+    const cat = entity.category.toLowerCase();
+    const isMedical = cat.includes("medical college");
+    const isEngg = cat.includes("engineering college");
+    const isCentralIni =
+      cat.includes("national importance") ||
+      cat.includes("central") ||
+      cat.includes("isro");
+
+    if (isMedical) {
+      return [
+        {
+          tier: "Level 1 · Medical College & Hospital",
+          tierMl: "തലം 1 · മെഡിക്കൽ കോളേജ് & ആശുപത്രി",
+          role: `Principal & Medical Superintendent (SPIO), ${entity.name}`,
+          roleMl: `പ്രിൻസിപ്പൽ & മെഡിക്കൽ സൂപ്രണ്ട് (SPIO) — ${entity.nameMl || entity.name}`,
+          incumbent: null,
+          incumbentNote: "Frontline institutional authority for MBBS/PG admissions, hospital wards & patient care",
+          incumbentNoteMl: "MBBS/PG പ്രവേശനം, ആശുപത്രി വാർഡുകൾ, ചികിത്സാ സൗകര്യങ്ങൾ എന്നിവയുടെ പ്രാഥമിക ചുമതല",
+          duty: "Manages teaching hospital operations, NMC faculty compliance, free public care & campus RTI disclosures.",
+          dutyMl: "ആശുപത്രി പ്രവർത്തനം, NMC മാനദണ്ഡങ്ങൾ, സൗജന്യ പൊതു ചികിത്സ, വിവരാവകാശ രേഖകൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നു.",
+          helpline: "1056 (DISHA Health Helpline)",
+          portalLabel: "College Portal",
+          portalLabelMl: "കോളേജ് പോർട്ടൽ",
+          portalUrl: entity.sourceUrl,
+        },
+        {
+          tier: "Level 2 · State Medical Directorate & KUHS",
+          tierMl: "തലം 2 · മെഡിക്കൽ വിദ്യാഭ്യാസ ഡയറക്ടറേറ്റ് (DME) & KUHS",
+          role: "Director of Medical Education (DME Kerala) & Registrar, KUHS",
+          roleMl: "ഡയറക്ടർ ഓഫ് മെഡിക്കൽ എജ്യുക്കേഷൻ (DME) & KUHS രജിസ്ട്രാർ",
+          incumbent: "DME Kerala (Thiruvananthapuram) & KUHS (Thrissur)",
+          incumbentMl: "മെഡിക്കൽ വിദ്യാഭ്യാസ ഡയറക്ടറേറ്റ് & ആരോഗ്യ സർവകലാശാല (KUHS)",
+          duty: "Oversees all 14 Kerala Government Medical Colleges, KEAM/NEET seat allotment, faculty postings & clinical standards.",
+          dutyMl: "സംസ്ഥാനത്തെ 14 ഗവ. മെഡിക്കൽ കോളേജുകളുടെ ഭരണവും സീറ്റ് അലോട്ട്മെന്റും നിയമനങ്ങളും നിയന്ത്രിക്കുന്നു.",
+          portalLabel: "DME Kerala Portal",
+          portalLabelMl: "DME കേരള പോർട്ടൽ",
+          portalUrl: "https://dme.kerala.gov.in/",
+        },
+        dcNode,
+        {
+          tier: "Level 4 · Health Secretary & State Info Commission",
+          tierMl: "തലം 4 · ആരോഗ്യ വകുപ്പ് സെക്രട്ടറി & വിവരാവകാശ കമ്മീഷൻ",
+          role: "Principal Secretary (Health & Family Welfare) & Kerala State Information Commission",
+          roleMl: "ആരോഗ്യ വകുപ്പ് പ്രിൻസിപ്പൽ സെക്രട്ടറി & സംസ്ഥാന വിവരാവകാശ കമ്മീഷൻ",
+          incumbent: null,
+          duty: "Statewide medical education funding, NMC compliance escalation & statutory RTI second-appeal authority.",
+          dutyMl: "സംസ്ഥാനതല മെഡിക്കൽ വിദ്യാഭ്യാസ ബജറ്റും വിവരാവകാശ അപ്പീലുകളും കൈകാര്യം ചെയ്യുന്നു.",
+          portalLabel: "Kerala Info Commission",
+          portalLabelMl: "വിവരാവകാശ കമ്മീഷൻ",
+          portalUrl: "https://rti.sic.kerala.gov.in/",
+        },
+      ];
+    }
+
+    if (isEngg) {
+      return [
+        {
+          tier: "Level 1 · Engineering College Campus",
+          tierMl: "തലം 1 · എൻജിനീയറിംഗ് കോളേജ്",
+          role: `Principal (Statutory SPIO), ${entity.name}`,
+          roleMl: `പ്രിൻസിപ്പൽ (SPIO) — ${entity.nameMl || entity.name}`,
+          incumbent: null,
+          incumbentNote: "Campus authority for KEAM admissions, labs, hostels & public grants",
+          incumbentNoteMl: "KEAM പ്രവേശനം, ലാബുകൾ, ഹോസ്റ്റൽ, പൊതു ഫണ്ടുകൾ എന്നിവയുടെ ചുമതല",
+          duty: "Supervises academic departments, AICTE/NBA accreditation, student scholarships & campus RTI disclosures.",
+          dutyMl: "വിഭാഗീയ പ്രവർത്തനം, AICTE/NBA അംഗീകാരം, സ്കോളർഷിപ്പ്, വിവരാവകാശ മറുപടി എന്നിവ നൽകുന്നു.",
+          portalLabel: "College Portal",
+          portalLabelMl: "കോളേജ് പോർട്ടൽ",
+          portalUrl: entity.sourceUrl,
+        },
+        {
+          tier: "Level 2 · DTE Kerala / IHRD & KTU",
+          tierMl: "തലം 2 · സാങ്കേതിക വിദ്യാഭ്യാസ ഡയറക്ടറേറ്റ് (DTE) & KTU",
+          role: cat.includes("ihrd")
+            ? "Director, IHRD Kerala & Registrar, APJ Abdul Kalam Technological University (KTU)"
+            : "Director of Technical Education (DTE Kerala) & Registrar, KTU",
+          roleMl: cat.includes("ihrd")
+            ? "ഡയറക്ടർ, IHRD കേരള & KTU രജിസ്ട്രാർ"
+            : "സാങ്കേതിക വിദ്യാഭ്യാസ ഡയറക്ടർ (DTE) & KTU രജിസ്ട്രാർ",
+          incumbent: "DTE Kerala / KTU — Thiruvananthapuram",
+          incumbentMl: "സാങ്കേതിക വിദ്യാഭ്യാസ ഡയറക്ടറേറ്റ് / KTU — തിരുവനന്തപുരം",
+          duty: "Controls Kerala's Government Engineering Colleges, KEAM fee rules, faculty cadres & university examinations.",
+          dutyMl: "ഗവ. എൻജിനീയറിംഗ് കോളേജുകളുടെ ഭരണം, KEAM ഫീസ് ചട്ടങ്ങൾ, പരീക്ഷകൾ എന്നിവ നിയന്ത്രിക്കുന്നു.",
+          portalLabel: "DTE Kerala Portal",
+          portalLabelMl: "DTE കേരള പോർട്ടൽ",
+          portalUrl: "https://dtekerala.gov.in/",
+        },
+        dcNode,
+        {
+          tier: "Level 4 · Higher Education Secretary & SIC",
+          tierMl: "തലം 4 · ഉന്നത വിദ്യാഭ്യാസ സെക്രട്ടറി & വിവരാവകാശ കമ്മീഷൻ",
+          role: "Principal Secretary (Higher Education) & Kerala State Information Commission",
+          roleMl: "ഉന്നത വിദ്യാഭ്യാസ പ്രിൻസിപ്പൽ സെക്രട്ടറി & സംസ്ഥാന വിവരാവകാശ കമ്മീഷൻ",
+          incumbent: null,
+          duty: "Oversees state technical education budget, KIIFB campus grants & RTI second appeals.",
+          dutyMl: "സാങ്കേതിക വിദ്യാഭ്യാസ ബജറ്റ്, കിഫ്ബി ക്യാമ്പസ് ഫണ്ടുകൾ, വിവരാവകാശ അപ്പീൽ എന്നിവ പരിശോധിക്കുന്നു.",
+          portalLabel: "Kerala Info Commission",
+          portalLabelMl: "വിവരാവകാശ കമ്മീഷൻ",
+          portalUrl: "https://rti.sic.kerala.gov.in/",
+        },
+      ];
+    }
+
+    if (isCentralIni) {
+      return [
+        {
+          tier: "Level 1 · Campus Administration (CPIO)",
+          tierMl: "തലം 1 · ക്യാമ്പസ് ഭരണസമിതി (CPIO)",
+          role: `Registrar (Central PIO) & Director, ${entity.name}`,
+          roleMl: `രജിസ്ട്രാർ (CPIO) & ഡയറക്ടർ — ${entity.nameMl || entity.name}`,
+          incumbent: null,
+          incumbentNote: "Central Public Information Officer under RTI Act 2005",
+          incumbentNoteMl: "കേന്ദ്ര വിവരാവകാശ നിയമം 2005 പ്രകാരമുള്ള CPIO",
+          duty: "Handles JEE/GATE/CAT admissions, central grants, research tenders, campus safety & statutory Central RTI replies.",
+          dutyMl: "പ്രവേശനം, കേന്ദ്ര ഫണ്ടുകൾ, ഗവേഷണ ടെൻഡറുകൾ, കേന്ദ്ര വിവരാവകാശ മറുപടികൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നു.",
+          portalLabel: "Institute Portal",
+          portalLabelMl: "ഇൻസ്റ്റിറ്റ്യൂട്ട് പോർട്ടൽ",
+          portalUrl: entity.sourceUrl,
+        },
+        {
+          tier: "Level 2 · Union Ministry / Governing Council",
+          tierMl: "തലം 2 · കേന്ദ്ര മന്ത്രാലയം / ഗവേണിംഗ് കൗൺസിൽ",
+          role: cat.includes("isro")
+            ? "Department of Space (ISRO), Government of India"
+            : cat.includes("research") || entity.id === "u-sctimst"
+              ? "Ministry of Science & Technology (DST / DBT / CSIR), Government of India"
+              : "Department of Higher Education, Ministry of Education (GoI)",
+          roleMl: cat.includes("isro")
+            ? "കേന്ദ്ര ബഹിരാകാശ വകുപ്പ് (ISRO)"
+            : cat.includes("research") || entity.id === "u-sctimst"
+              ? "കേന്ദ്ര ശാസ്ത്ര-സാങ്കേതിക മന്ത്രാലയം (DST / DBT / CSIR)"
+              : "കേന്ദ്ര വിദ്യാഭ്യാസ മന്ത്രാലയം (ഉന്നത വിദ്യാഭ്യാസ വകുപ്പ്)",
+          incumbent: "Government of India — New Delhi",
+          incumbentMl: "ഭാരത സർക്കാർ — ന്യൂഡൽഹി",
+          duty: "Allocates central parliamentary grants, audits institutional governance & supervises national-importance mandates.",
+          dutyMl: "കേന്ദ്ര ബജറ്റ് വിഹിതവും സ്ഥാപന ഓഡിറ്റും ദേശീയ പ്രാധാന്യ ചുമതലകളും മേൽനോട്ടം വഹിക്കുന്നു.",
+          portalLabel: "Central RTI Online",
+          portalLabelMl: "കേന്ദ്ര RTI പോർട്ടൽ",
+          portalUrl: "https://rtionline.gov.in/",
+        },
+        {
+          tier: "Level 3 · Central Information Commission",
+          tierMl: "തലം 3 · കേന്ദ്ര വിവരാവകാശ കമ്മീഷൻ (CIC)",
+          role: "Central Information Commission (CIC), Government of India",
+          roleMl: "കേന്ദ്ര വിവരാവകാശ കമ്മീഷൻ (CIC)",
+          incumbent: null,
+          duty: "Statutory second-appeal authority for Central Universities, IITs, NITs (RECs), IIMs, IISERs, IIITs & CSIR/DST/ISRO institutes.",
+          dutyMl: "കേന്ദ്ര സർവകലാശാലകൾ, IIT/NIT/IIM/IISER/IIIT/ISRO സ്ഥാപനങ്ങൾക്കുള്ള വിവരാവകാശ അപ്പീൽ അതോറിറ്റി.",
+          portalLabel: "CIC India Portal",
+          portalLabelMl: "കേന്ദ്ര വിവരാവകാശ കമ്മീഷൻ",
+          portalUrl: "https://cic.gov.in/",
+        },
+      ];
+    }
+  }
+
   // Default chain for Taluk, University, AI Camera, Dam, Ecology, Landslide
   const distMl = formatDistrictMl(entity.district || "Kerala");
   const firstRole =

@@ -596,4 +596,70 @@ describe("formatters & layman civic public seam", () => {
     expect(assertFactualCopy(activeMl?.title ?? "")).toBe(true);
     expect(assertFactualCopy(activeMl?.detail ?? "")).toBe(true);
   });
+
+  it("routes Govt Medical (DME/KUHS), Govt Engineering (DTE/KTU), and Central INIs (NIT/REC) to exact RTI & accountability tiers", () => {
+    const cochinMed = {
+      kind: "university" as const,
+      id: "gmc-ernakulam",
+      name: "Government Medical College, Ernakulam (Cochin Medical College)",
+      nameMl: "ഗവൺമെന്റ് മെഡിക്കൽ കോളേജ്, എറണാകുളം (കൊച്ചിൻ മെഡിക്കൽ കോളേജ്)",
+      category: "Government Medical College",
+      district: "Ernakulam",
+      notes: "HMT Colony, Kalamassery · Formerly Cochin Medical College (CMC)",
+      sourceUrl: "https://www.cmccochin.org/",
+      lon: 76.3552,
+      lat: 10.0534,
+    };
+    const medRti = buildRtiRoute(cochinMed, "en");
+    expect(medRti.tier).toBe("state");
+    expect(medRti.portalUrl).toContain("rtiportal.kerala.gov.in");
+    const medOrg = resolveAccountabilityChain(cochinMed, null, null);
+    expect(medOrg).toHaveLength(4);
+    expect(medOrg[1]?.portalUrl).toBe("https://dme.kerala.gov.in/");
+    expect(medOrg[0]?.helpline).toContain("1056");
+
+    const nitRec = {
+      kind: "university" as const,
+      id: "u-nitc",
+      name: "NIT Calicut (formerly Regional Engineering College / REC Calicut)",
+      nameMl: "എൻ.ഐ.ടി കോഴിക്കോട് (മുൻ ആർ.ഇ.സി കോഴിക്കോട്)",
+      category: "Institute of National Importance",
+      district: "Kozhikode",
+      notes: "Chathamangalam · Est. 1961 as Regional Engineering College (REC) Calicut",
+      sourceUrl: "https://nitc.ac.in/",
+      lon: 75.9342,
+      lat: 11.3217,
+    };
+    const nitRti = buildRtiRoute(nitRec, "en");
+    expect(nitRti.tier).toBe("central");
+    expect(nitRti.portalUrl).toContain("rtionline.gov.in");
+    const nitOrg = resolveAccountabilityChain(nitRec, null, null);
+    expect(nitOrg).toHaveLength(3);
+    expect(nitOrg[2]?.portalUrl).toBe("https://cic.gov.in/");
+
+    const cet = {
+      kind: "university" as const,
+      id: "gec-cet",
+      name: "College of Engineering Trivandrum (CET)",
+      nameMl: "കോളേജ് ഓഫ് എൻജിനീയറിംഗ് തിരുവനന്തപുരം (CET)",
+      category: "Government Engineering College",
+      district: "Thiruvananthapuram",
+      notes: "Sreekaryam · DTE Kerala Government Engineering College (KTU)",
+      sourceUrl: "https://www.cet.ac.in/",
+      lon: 76.9034,
+      lat: 8.5429,
+    };
+    expect(buildRtiRoute(cet, "en").tier).toBe("state");
+    const cetOrg = resolveAccountabilityChain(cet, null, null);
+    expect(cetOrg).toHaveLength(4);
+    expect(cetOrg[1]?.portalUrl).toBe("https://dtekerala.gov.in/");
+
+    // Search corpus finds "Cochin Medical College" and "REC Calicut" cleanly
+    const hits: SearchHit[] = [
+      { id: cochinMed.id, title: `${cochinMed.name} (${cochinMed.nameMl})`, subtitle: `${cochinMed.category}, ${cochinMed.district}`, kind: "university", lon: cochinMed.lon, lat: cochinMed.lat, zoom: 14.2 },
+      { id: nitRec.id, title: `${nitRec.name} (${nitRec.nameMl})`, subtitle: `${nitRec.category}, ${nitRec.district}`, kind: "university", lon: nitRec.lon, lat: nitRec.lat, zoom: 14.2 },
+    ];
+    expect(searchKeralaCorpus(hits, "Cochin Medical College")[0]?.id).toBe("gmc-ernakulam");
+    expect(searchKeralaCorpus(hits, "REC Calicut")[0]?.id).toBe("u-nitc");
+  });
 });
