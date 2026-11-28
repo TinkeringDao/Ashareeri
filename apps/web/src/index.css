@@ -319,76 +319,66 @@ a:focus-visible {
   animation: pop-star-twinkle 3.6s ease-in-out 1.1s infinite;
 }
 
-/* Narangamittayi Citrus-Wedge Candy Micro-Choreography (60fps GPU transform + opacity) */
-@keyframes nm-candy-invite {
-  0%, 68%, 100% {
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+/* Narangamittayi Citrus-Wedge Candy Continuous Loop Choreography (60fps GPU transform + opacity) */
+@keyframes nm-candy-loop {
+  0%, 100% {
+    transform: translate3d(0, 0.8px, 0) rotate(-7deg) scale(1);
   }
-  73% {
-    transform: translate3d(0, -1.5px, 0) rotate(-8deg) scale(1.12);
+  25% {
+    transform: translate3d(0, -1.8px, 0) rotate(8deg) scale(1.14);
   }
-  79% {
-    transform: translate3d(0, -1.2px, 0) rotate(7deg) scale(1.14);
+  50% {
+    transform: translate3d(0, 0.4px, 0) rotate(-5deg) scale(1.04);
   }
-  85% {
-    transform: translate3d(0, -0.5px, 0) rotate(-4deg) scale(1.06);
-  }
-  91% {
-    transform: translate3d(0, 0, 0) rotate(2deg) scale(1.02);
+  75% {
+    transform: translate3d(0, -1.6px, 0) rotate(7deg) scale(1.12);
   }
 }
 
-@keyframes nm-wedge-red-fan {
-  0%, 68%, 100% {
+@keyframes nm-wedge-red-loop {
+  0%, 100% {
     transform: translate(0px, 0px) rotate(0deg);
   }
-  76%, 83% {
-    transform: translate(-0.8px, -0.6px) rotate(-6deg);
+  50% {
+    transform: translate(-1.4px, -0.9px) rotate(-11deg);
   }
 }
 
-@keyframes nm-wedge-yellow-fan {
-  0%, 68%, 100% {
+@keyframes nm-wedge-yellow-loop {
+  0%, 100% {
     transform: translate(0px, 0px) rotate(0deg);
   }
-  76%, 83% {
-    transform: translate(0.8px, 0.3px) rotate(5deg);
+  50% {
+    transform: translate(1.4px, 0.6px) rotate(10deg);
   }
 }
 
-@keyframes nm-sugar-sparkle {
-  0%, 66%, 94%, 100% {
-    opacity: 0.72;
-    transform: scale(0.92);
+@keyframes nm-sugar-sparkle-loop {
+  0%, 100% {
+    opacity: 0.62;
+    transform: scale(0.78) rotate(0deg);
   }
-  77% {
+  50% {
     opacity: 1;
-    transform: scale(1.22);
+    transform: scale(1.36) rotate(24deg);
   }
 }
 
-@keyframes nm-halo-pulse {
-  0%, 66%, 100% {
-    opacity: 0;
-    transform: scale(0.76);
+@keyframes nm-halo-loop {
+  0%, 100% {
+    opacity: 0.24;
+    transform: scale(0.86);
   }
-  76% {
-    opacity: 0.78;
-    transform: scale(1.38);
-  }
-  92% {
-    opacity: 0;
-    transform: scale(1.68);
+  50% {
+    opacity: 0.92;
+    transform: scale(1.48);
   }
 }
 
 .nm-candy-icon {
   transform-origin: center;
-  transition: transform 220ms var(--ease-out-expo);
-}
-
-.nm-candy-icon[data-active="false"] {
-  animation: nm-candy-invite 4.4s var(--ease-out-expo) 1.2s infinite;
+  animation: nm-candy-loop 2.1s ease-in-out infinite;
+  will-change: transform;
 }
 
 .nm-candy-icon .nm-wedge-red,
@@ -396,48 +386,42 @@ a:focus-visible {
 .nm-candy-icon .nm-sugar-glint {
   transform-box: fill-box;
   transform-origin: center;
-  transition: transform 220ms var(--ease-out-expo), opacity 220ms ease;
 }
 
-.nm-candy-icon[data-active="false"] .nm-wedge-red {
-  animation: nm-wedge-red-fan 4.4s var(--ease-out-expo) 1.2s infinite;
+.nm-candy-icon .nm-wedge-red {
+  animation: nm-wedge-red-loop 1.8s ease-in-out infinite;
 }
 
-.nm-candy-icon[data-active="false"] .nm-wedge-yellow {
-  animation: nm-wedge-yellow-fan 4.4s var(--ease-out-expo) 1.2s infinite;
+.nm-candy-icon .nm-wedge-yellow {
+  animation: nm-wedge-yellow-loop 1.8s ease-in-out infinite;
 }
 
-.nm-candy-icon[data-active="false"] .nm-sugar-glint {
-  animation: nm-sugar-sparkle 4.4s ease-in-out 1.2s infinite;
+.nm-candy-icon .nm-sugar-glint {
+  animation: nm-sugar-sparkle-loop 1.3s ease-in-out infinite;
 }
 
 .nm-trigger:hover .nm-candy-icon {
-  animation-play-state: paused;
-  transform: translate3d(0, -1px, 0) scale(1.14);
+  animation-duration: 1.05s;
+  filter: drop-shadow(0 2px 6px rgba(242, 61, 22, 0.38));
 }
 
-.nm-trigger:hover .nm-wedge-red {
-  animation: none;
-  transform: translate(-1px, -0.7px) rotate(-7deg);
-}
-
+.nm-trigger:hover .nm-wedge-red,
 .nm-trigger:hover .nm-wedge-yellow {
-  animation: none;
-  transform: translate(1px, 0.4px) rotate(6deg);
+  animation-duration: 0.9s;
 }
 
 .nm-beacon-ring {
   pointer-events: none;
   position: absolute;
-  inset: 3px;
+  inset: -2px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(255, 214, 10, 0.55) 0%, rgba(242, 61, 22, 0.28) 55%, rgba(242, 61, 22, 0) 76%);
-  opacity: 0;
-  animation: nm-halo-pulse 4.4s var(--ease-out-expo) 1.2s infinite;
+  background: radial-gradient(circle, rgba(255, 214, 10, 0.72) 0%, rgba(242, 61, 22, 0.36) 54%, rgba(242, 61, 22, 0) 78%);
+  animation: nm-halo-loop 2.1s ease-in-out infinite;
+  will-change: transform, opacity;
 }
 
 [data-theme="tactical"] .nm-beacon-ring {
-  background: radial-gradient(circle, rgba(255, 214, 10, 0.62) 0%, rgba(251, 146, 60, 0.32) 55%, rgba(251, 146, 60, 0) 78%);
+  background: radial-gradient(circle, rgba(255, 214, 10, 0.78) 0%, rgba(251, 146, 60, 0.42) 54%, rgba(251, 146, 60, 0) 80%);
 }
 
 .nm-logo-emblem {

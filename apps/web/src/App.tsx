@@ -933,7 +933,7 @@ export function App() {
           }`}
         >
           <span className="relative inline-flex items-center justify-center">
-            {!narangamittayiOpen && <span className="nm-beacon-ring" aria-hidden="true" />}
+            <span className="nm-beacon-ring" aria-hidden="true" />
             <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[18px] w-auto shrink-0" />
           </span>
           <span className="hidden xl:inline">
@@ -1289,7 +1289,7 @@ export function App() {
       )}
 
       {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill */}
-      <div className="atlas-float fixed bottom-3 left-3 md:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] items-center gap-2.5 overflow-x-auto rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
+      <div className="atlas-float fixed bottom-3 left-3 md:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] items-center gap-2.5 overflow-visible rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
         <span
           className={`tabular-nums shrink-0 font-medium text-[var(--ink-primary)] ${
             theme === "tactical" ? "md:hidden" : ""
@@ -1309,11 +1309,14 @@ export function App() {
         <button
           type="button"
           onClick={() => toggleRightSheet("narangamittayi")}
-          className={`nm-trigger inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
+          className={`nm-trigger relative inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
             theme === "tactical" ? "md:border-0 md:pl-0 border-l border-[var(--border-hairline)] pl-2.5" : "border-l border-[var(--border-hairline)] pl-2.5"
           }`}
         >
-          <NarangamittayiCandyIcon active={narangamittayiOpen} className="h-4 w-auto shrink-0" />
+          <span className="relative inline-flex items-center justify-center">
+            <span className="nm-beacon-ring" aria-hidden="true" />
+            <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[17px] w-auto shrink-0" />
+          </span>
           <span>
             {theme === "tactical"
               ? lang === "ml"
