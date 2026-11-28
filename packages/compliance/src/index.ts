@@ -1611,7 +1611,10 @@ export type AllowedClientTelemetryEvent =
   | "ashareeri_map_ready"
   | "ashareeri_layer_toggled"
   | "ashareeri_locale_changed"
-  | "ashareeri_rti_printed";
+  | "ashareeri_rti_printed"
+  | "ashareeri_client_fetch_issue"
+  | "ashareeri_jank_summary"
+  | "ashareeri_search_health";
 
 export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetryEvent> = new Set([
   "$exception",
@@ -1620,10 +1623,14 @@ export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetry
   "ashareeri_layer_toggled",
   "ashareeri_locale_changed",
   "ashareeri_rti_printed",
+  "ashareeri_client_fetch_issue",
+  "ashareeri_jank_summary",
+  "ashareeri_search_health",
 ]);
 
 export interface SanitizedPostHogEvent {
-  event: AllowedClientTelemetryEvent;
+  event: AllowedClientTelemetryEvent | "$csp_violation" | "ashareeri_edge_api_issue";
+  distinct_id: string;
   timestamp: string;
   properties: Record<string, unknown>;
 }
@@ -1646,24 +1653,104 @@ export type SanitizeClientTelemetryResult =
       reason: string;
     };
 
-const SAFE_LAYER_ID_RE = /^[a-z0-9-]{2,40}$/;
+export type SanitizeCspReportResult =
+  | {
+      ok: true;
+      event: SanitizedPostHogEvent;
+    }
+  | {
+      ok: false;
+      reason: string;
+    };
 
-function sanitizeTelemetryPathname(rawPathname: unknown): string {
-  if (typeof rawPathname !== "string" || !rawPathname.trim()) return "/";
-  const trimmed = rawPathname.trim();
-  const withoutOrigin = trimmed.startsWith("http://") || trimmed.startsWith("https://")
-    ? (() => {
-        try {
-          return new URL(trimmed).pathname;
-        } catch {
-          return "/";
-        }
-      })()
-    : trimmed;
-  const noQueryOrHash = withoutOrigin.split(/[?#]/, 1)[0] ?? "/";
-  const normalized = noQueryOrHash.startsWith("/") ? noQueryOrHash : `/${noQueryOrHash}`;
-  const safeChars = normalized.replace(/[^A-Za-z0-9/_.-]/g, "").slice(0, 64);
-  return safeChars || "/";
+const SAFE_LAYER_ID_RE = /^[a-z0-9-]{2,40}$/;
+const SAFE_COUNTRY_CODE_RE = /^[A-Z]{2}$/;
+const SAFE_EDGE_COLO_RE = /^[A-Z]{3,4}$/;
+const SAFE_RELEASE_VERSION_RE = /^[A-Za-z0-9._-]{1,40}$/;
+const CLOSED_RESOURCE_BUCKET_PATTERN =
+  "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
+const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`);
+const SAFE_BREADCRUMB_STEP_RE = new RegExp(
+  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
+);
+const SAFE_ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const SAFE_CSP_DIRECTIVE_RE = /^[a-z-]{3,40}$/;
+const ALLOWED_EDGE_API_BUCKETS = new Set([
+  "/api/health",
+  "/api/telemetry-ingest",
+  "/api/csp-report",
+  "/api/geocode",
+  "/api/reverse",
+  "/api/telemetry",
+  "/api/radar",
+  "/api/kerala-weather",
+  "/api/imd-radar",
+  "/api/flights",
+  "/api/flight-route",
+  "/api/airport-flights",
+  "/api/marine",
+  "/api/pwd/dlp",
+  "/api/pwd/mvt",
+  "/api/not_found",
+]);
+const ALLOWED_VITAL_TARGETS = new Set([
+  "map-canvas",
+  "layer-rail",
+  "inspector",
+  "top-nav",
+  "search-bar",
+  "footer",
+  "document",
+]);
+const ALLOWED_NET_TYPES = new Set(["slow-2g", "2g", "3g", "4g", "unknown"]);
+const ALLOWED_CPU_BUCKETS = new Set(["1-2", "3-4", "5-8", "9+"]);
+const ALLOWED_FAILURE_KINDS = new Set(["http_error", "timeout_or_network", "slow_response"]);
+const ALLOWED_RESULT_BUCKETS = new Set(["0", "1-3", "4+"]);
+
+function extractOriginHostname(publicOrigin: string): string {
+  try {
+    return new URL(publicOrigin).hostname || "ashareeri.tinkeringdao.dev";
+  } catch {
+    return "ashareeri.tinkeringdao.dev";
+  }
+}
+
+function attachEdgeGeoProps(
+  props: Record<string, unknown>,
+  countryCode?: string,
+  edgeColo?: string,
+): void {
+  const cc = typeof countryCode === "string" ? countryCode.trim().toUpperCase() : "";
+  if (SAFE_COUNTRY_CODE_RE.test(cc) && cc !== "XX" && cc !== "T1") {
+    props.country_code = cc;
+    props.$geoip_country_code = cc;
+  }
+  const colo = typeof edgeColo === "string" ? edgeColo.trim().toUpperCase() : "";
+  if (SAFE_EDGE_COLO_RE.test(colo)) {
+    props.edge_colo = colo;
+  }
+}
+
+function sanitizeBoundedMs(val: unknown): number | undefined {
+  if (typeof val === "number" && Number.isFinite(val) && val >= 0 && val <= 600_000) {
+    return Math.round(val);
+  }
+  return undefined;
+}
+
+function sanitizeTelemetryPathname(_rawPathname: unknown): string {
+  // Ashareeri is a single-route SPA (`/`). Clamping client & CSP document pathnames strictly
+  // to `"/"` guarantees no forged `/ward/G07012` or `/9.9312/76.2673` path ever enters PostHog.
+  return "/";
+}
+
+function sanitizeEdgeRouteBucket(rawRoute: unknown): string {
+  if (typeof rawRoute !== "string") return "/api/not_found";
+  const trimmed = rawRoute.trim().split(/[?#]/, 1)[0] ?? "";
+  if (ALLOWED_EDGE_API_BUCKETS.has(trimmed)) return trimmed;
+  if (trimmed.startsWith("/api/pwd/dlp/")) return "/api/pwd/dlp";
+  if (trimmed.startsWith("/api/pwd/mvt/")) return "/api/pwd/mvt";
+  return "/api/not_found";
 }
 
 function sanitizeStackFrameFilename(rawFilename: unknown): string {
@@ -1690,11 +1777,18 @@ function sanitizeStackFrameFilename(rawFilename: unknown): string {
  */
 export function sanitizeClientTelemetryBatch(
   rawBodyText: string,
-  opts?: { maxBytes?: number; maxEvents?: number; publicOrigin?: string },
+  opts?: {
+    maxBytes?: number;
+    maxEvents?: number;
+    publicOrigin?: string;
+    countryCode?: string;
+    edgeColo?: string;
+  },
 ): SanitizeClientTelemetryResult {
   const maxBytes = opts?.maxBytes ?? 32_768;
   const maxEvents = opts?.maxEvents ?? 20;
   const publicOrigin = (opts?.publicOrigin ?? "https://ashareeri.tinkeringdao.dev").replace(/\/+$/, "");
+  const publicHost = extractOriginHostname(publicOrigin);
 
   if (typeof rawBodyText !== "string" || rawBodyText.length === 0) {
     return { ok: false, reason: "empty_body" };
@@ -1747,11 +1841,19 @@ export function sanitizeClientTelemetryBatch(
       distinct_id: distinctId,
       $process_person_profile: false,
       $ip: null,
+      $geoip_disable: true,
       $lib: "ashareeri-edge-telemetry",
+      $host: publicHost,
       $pathname: cleanPath,
       $current_url: `${publicOrigin}${cleanPath}`,
     };
+    attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo);
 
+    if (typeof ev.release_version === "string" && SAFE_RELEASE_VERSION_RE.test(ev.release_version.trim())) {
+      const ver = ev.release_version.trim();
+      props.$app_version = ver;
+      props.$lib_version = ver;
+    }
     if (typeof ev.layer_id === "string" && SAFE_LAYER_ID_RE.test(ev.layer_id)) {
       props.layer_id = ev.layer_id;
     }
@@ -1778,7 +1880,12 @@ export function sanitizeClientTelemetryBatch(
       ev.metric_name === "TTFB"
     ) {
       props.metric_name = ev.metric_name;
-      if (typeof ev.metric_value === "number" && Number.isFinite(ev.metric_value) && ev.metric_value >= 0 && ev.metric_value <= 600_000) {
+      if (
+        typeof ev.metric_value === "number" &&
+        Number.isFinite(ev.metric_value) &&
+        ev.metric_value >= 0 &&
+        ev.metric_value <= 600_000
+      ) {
         props.metric_value = Math.round(ev.metric_value * 1000) / 1000;
         props[`$web_vitals_${ev.metric_name}_value`] = props.metric_value;
       }
@@ -1786,17 +1893,68 @@ export function sanitizeClientTelemetryBatch(
     if (ev.metric_rating === "good" || ev.metric_rating === "needs-improvement" || ev.metric_rating === "poor") {
       props.metric_rating = ev.metric_rating;
     }
-    if (typeof ev.duration_ms === "number" && Number.isFinite(ev.duration_ms) && ev.duration_ms >= 0 && ev.duration_ms <= 600_000) {
-      props.duration_ms = Math.round(ev.duration_ms);
+    if (typeof ev.vital_target === "string" && ALLOWED_VITAL_TARGETS.has(ev.vital_target)) {
+      props.vital_target = ev.vital_target;
     }
+    if (typeof ev.net_type === "string" && ALLOWED_NET_TYPES.has(ev.net_type)) {
+      props.net_type = ev.net_type;
+    }
+    if (ev.mem_gb_bucket === 1 || ev.mem_gb_bucket === 2 || ev.mem_gb_bucket === 4 || ev.mem_gb_bucket === 8) {
+      props.mem_gb_bucket = ev.mem_gb_bucket;
+    }
+    if (typeof ev.cpu_bucket === "string" && ALLOWED_CPU_BUCKETS.has(ev.cpu_bucket)) {
+      props.cpu_bucket = ev.cpu_bucket;
+    }
+
+    const durMs = sanitizeBoundedMs(ev.duration_ms);
+    if (durMs !== undefined) props.duration_ms = durMs;
+    const dnsMs = sanitizeBoundedMs(ev.dns_ms);
+    if (dnsMs !== undefined) props.dns_ms = dnsMs;
+    const tcpTlsMs = sanitizeBoundedMs(ev.tcp_tls_ms);
+    if (tcpTlsMs !== undefined) props.tcp_tls_ms = tcpTlsMs;
+    const ttfbMs = sanitizeBoundedMs(ev.ttfb_ms);
+    if (ttfbMs !== undefined) props.ttfb_ms = ttfbMs;
+    const domParseMs = sanitizeBoundedMs(ev.dom_parse_ms);
+    if (domParseMs !== undefined) props.dom_parse_ms = domParseMs;
+    const mapLoadMs = sanitizeBoundedMs(ev.map_load_ms);
+    if (mapLoadMs !== undefined) props.map_load_ms = mapLoadMs;
+
     if (typeof ev.layer_count === "number" && Number.isInteger(ev.layer_count) && ev.layer_count >= 0 && ev.layer_count <= 64) {
       props.layer_count = ev.layer_count;
     }
     if (ev.viewport_class === "mobile" || ev.viewport_class === "tablet" || ev.viewport_class === "desktop") {
       props.viewport_class = ev.viewport_class;
+      props.$device_type =
+        ev.viewport_class === "mobile" ? "Mobile" : ev.viewport_class === "tablet" ? "Tablet" : "Desktop";
     }
     if (typeof ev.webgl_reason === "string" && ev.webgl_reason.trim()) {
       props.webgl_reason = scrubPiiText(ev.webgl_reason.trim()).slice(0, 120);
+    }
+
+    if (typedName === "ashareeri_client_fetch_issue") {
+      if (typeof ev.resource_bucket === "string" && SAFE_RESOURCE_BUCKET_RE.test(ev.resource_bucket)) {
+        props.resource_bucket = ev.resource_bucket;
+      }
+      if (typeof ev.http_status === "number" && Number.isInteger(ev.http_status) && ev.http_status >= 0 && ev.http_status <= 599) {
+        props.http_status = ev.http_status;
+      }
+      if (typeof ev.failure_kind === "string" && ALLOWED_FAILURE_KINDS.has(ev.failure_kind)) {
+        props.failure_kind = ev.failure_kind;
+      }
+    }
+
+    if (typedName === "ashareeri_jank_summary") {
+      if (typeof ev.long_task_count === "number" && Number.isInteger(ev.long_task_count) && ev.long_task_count >= 0 && ev.long_task_count <= 10_000) {
+        props.long_task_count = ev.long_task_count;
+      }
+      const maxLongMs = sanitizeBoundedMs(ev.max_long_task_ms);
+      if (maxLongMs !== undefined) props.max_long_task_ms = maxLongMs;
+    }
+
+    if (typedName === "ashareeri_search_health") {
+      if (typeof ev.result_bucket === "string" && ALLOWED_RESULT_BUCKETS.has(ev.result_bucket)) {
+        props.result_bucket = ev.result_bucket;
+      }
     }
 
     if (typedName === "$exception") {
@@ -1829,8 +1987,24 @@ export function sanitizeClientTelemetryBatch(
           return frame;
         });
 
+      const rawSteps = Array.isArray(ev.steps) ? ev.steps.slice(-10) : [];
+      const cleanSteps = rawSteps
+        .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === "object" && !Array.isArray(s)))
+        .map((s) => {
+          const stepStr = typeof s.step === "string" ? s.step.trim() : "";
+          const rawTs = typeof s.ts === "string" ? s.ts.trim() : "";
+          const stepTs = SAFE_ISO_TIMESTAMP_RE.test(rawTs) ? rawTs : nowIso;
+          return { stepStr, stepTs };
+        })
+        .filter((item) => SAFE_BREADCRUMB_STEP_RE.test(item.stepStr))
+        .map((item) => ({ $message: item.stepStr, $timestamp: item.stepTs, $level: "info" }));
+
       props.$exception_type = cleanType;
       props.$exception_message = cleanValue;
+      props.$exception_level = handled ? "warning" : "error";
+      if (cleanSteps.length > 0) {
+        props.$exception_steps = cleanSteps;
+      }
       props.$exception_list = [
         {
           type: cleanType,
@@ -1843,19 +2017,229 @@ export function sanitizeClientTelemetryBatch(
 
     sanitizedEvents.push({
       event: typedName,
+      distinct_id: distinctId,
       timestamp: nowIso,
       properties: props,
     });
 
     summary.total += 1;
     if (typedName === "$exception") summary.exceptions += 1;
-    else if (typedName === "$web_vitals" || typedName === "ashareeri_map_ready") summary.vitals += 1;
-    else summary.interactions += 1;
+    else if (
+      typedName === "$web_vitals" ||
+      typedName === "ashareeri_map_ready" ||
+      typedName === "ashareeri_jank_summary"
+    ) {
+      summary.vitals += 1;
+    } else {
+      summary.interactions += 1;
+    }
   }
 
   return {
     ok: true,
     events: sanitizedEvents,
     summary,
+  };
+}
+
+function sanitizeCspBlockedHost(rawBlockedUri: unknown): string {
+  if (typeof rawBlockedUri !== "string" || !rawBlockedUri.trim()) return "unknown";
+  const trimmed = rawBlockedUri.trim().toLowerCase();
+  if (
+    trimmed === "inline" ||
+    trimmed === "eval" ||
+    trimmed === "wasm-eval" ||
+    trimmed === "data" ||
+    trimmed === "blob" ||
+    trimmed === "self" ||
+    trimmed === "about"
+  ) {
+    return trimmed;
+  }
+  if (trimmed.startsWith("data:")) return "data";
+  if (trimmed.startsWith("blob:")) return "blob";
+  if (trimmed.startsWith("about:")) return "about";
+  if (trimmed.startsWith("javascript:")) return "inline";
+  if (
+    trimmed.startsWith("chrome-extension:") ||
+    trimmed.startsWith("moz-extension:") ||
+    trimmed.startsWith("safari-extension:") ||
+    trimmed.startsWith("safari-web-extension:")
+  ) {
+    return "browser-extension";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.protocol !== "https:" &&
+      parsed.protocol !== "http:" &&
+      parsed.protocol !== "wss:" &&
+      parsed.protocol !== "ws:"
+    ) {
+      return "unknown";
+    }
+    const rawHost = parsed.hostname.toLowerCase();
+    if (!rawHost || isPrivateOrReservedHost(rawHost)) {
+      return "unknown";
+    }
+    const host = rawHost.replace(/[^a-z0-9.-]/g, "").slice(0, 80);
+    return host || "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Sanitizes browser `Content-Security-Policy` violation payloads (`report-uri /api/csp-report`)
+ * into IP-stripped, hostname-only PostHog `$csp_violation` events (`LEGAL.md` § 7).
+ */
+export function sanitizeCspViolationReport(
+  rawBodyText: string,
+  opts?: {
+    maxBytes?: number;
+    publicOrigin?: string;
+    countryCode?: string;
+    edgeColo?: string;
+  },
+): SanitizeCspReportResult {
+  const maxBytes = opts?.maxBytes ?? 16_384;
+  const publicOrigin = (opts?.publicOrigin ?? "https://ashareeri.tinkeringdao.dev").replace(/\/+$/, "");
+  const publicHost = extractOriginHostname(publicOrigin);
+
+  if (typeof rawBodyText !== "string" || rawBodyText.length === 0) {
+    return { ok: false, reason: "empty_body" };
+  }
+  if (new TextEncoder().encode(rawBodyText).byteLength > maxBytes) {
+    return { ok: false, reason: "payload_too_large" };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBodyText);
+  } catch {
+    return { ok: false, reason: "invalid_json" };
+  }
+
+  let reportObj: Record<string, unknown> | null = null;
+  if (Array.isArray(parsed) && parsed.length > 0) {
+    const first = parsed[0] as Record<string, unknown> | undefined;
+    if (first && typeof first.body === "object" && first.body && !Array.isArray(first.body)) {
+      reportObj = first.body as Record<string, unknown>;
+    }
+  } else if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const root = parsed as Record<string, unknown>;
+    if (root["csp-report"] && typeof root["csp-report"] === "object" && !Array.isArray(root["csp-report"])) {
+      reportObj = root["csp-report"] as Record<string, unknown>;
+    } else {
+      reportObj = root;
+    }
+  }
+
+  if (!reportObj) {
+    return { ok: false, reason: "invalid_csp_report" };
+  }
+
+  const rawEff =
+    reportObj["effective-directive"] ??
+    reportObj.effectiveDirective ??
+    reportObj["violated-directive"] ??
+    reportObj.violatedDirective ??
+    "";
+  const rawViol = reportObj["violated-directive"] ?? reportObj.violatedDirective ?? rawEff;
+  const effToken = String(rawEff).trim().toLowerCase().split(/\s+/, 1)[0] ?? "";
+  const violToken = String(rawViol).trim().toLowerCase().split(/\s+/, 1)[0] ?? "";
+  if (!SAFE_CSP_DIRECTIVE_RE.test(effToken)) {
+    return { ok: false, reason: "invalid_directive" };
+  }
+
+  const blockedHost = sanitizeCspBlockedHost(reportObj["blocked-uri"] ?? reportObj.blockedURL);
+  const rawDisp = String(reportObj.disposition ?? "enforce").trim().toLowerCase();
+  const disposition = rawDisp === "report" ? "report" : "enforce";
+  const cleanDocPath = sanitizeTelemetryPathname(reportObj["document-uri"] ?? reportObj.documentURL ?? "/");
+  const rawStatus = reportObj["status-code"] ?? reportObj.statusCode;
+
+  const distinctId = globalThis.crypto?.randomUUID?.() ?? "00000000-0000-4000-8000-000000000000";
+  const safeViolated = SAFE_CSP_DIRECTIVE_RE.test(violToken) ? violToken : effToken;
+  const docUrl = `${publicOrigin}${cleanDocPath}`;
+  const blockedOrigin = blockedHost.includes(".") ? `https://${blockedHost}/` : blockedHost;
+
+  const props: Record<string, unknown> = {
+    distinct_id: distinctId,
+    $process_person_profile: false,
+    $ip: null,
+    $geoip_disable: true,
+    $lib: "ashareeri-edge-csp",
+    $host: publicHost,
+    $pathname: cleanDocPath,
+    $current_url: docUrl,
+    effective_directive: effToken,
+    violated_directive: safeViolated,
+    blocked_host: blockedHost,
+    disposition,
+    $csp_effective_directive: effToken,
+    $csp_violated_directive: safeViolated,
+    $csp_disposition: disposition,
+    $csp_document_url: docUrl,
+    $csp_blocked_url: blockedOrigin,
+  };
+  if (typeof rawStatus === "number" && Number.isInteger(rawStatus) && rawStatus >= 0 && rawStatus <= 599) {
+    props.http_status = rawStatus;
+  }
+  attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo);
+
+  return {
+    ok: true,
+    event: {
+      event: "$csp_violation",
+      distinct_id: distinctId,
+      timestamp: new Date().toISOString(),
+      properties: props,
+    },
+  };
+}
+
+/**
+ * Builds an IP-stripped, GeoIP-disabled `ashareeri_edge_api_issue` event for server-side
+ * upstream `5xx` or slow edge API responses, centralizing all PostHog envelope invariants.
+ */
+export function buildEdgeApiIssueEvent(opts: {
+  publicOrigin: string;
+  routeBucket: string;
+  httpStatus: number;
+  durationMs: number;
+  cacheStatus: string;
+  countryCode?: string;
+  edgeColo?: string;
+}): SanitizedPostHogEvent {
+  const publicOrigin = (opts.publicOrigin || "https://ashareeri.tinkeringdao.dev").replace(/\/+$/, "");
+  const publicHost = extractOriginHostname(publicOrigin);
+  const cleanRoute = sanitizeEdgeRouteBucket(opts.routeBucket);
+  const cleanStatus = Math.max(0, Math.min(599, Math.round(opts.httpStatus || 0)));
+  const cleanDur = sanitizeBoundedMs(opts.durationMs) ?? 0;
+  const cacheStatus =
+    opts.cacheStatus === "HIT" || opts.cacheStatus === "MISS" ? opts.cacheStatus : "BYPASS";
+  const distinctId = globalThis.crypto?.randomUUID?.() ?? "00000000-0000-4000-8000-000000000000";
+
+  const props: Record<string, unknown> = {
+    distinct_id: distinctId,
+    $process_person_profile: false,
+    $ip: null,
+    $geoip_disable: true,
+    $lib: "ashareeri-edge-worker",
+    $host: publicHost,
+    $pathname: cleanRoute,
+    route_bucket: cleanRoute,
+    http_status: cleanStatus,
+    duration_ms: cleanDur,
+    cache_status: cacheStatus,
+    failure_kind: cleanStatus >= 500 ? "upstream_5xx" : "slow_edge_response",
+  };
+  attachEdgeGeoProps(props, opts.countryCode, opts.edgeColo);
+
+  return {
+    event: "ashareeri_edge_api_issue",
+    distinct_id: distinctId,
+    timestamp: new Date().toISOString(),
+    properties: props,
   };
 }

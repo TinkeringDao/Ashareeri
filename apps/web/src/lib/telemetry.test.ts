@@ -105,4 +105,79 @@ describe("Zero-cookie browser diagnostics reporter public seam", () => {
     }, 0);
     expect(totalSent).toBe(3);
   });
+
+  it("emits deep troubleshooting signals (vital_target, boot waterfall, fetch issues, jank summary, search bucket, and exception breadcrumbs) that pass @ashareeri/compliance", async () => {
+    const sentPayloads: string[] = [];
+    const reporter = createDiagnosticsReporter({
+      distinctId: "550e8400-e29b-41d4-a716-446655440000",
+      releaseVersion: "0.1.0-testsha",
+      getViewportClass: () => "mobile",
+      getDeviceContext: () => ({
+        net_type: "3g",
+        mem_gb_bucket: 2,
+        cpu_bucket: "3-4",
+      }),
+      flushIntervalMs: 60_000,
+      sendImpl: async (_url, body) => {
+        sentPayloads.push(body);
+      },
+    });
+
+    reporter.captureLayerToggle("pwd-roads", true, "ml");
+    reporter.captureClientFetchIssue("tile:pwd-mvt", 502, 3410, "http_error");
+    reporter.captureWebVital("CLS", 0.145, "layer-rail");
+    reporter.captureWebVital("FCP", 1320, "map-canvas");
+    reporter.captureMapReady(2740, 19, "vector", "tactical", {
+      dns_ms: 35,
+      tcp_tls_ms: 140,
+      ttfb_ms: 1860,
+      dom_parse_ms: 290,
+      map_load_ms: 705,
+    });
+    reporter.captureJankSummary(4, 168);
+    reporter.captureSearchHealth(0, 240);
+    reporter.captureException(new Error("WebGL shader compile failed"), { handled: false });
+
+    await reporter.flush();
+    expect(sentPayloads.length).toBe(1);
+
+    const edgeCheck = sanitizeClientTelemetryBatch(sentPayloads[0]!, {
+      countryCode: "IN",
+      edgeColo: "COK",
+    });
+    expect(edgeCheck.ok).toBe(true);
+    if (!edgeCheck.ok) return;
+
+    expect(edgeCheck.events).toHaveLength(8);
+    const clsEv = edgeCheck.events.find((e) => e.event === "$web_vitals" && e.properties.metric_name === "CLS")!;
+    expect(clsEv.properties.vital_target).toBe("layer-rail");
+    expect(clsEv.properties.$web_vitals_CLS_value).toBe(0.145);
+    expect(clsEv.properties.$device_type).toBe("Mobile");
+    expect(clsEv.properties.net_type).toBe("3g");
+    expect(clsEv.properties.mem_gb_bucket).toBe(2);
+
+    const fcpEv = edgeCheck.events.find((e) => e.event === "$web_vitals" && e.properties.metric_name === "FCP")!;
+    expect(fcpEv.properties.$web_vitals_FCP_value).toBe(1320);
+
+    const bootEv = edgeCheck.events.find((e) => e.event === "ashareeri_map_ready")!;
+    expect(bootEv.properties.ttfb_ms).toBe(1860);
+    expect(bootEv.properties.map_load_ms).toBe(705);
+
+    const fetchEv = edgeCheck.events.find((e) => e.event === "ashareeri_client_fetch_issue")!;
+    expect(fetchEv.properties.resource_bucket).toBe("tile:pwd-mvt");
+    expect(fetchEv.properties.http_status).toBe(502);
+
+    const jankEv = edgeCheck.events.find((e) => e.event === "ashareeri_jank_summary")!;
+    expect(jankEv.properties.long_task_count).toBe(4);
+    expect(jankEv.properties.max_long_task_ms).toBe(168);
+
+    const searchEv = edgeCheck.events.find((e) => e.event === "ashareeri_search_health")!;
+    expect(searchEv.properties.result_bucket).toBe("0");
+
+    const excEv = edgeCheck.events.find((e) => e.event === "$exception")!;
+    expect(excEv.properties.$lib_version).toBe("0.1.0-testsha");
+    const steps = excEv.properties.$exception_steps as Array<{ $message: string }>;
+    expect(steps.map((s) => s.$message)).toContain("layer:pwd-roads:on");
+    expect(steps.map((s) => s.$message)).toContain("fetch_err:tile:pwd-mvt:502");
+  });
 });

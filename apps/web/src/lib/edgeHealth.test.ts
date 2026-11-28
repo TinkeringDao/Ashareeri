@@ -96,8 +96,7 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
     }
   });
 
-  it("proxies POST /api/telemetry-ingest to PostHog EU with stripped client IP and records Analytics Engine metrics", async () => {
-    const aePoints: Array<Record<string, unknown>> = [];
+  it("proxies POST /api/telemetry-ingest, POST /api/csp-report, and 5xx edge upstream errors to PostHog EU with zero IP leakage", async () => {
     const outboundCalls: Array<{ url: string; headers: Headers; body: string }> = [];
     const origFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -107,6 +106,9 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
         headers: new Headers(init?.headers),
         body: typeof init?.body === "string" ? init.body : "",
       });
+      if (url.includes("pwdrmms.kerala.gov.in")) {
+        return new Response("Bad Gateway", { status: 502 });
+      }
       return new Response(JSON.stringify({ status: 1 }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
@@ -142,16 +144,12 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
         request: Object.assign(req, { cf: { colo: "COK", country: "IN" } }),
         env: {
           POSTHOG_PROJECT_KEY: "phc_test_eu_token",
-          ASHAREERI_METRICS: {
-            writeDataPoint: (pt) => aePoints.push(pt as unknown as Record<string, unknown>),
-          },
         },
         waitUntil: (p) => pending.push(p),
       });
       await Promise.all(pending);
 
       expect(res.status).toBe(202);
-      expect(aePoints.length).toBe(1);
       expect(outboundCalls.length).toBe(1);
       expect(outboundCalls[0]!.url).toBe("https://eu.i.posthog.com/batch/");
       expect(outboundCalls[0]!.headers.get("CF-Connecting-IP")).toBeNull();
@@ -164,10 +162,71 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       };
       expect(forwarded.api_key).toBe("phc_test_eu_token");
       expect(forwarded.batch[0]!.properties.$ip).toBeNull();
+      expect(forwarded.batch[0]!.properties.$geoip_disable).toBe(true);
+      expect(forwarded.batch[0]!.properties.country_code).toBe("IN");
+      expect(forwarded.batch[0]!.properties.edge_colo).toBe("COK");
       expect(forwarded.batch[0]!.properties.$process_person_profile).toBe(false);
       expect(outboundCalls[0]!.body).not.toContain("citizen@gmail.com");
       expect(outboundCalls[0]!.body).not.toContain("198.51.100.77");
       expect(outboundCalls[0]!.body).not.toContain("76.31");
+
+      // Browser CSP report must return 204 and forward $csp_violation with hostname only
+      outboundCalls.length = 0;
+      pending.length = 0;
+      const cspReq = new Request("https://ashareeri.tinkeringdao.dev/api/csp-report", {
+        method: "POST",
+        headers: {
+          "Sec-Fetch-Site": "same-origin",
+          "Content-Type": "application/csp-report",
+          "CF-Connecting-IP": "198.51.100.77",
+        },
+        body: JSON.stringify({
+          "csp-report": {
+            "document-uri": "https://ashareeri.tinkeringdao.dev/?lat=10.01",
+            "effective-directive": "connect-src",
+            "blocked-uri": "https://tracker.bad-ext.example/beacon?uid=citizen@gmail.com",
+            disposition: "enforce",
+          },
+        }),
+      });
+      const cspRes = await onRequest({
+        request: Object.assign(cspReq, { cf: { colo: "FRA", country: "DE" } }),
+        env: { POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
+        waitUntil: (p) => pending.push(p),
+      });
+      await Promise.all(pending);
+      expect(cspRes.status).toBe(204);
+      expect(outboundCalls.length).toBe(1);
+      const cspBatch = JSON.parse(outboundCalls[0]!.body) as {
+        batch: Array<{ event: string; properties: Record<string, unknown> }>;
+      };
+      expect(cspBatch.batch[0]!.event).toBe("$csp_violation");
+      expect(cspBatch.batch[0]!.properties.blocked_host).toBe("tracker.bad-ext.example");
+      expect(outboundCalls[0]!.body).not.toContain("citizen@gmail.com");
+
+      // Upstream 502 on /api/pwd/mvt/* must emit server-side ashareeri_edge_api_issue
+      outboundCalls.length = 0;
+      pending.length = 0;
+      const pwdFailReq = new Request("https://ashareeri.tinkeringdao.dev/api/pwd/mvt/10/720/480.mvt", {
+        method: "GET",
+      });
+      const pwdRes = await onRequest({
+        request: Object.assign(pwdFailReq, { cf: { colo: "MAA", country: "IN" } }),
+        env: { POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
+        waitUntil: (p) => pending.push(p),
+      });
+      await Promise.all(pending);
+      expect(pwdRes.status).toBe(502);
+      const phEdgeCalls = outboundCalls.filter((c) => c.url === "https://eu.i.posthog.com/batch/");
+      expect(phEdgeCalls.length).toBe(1);
+      const edgeIssue = JSON.parse(phEdgeCalls[0]!.body) as {
+        batch: Array<{ event: string; properties: Record<string, unknown> }>;
+      };
+      expect(edgeIssue.batch[0]!.event).toBe("ashareeri_edge_api_issue");
+      expect(edgeIssue.batch[0]!.properties.route_bucket).toBe("/api/pwd/mvt");
+      expect(edgeIssue.batch[0]!.properties.http_status).toBe(502);
+      expect(edgeIssue.batch[0]!.properties.failure_kind).toBe("upstream_5xx");
+      expect(edgeIssue.batch[0]!.properties.$ip).toBeNull();
 
       // Cross-origin POST must be rejected with 403
       const badOriginReq = new Request("https://ashareeri.tinkeringdao.dev/api/telemetry-ingest", {

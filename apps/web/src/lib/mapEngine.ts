@@ -217,9 +217,31 @@ export class AshareeriMapEngine {
     });
 
     this.map.on("error", (ev) => {
-      const err = ev?.error as { name?: string; message?: string; stack?: string } | undefined;
+      const err = ev?.error as { name?: string; message?: string; stack?: string; status?: number } | undefined;
       if (!err || this.destroyed) return;
       if (err.name === "AbortError" || /abort|cancel/i.test(err.message ?? "")) return;
+      const srcId = typeof (ev as { sourceId?: unknown }).sourceId === "string" ? String((ev as { sourceId?: string }).sourceId).toLowerCase() : "";
+      if (srcId) {
+        const tileBucket = srcId.includes("pwd")
+          ? "tile:pwd-mvt"
+          : srcId.includes("sat") || srcId.includes("esri")
+            ? "tile:satellite"
+            : srcId.includes("dem") || srcId.includes("terrain")
+              ? "tile:terrain"
+              : srcId.includes("sea")
+                ? "tile:openseamap"
+                : srcId.includes("radar") || srcId.includes("imd")
+                  ? "tile:radar"
+                  : "tile:openfreemap";
+        const status = typeof err.status === "number" ? err.status : 0;
+        diagnostics.captureClientFetchIssue(
+          tileBucket,
+          status,
+          0,
+          status >= 400 ? "http_error" : "timeout_or_network",
+        );
+        return;
+      }
       diagnostics.captureException(err, { handled: true, typeOverride: "MapLibreRuntimeError" });
     });
 

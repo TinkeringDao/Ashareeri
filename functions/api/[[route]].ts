@@ -1,24 +1,19 @@
 import {
   PINNED_POSTHOG_INGEST_HOSTS,
+  buildEdgeApiIssueEvent,
   buildEdgeCacheHeaders,
   computeDistrictWeatherConsensus,
   fetchPinnedUpstream,
   handleKeralaPwdRequest,
   sanitizeClientTelemetryBatch,
+  sanitizeCspViolationReport,
   scrubNullableField,
   type OpenMeteoModelSample,
+  type SanitizedPostHogEvent,
 } from "../../packages/compliance/src/index";
 
 interface PagesAssetsBinding {
   fetch: (input: Request | string) => Promise<Response>;
-}
-
-export interface AnalyticsEngineDataset {
-  writeDataPoint: (event: {
-    indexes?: string[];
-    blobs?: string[];
-    doubles?: number[];
-  }) => void;
 }
 
 export interface PagesContext {
@@ -26,7 +21,6 @@ export interface PagesContext {
   env?: {
     ASSETS?: PagesAssetsBinding;
     POSTHOG_PROJECT_KEY?: string;
-    ASHAREERI_METRICS?: AnalyticsEngineDataset;
   };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
@@ -58,6 +52,7 @@ function withCacheHeader(res: Response, status: "HIT" | "MISS"): Response {
 const KNOWN_API_ROUTES = new Set([
   "/api/health",
   "/api/telemetry-ingest",
+  "/api/csp-report",
   "/api/geocode",
   "/api/reverse",
   "/api/telemetry",
@@ -882,30 +877,44 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
   );
 }
 
-function recordAnalyticsEnginePoint(
-  context: PagesContext,
-  indexKey: string,
-  blobs: string[],
-  doubles: number[],
-): void {
-  try {
-    context.env?.ASHAREERI_METRICS?.writeDataPoint({
-      indexes: [indexKey.slice(0, 96)],
-      blobs,
-      doubles,
-    });
-  } catch {
-    // Analytics Engine writes must never disrupt request handling
+function enqueuePostHogBatch(context: PagesContext, events: SanitizedPostHogEvent[]): Promise<void> {
+  const phKey = (context.env?.POSTHOG_PROJECT_KEY ?? "").trim();
+  if (!phKey || events.length === 0) return Promise.resolve();
+  const forwardPromise = fetchPinnedUpstream("https://eu.i.posthog.com/batch/", {
+    method: "POST",
+    allowedHosts: PINNED_POSTHOG_INGEST_HOSTS,
+    timeoutMs: 4000,
+    forbidHtmlContentType: false,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": "Ashareeri-EdgeProxy/1.0",
+    },
+    body: JSON.stringify({
+      api_key: phKey,
+      historical_migration: false,
+      batch: events,
+    }),
+  })
+    .then(() => undefined)
+    .catch(() => undefined);
+
+  if (context.waitUntil) {
+    context.waitUntil(forwardPromise);
+    return Promise.resolve();
   }
+  return forwardPromise;
 }
 
-function isAllowedSameOriginPost(request: Request, url: URL): boolean {
+function isAllowedSameOriginPost(request: Request, url: URL, opts?: { allowMissingOrigin?: boolean }): boolean {
   const secFetchSite = request.headers.get("Sec-Fetch-Site");
   if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
     return false;
   }
   const origin = request.headers.get("Origin");
-  if (!origin) return secFetchSite === "same-origin";
+  if (!origin) {
+    return Boolean(opts?.allowMissingOrigin) || secFetchSite === "same-origin";
+  }
   try {
     const parsedOrigin = new URL(origin);
     return parsedOrigin.origin === url.origin;
@@ -951,52 +960,44 @@ async function handleTelemetryIngest(context: PagesContext, url: URL): Promise<R
     return jsonResponse({ accepted: false, reason: "unreadable_body" }, 400, 0);
   }
 
-  const sanitized = sanitizeClientTelemetryBatch(rawBody, { publicOrigin: url.origin });
+  const colo = context.request.cf?.colo;
+  const country = context.request.cf?.country;
+  const sanitized = sanitizeClientTelemetryBatch(rawBody, {
+    publicOrigin: url.origin,
+    countryCode: country,
+    edgeColo: colo,
+  });
   if (!sanitized.ok) {
     return jsonResponse({ accepted: false, reason: sanitized.reason }, 400, 0);
   }
 
-  const colo = context.request.cf?.colo ?? "edge";
-  const country = context.request.cf?.country ?? "XX";
-  recordAnalyticsEnginePoint(
-    context,
-    "/api/telemetry-ingest",
-    ["client_telemetry", colo, country],
-    [
-      sanitized.summary.total,
-      sanitized.summary.exceptions,
-      sanitized.summary.vitals,
-      sanitized.summary.interactions,
-    ],
-  );
-
-  const phKey = (context.env?.POSTHOG_PROJECT_KEY ?? "").trim();
-  if (phKey) {
-    const forwardPromise = fetchPinnedUpstream("https://eu.i.posthog.com/batch/", {
-      method: "POST",
-      allowedHosts: PINNED_POSTHOG_INGEST_HOSTS,
-      timeoutMs: 4000,
-      forbidHtmlContentType: false,
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "User-Agent": "Ashareeri-EdgeProxy/1.0",
-      },
-      body: JSON.stringify({
-        api_key: phKey,
-        historical_migration: false,
-        batch: sanitized.events,
-      }),
-    }).catch(() => null);
-
-    if (context.waitUntil) {
-      context.waitUntil(forwardPromise);
-    } else {
-      await forwardPromise;
-    }
-  }
-
+  await enqueuePostHogBatch(context, sanitized.events);
   return jsonResponse({ accepted: true, queued: sanitized.summary.total }, 202, 0);
+}
+
+async function handleCspReport(context: PagesContext, url: URL): Promise<Response> {
+  if (!isAllowedSameOriginPost(context.request, url, { allowMissingOrigin: true })) {
+    return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
+  const contentLength = Number(context.request.headers.get("Content-Length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > 16_384) {
+    return new Response(null, { status: 413, headers: { "Cache-Control": "no-store" } });
+  }
+  let rawBody = "";
+  try {
+    rawBody = await context.request.text();
+  } catch {
+    return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
+  const sanitized = sanitizeCspViolationReport(rawBody, {
+    publicOrigin: url.origin,
+    countryCode: context.request.cf?.country,
+    edgeColo: context.request.cf?.colo,
+  });
+  if (sanitized.ok) {
+    await enqueuePostHogBatch(context, [sanitized.event]);
+  }
+  return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 }
 
 async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Response> {
@@ -1066,20 +1067,34 @@ export async function onRequest(context: PagesContext): Promise<Response> {
     return withServerTiming(ingestRes, t0).response;
   }
 
+  if (url.pathname === "/api/csp-report") {
+    if (method !== "POST") return methodNotAllowedResponse();
+    const cspRes = await handleCspReport(context, url);
+    return withServerTiming(cspRes, t0).response;
+  }
+
   if (method !== "GET") return methodNotAllowedResponse();
   const routeBucket = classifyApiRouteBucket(url.pathname);
   const rawRes = await dispatchApiRoute(context, url);
   const { response: timedRes, durationMs } = withServerTiming(rawRes, t0);
 
   const colo = context.request.cf?.colo ?? "edge";
-  const country = context.request.cf?.country ?? "XX";
   const cacheHeader = timedRes.headers.get("X-Ashareeri-Cache") ?? "BYPASS";
-  recordAnalyticsEnginePoint(
-    context,
-    routeBucket,
-    ["edge_api", routeBucket, colo, country, cacheHeader],
-    [1, durationMs, timedRes.status, timedRes.status >= 500 ? 1 : 0],
-  );
+
+  if (timedRes.status >= 500 || durationMs >= 1500) {
+    await enqueuePostHogBatch(context, [
+      buildEdgeApiIssueEvent({
+        publicOrigin: url.origin,
+        routeBucket,
+        httpStatus: timedRes.status,
+        durationMs,
+        cacheStatus: cacheHeader,
+        countryCode: context.request.cf?.country,
+        edgeColo: context.request.cf?.colo,
+      }),
+    ]);
+  }
+
   const logLine = JSON.stringify({
     event: "ashareeri_api",
     route: routeBucket,

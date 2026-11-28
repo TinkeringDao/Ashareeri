@@ -13,6 +13,7 @@ import {
   isAuthoritativeSourceUrl,
   normalizeKiifbCrores,
   sanitizeClientTelemetryBatch,
+  sanitizeCspViolationReport,
   scrubPiiText,
   selectSortitionVerifiers,
   validateFieldChecksLedger,
@@ -800,6 +801,206 @@ describe("@ashareeri/compliance public seam", () => {
       ).toBe(false);
       expect(sanitizeClientTelemetryBatch(JSON.stringify({ events: [] })).ok).toBe(false);
       expect(sanitizeClientTelemetryBatch("x".repeat(40_000)).ok).toBe(false);
+    });
+
+    it("enriches deep diagnostic events with native PostHog Web Vitals keys, waterfall timings, breadcrumbs, and GeoIP-disabled country/colo while stripping PII", () => {
+      const deepBatch = JSON.stringify({
+        events: [
+          {
+            event: "$web_vitals",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            pathname: "/",
+            metric_name: "CLS",
+            metric_value: 0.1224,
+            metric_rating: "needs-improvement",
+            vital_target: "layer-rail",
+            viewport_class: "mobile",
+            net_type: "4g",
+            mem_gb_bucket: 4,
+            cpu_bucket: "5-8",
+          },
+          {
+            event: "ashareeri_map_ready",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            duration_ms: 2738,
+            dns_ms: 42,
+            tcp_tls_ms: 195,
+            ttfb_ms: 1864,
+            dom_parse_ms: 310,
+            map_load_ms: 564,
+            layer_count: 19,
+            basemap: "vector",
+            theme: "tactical",
+            viewport_class: "mobile",
+            net_type: "4g",
+          },
+          {
+            event: "ashareeri_client_fetch_issue",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            resource_bucket: "tile:pwd-mvt",
+            http_status: 502,
+            duration_ms: 4120,
+            failure_kind: "http_error",
+            url: "https://ashareeri.tinkeringdao.dev/api/pwd/mvt/14/11640/7621.mvt?secret=1",
+          },
+          {
+            event: "ashareeri_jank_summary",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            long_task_count: 3,
+            max_long_task_ms: 142,
+            viewport_class: "mobile",
+          },
+          {
+            event: "ashareeri_search_health",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            result_bucket: "4+",
+            duration_ms: 185,
+            q: "citizen private address",
+          },
+          {
+            event: "$exception",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            exception_type: "MapLibreRuntimeError",
+            exception_value: "Source tile decode error",
+            handled: true,
+            release_version: "0.1.0-abc1234",
+            steps: [
+              { step: "layer:pwd-roads:on" },
+              { step: "fetch_err:tile:pwd-mvt:502" },
+              { step: "unsafe free text with spaces and user@gmail.com" },
+            ],
+          },
+        ],
+      });
+
+      const res = sanitizeClientTelemetryBatch(deepBatch, {
+        publicOrigin: "https://ashareeri.tinkeringdao.dev",
+        countryCode: "IN",
+        edgeColo: "COK",
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      const vital = res.events[0]!;
+      expect(vital.properties.$geoip_disable).toBe(true);
+      expect(vital.properties.$ip).toBeNull();
+      expect(vital.properties.$host).toBe("ashareeri.tinkeringdao.dev");
+      expect(vital.properties.country_code).toBe("IN");
+      expect(vital.properties.$geoip_country_code).toBe("IN");
+      expect(vital.properties.edge_colo).toBe("COK");
+      expect(vital.properties.$device_type).toBe("Mobile");
+      expect(vital.properties.$web_vitals_CLS_value).toBe(0.122);
+      expect(vital.properties.vital_target).toBe("layer-rail");
+      expect(vital.properties.net_type).toBe("4g");
+      expect(vital.properties.mem_gb_bucket).toBe(4);
+      expect(vital.properties.cpu_bucket).toBe("5-8");
+
+      const boot = res.events[1]!;
+      expect(boot.properties.ttfb_ms).toBe(1864);
+      expect(boot.properties.map_load_ms).toBe(564);
+      expect(boot.properties.dns_ms).toBe(42);
+      expect(boot.properties.tcp_tls_ms).toBe(195);
+      expect(boot.properties.dom_parse_ms).toBe(310);
+
+      const fetchIssue = res.events[2]!;
+      expect(fetchIssue.properties.resource_bucket).toBe("tile:pwd-mvt");
+      expect(fetchIssue.properties.http_status).toBe(502);
+      expect(fetchIssue.properties.failure_kind).toBe("http_error");
+      expect("url" in fetchIssue.properties).toBe(false);
+
+      const jank = res.events[3]!;
+      expect(jank.properties.long_task_count).toBe(3);
+      expect(jank.properties.max_long_task_ms).toBe(142);
+
+      const searchEv = res.events[4]!;
+      expect(searchEv.properties.result_bucket).toBe("4+");
+      expect("q" in searchEv.properties).toBe(false);
+
+      const exc = res.events[5]!;
+      expect(exc.properties.$app_version).toBe("0.1.0-abc1234");
+      expect(exc.properties.$lib_version).toBe("0.1.0-abc1234");
+      const steps = exc.properties.$exception_steps as Array<{ $message: string; $timestamp: string }>;
+      expect(steps).toHaveLength(2);
+      expect(steps[0]?.$message).toBe("layer:pwd-roads:on");
+      expect(typeof steps[0]?.$timestamp).toBe("string");
+      expect(steps[1]?.$message).toBe("fetch_err:tile:pwd-mvt:502");
+
+      // Uncollapsed dynamic entity IDs or forged coordinate breadcrumbs must be stripped
+      const spoofBatch = sanitizeClientTelemetryBatch(
+        JSON.stringify({
+          events: [
+            {
+              event: "ashareeri_client_fetch_issue",
+              distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+              pathname: "/ward/G07012",
+              resource_bucket: "/api/pwd/dlp/98765",
+              http_status: 502,
+            },
+            {
+              event: "$exception",
+              distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+              exception_type: "Error",
+              exception_value: "Test",
+              steps: [{ step: "ward:g07012:9.9312:76.2673" }],
+            },
+          ],
+        }),
+      );
+      expect(spoofBatch.ok).toBe(true);
+      if (spoofBatch.ok) {
+        expect(spoofBatch.events[0]!.properties.$pathname).toBe("/");
+        expect("resource_bucket" in spoofBatch.events[0]!.properties).toBe(false);
+        expect("$exception_steps" in spoofBatch.events[1]!.properties).toBe(false);
+      }
+    });
+
+    it("sanitizes browser CSP violation reports into IP-stripped, hostname-only $csp_violation events and collapses extension UUIDs", () => {
+      const cspBody = JSON.stringify({
+        "csp-report": {
+          "document-uri": "https://ashareeri.tinkeringdao.dev/?lat=9.9312&lon=76.2673",
+          "violated-directive": "script-src-elem",
+          "effective-directive": "script-src-elem",
+          "blocked-uri": "https://cdn.suspicious-ext.example/inject.js?user=citizen@gmail.com",
+          disposition: "enforce",
+          "status-code": 200,
+        },
+      });
+
+      const res = sanitizeCspViolationReport(cspBody, {
+        publicOrigin: "https://ashareeri.tinkeringdao.dev",
+        countryCode: "DE",
+        edgeColo: "FRA",
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      expect(res.event.event).toBe("$csp_violation");
+      expect(res.event.properties.$ip).toBeNull();
+      expect(res.event.properties.$geoip_disable).toBe(true);
+      expect(res.event.properties.$process_person_profile).toBe(false);
+      expect(res.event.properties.effective_directive).toBe("script-src-elem");
+      expect(res.event.properties.$csp_effective_directive).toBe("script-src-elem");
+      expect(res.event.properties.blocked_host).toBe("cdn.suspicious-ext.example");
+      expect(res.event.properties.$csp_blocked_url).toBe("https://cdn.suspicious-ext.example/");
+      expect(res.event.properties.disposition).toBe("enforce");
+      expect(JSON.stringify(res.event)).not.toContain("9.9312");
+      expect(JSON.stringify(res.event)).not.toContain("citizen@gmail.com");
+      expect(JSON.stringify(res.event)).not.toContain("inject.js");
+
+      // Per-profile Firefox/Safari extension UUIDs must collapse to "browser-extension"
+      const extRes = sanitizeCspViolationReport(
+        JSON.stringify({
+          "csp-report": {
+            "effective-directive": "script-src-elem",
+            "blocked-uri": "moz-extension://7f8a9b0c-1234-4567-89ab-cdef01234567/content.js",
+          },
+        }),
+      );
+      expect(extRes.ok).toBe(true);
+      if (extRes.ok) {
+        expect(extRes.event.properties.blocked_host).toBe("browser-extension");
+        expect(JSON.stringify(extRes.event)).not.toContain("7f8a9b0c");
+      }
     });
   });
 });

@@ -28,6 +28,7 @@ import { AnimatedWordmark } from "./AnimatedWordmark";
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { COPY } from "../lib/i18n";
 import { searchKeralaCorpus } from "../lib/plainLanguage";
+import { diagnostics } from "../lib/telemetry";
 import type { GeocodeResult, Language, LayerId, LiveOsintStats, SearchHit, StateSummary, ThemeMode } from "../lib/types";
 
 interface LayerRailProps {
@@ -207,10 +208,25 @@ export const LayerRail = memo(function LayerRail({
     const ac = new AbortController();
     setGeoLoading(true);
     const timer = window.setTimeout(() => {
+      const geoT0 = typeof performance !== "undefined" ? performance.now() : 0;
       fetch(`/api/geocode?q=${encodeURIComponent(trimmedQuery)}`, { signal: ac.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<GeocodeResult[]>) : []))
+        .then((r) => {
+          const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - geoT0);
+          if (!r.ok) {
+            diagnostics.captureClientFetchIssue("/api/geocode", r.status, durMs, "http_error");
+            return null;
+          }
+          return r.json() as Promise<GeocodeResult[]>;
+        })
         .then((rows) => {
           if (ac.signal.aborted) return;
+          if (rows === null) {
+            setGeoHits([]);
+            setGeoLoading(false);
+            return;
+          }
+          const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - geoT0);
+          diagnostics.captureSearchHealth(rows.length + localResults.length, durMs);
           const mapped: SearchHit[] = rows.map((g) => {
             const subParts = [g.street && g.street !== g.name ? g.street : "", g.localBody, g.district, g.postcode]
               .filter(Boolean);
@@ -252,6 +268,8 @@ export const LayerRail = memo(function LayerRail({
         })
         .catch(() => {
           if (!ac.signal.aborted) {
+            const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - geoT0);
+            diagnostics.captureClientFetchIssue("/api/geocode", 0, durMs, "timeout_or_network");
             setGeoHits([]);
             setGeoLoading(false);
           }
