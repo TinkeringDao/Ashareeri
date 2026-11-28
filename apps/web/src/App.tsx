@@ -60,7 +60,7 @@ export const INITIAL_LAYERS: Record<LayerId, boolean> = {
   landslides: true,
 };
 
-export const VISIBLE_LAYERS_STORAGE_KEY = "ashareeri.visibleLayers.v2";
+export const VISIBLE_LAYERS_STORAGE_KEY = "ashareeri.visibleLayers.v3";
 
 export function loadInitialVisibleLayers(
   storage?: Pick<Storage, "getItem"> | null,
@@ -93,8 +93,11 @@ export function persistVisibleLayers(
   const target =
     storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
   if (!target) return;
+  const matchesDefault = (Object.keys(INITIAL_LAYERS) as LayerId[]).every(
+    (k) => layers[k] === INITIAL_LAYERS[k],
+  );
   try {
-    if (resetToDefault) {
+    if (resetToDefault || matchesDefault) {
       target.removeItem(VISIBLE_LAYERS_STORAGE_KEY);
     } else {
       target.setItem(VISIBLE_LAYERS_STORAGE_KEY, JSON.stringify(layers));
@@ -887,7 +890,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!mapHostRef.current || !summary || engineRef.current) return;
+    if (!mapHostRef.current || engineRef.current) return;
     const engine = new AshareeriMapEngine({
       container: mapHostRef.current,
       theme,
@@ -895,8 +898,8 @@ export function App() {
       lang,
       globe,
       terrain,
-      visibleLayers,
-      districts: summary.districts,
+      visibleLayers: visibleLayersRef.current,
+      districts: summary?.districts ?? [],
       callbacks: {
         onSelect: (entity) => {
           reverseAbortRef.current?.abort();
@@ -946,9 +949,19 @@ export function App() {
       engine.destroy();
       engineRef.current = null;
     };
-    // Mount once after summary arrives
+    // Mount MapLibre immediately on first render without waiting for summary fetch
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (summary?.districts) {
+      engineRef.current?.setDistricts(summary.districts);
+    }
   }, [summary]);
+
+  useEffect(() => {
+    engineRef.current?.setAllLayersVisibility(visibleLayers);
+  }, [visibleLayers]);
 
   useEffect(() => {
     engineRef.current?.setThemeAndBasemap(theme, basemap);

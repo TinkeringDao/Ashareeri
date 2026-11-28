@@ -373,7 +373,15 @@ export function LayerRail({
         >
           <Layers className="h-3.5 w-3.5" />
           <span>{isMl ? "പാളികൾ" : "Layers"}</span>
-          <span className="tabular-nums rounded-[4px] bg-black/15 px-1.5 py-0.5 text-[11px]">
+          <span
+            className={`tabular-nums rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold ${
+              layersOpen
+                ? "bg-black/20 text-current"
+                : activeLayerCount > 0
+                  ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                  : "bg-black/15 text-[var(--ink-muted)]"
+            }`}
+          >
             {activeLayerCount}
           </span>
         </button>
@@ -429,9 +437,17 @@ export function LayerRail({
               : "text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Layers className="h-3.5 w-3.5" />
+          <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" style={layersOpen ? { color: "currentColor" } : undefined} />
           <span>{isMl ? "പാളികൾ" : "Layers"}</span>
-          <span className="tabular-nums rounded-[4px] bg-black/15 px-1.5 py-0.5 text-[10.5px]">
+          <span
+            className={`tabular-nums rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-bold ${
+              layersOpen
+                ? "bg-black/20 text-current"
+                : activeLayerCount > 0
+                  ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                  : "bg-black/15 text-[var(--ink-muted)]"
+            }`}
+          >
             {activeLayerCount}
           </span>
         </button>
