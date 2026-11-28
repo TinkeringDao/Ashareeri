@@ -488,6 +488,8 @@ export function evaluateFieldCheck(
 
 export interface PinnedFetchOptions {
   allowedHosts: ReadonlySet<string>;
+  method?: "GET" | "POST";
+  body?: string;
   headers?: Record<string, string>;
   timeoutMs?: number;
   maxBytes?: number;
@@ -540,7 +542,8 @@ export async function fetchPinnedUpstream(
 
   try {
     const resp = await doFetch(url, {
-      method: "GET",
+      method: opts.method ?? "GET",
+      ...(opts.body !== undefined ? { body: opts.body } : {}),
       headers: {
         "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)",
         ...(opts.headers ?? {}),
@@ -1597,5 +1600,262 @@ export function computeDistrictWeatherConsensus(
     isRaining,
     windKmh: typeof primaryCur.wind_speed_10m === "number" ? Math.round(primaryCur.wind_speed_10m) : null,
     windDirDeg: typeof primaryCur.wind_direction_10m === "number" ? Math.round(primaryCur.wind_direction_10m) : 250,
+  };
+}
+
+export const PINNED_POSTHOG_INGEST_HOSTS: ReadonlySet<string> = new Set(["eu.i.posthog.com"]);
+
+export type AllowedClientTelemetryEvent =
+  | "$exception"
+  | "$web_vitals"
+  | "ashareeri_map_ready"
+  | "ashareeri_layer_toggled"
+  | "ashareeri_locale_changed"
+  | "ashareeri_rti_printed";
+
+export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetryEvent> = new Set([
+  "$exception",
+  "$web_vitals",
+  "ashareeri_map_ready",
+  "ashareeri_layer_toggled",
+  "ashareeri_locale_changed",
+  "ashareeri_rti_printed",
+]);
+
+export interface SanitizedPostHogEvent {
+  event: AllowedClientTelemetryEvent;
+  timestamp: string;
+  properties: Record<string, unknown>;
+}
+
+export interface ClientTelemetryBatchSummary {
+  total: number;
+  exceptions: number;
+  vitals: number;
+  interactions: number;
+}
+
+export type SanitizeClientTelemetryResult =
+  | {
+      ok: true;
+      events: SanitizedPostHogEvent[];
+      summary: ClientTelemetryBatchSummary;
+    }
+  | {
+      ok: false;
+      reason: string;
+    };
+
+const SAFE_LAYER_ID_RE = /^[a-z0-9-]{2,40}$/;
+
+function sanitizeTelemetryPathname(rawPathname: unknown): string {
+  if (typeof rawPathname !== "string" || !rawPathname.trim()) return "/";
+  const trimmed = rawPathname.trim();
+  const withoutOrigin = trimmed.startsWith("http://") || trimmed.startsWith("https://")
+    ? (() => {
+        try {
+          return new URL(trimmed).pathname;
+        } catch {
+          return "/";
+        }
+      })()
+    : trimmed;
+  const noQueryOrHash = withoutOrigin.split(/[?#]/, 1)[0] ?? "/";
+  const normalized = noQueryOrHash.startsWith("/") ? noQueryOrHash : `/${noQueryOrHash}`;
+  const safeChars = normalized.replace(/[^A-Za-z0-9/_.-]/g, "").slice(0, 64);
+  return safeChars || "/";
+}
+
+function sanitizeStackFrameFilename(rawFilename: unknown): string {
+  if (typeof rawFilename !== "string" || !rawFilename.trim()) return "<anonymous>";
+  const trimmed = rawFilename.trim();
+  let pathOnly = trimmed;
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+    try {
+      pathOnly = new URL(trimmed).pathname;
+    } catch {
+      pathOnly = trimmed.split(/[?#]/, 1)[0] ?? "<anonymous>";
+    }
+  } else {
+    pathOnly = trimmed.split(/[?#]/, 1)[0] ?? "<anonymous>";
+  }
+  return scrubPiiText(pathOnly).slice(0, 120) || "<anonymous>";
+}
+
+/**
+ * Deterministic GDPR / § 25 TDDDG / DPDP Act 2023 allowlist sanitizer for same-origin
+ * client crash, Web Vitals, and coarse layer telemetry prior to PostHog EU ingestion.
+ * Enforces `$ip: null`, `$process_person_profile: false`, zero coordinates/queries/ward IDs,
+ * and `scrubPiiText` across all exception strings and stack frames.
+ */
+export function sanitizeClientTelemetryBatch(
+  rawBodyText: string,
+  opts?: { maxBytes?: number; maxEvents?: number; publicOrigin?: string },
+): SanitizeClientTelemetryResult {
+  const maxBytes = opts?.maxBytes ?? 32_768;
+  const maxEvents = opts?.maxEvents ?? 20;
+  const publicOrigin = (opts?.publicOrigin ?? "https://ashareeri.tinkeringdao.dev").replace(/\/+$/, "");
+
+  if (typeof rawBodyText !== "string" || rawBodyText.length === 0) {
+    return { ok: false, reason: "empty_body" };
+  }
+  if (new TextEncoder().encode(rawBodyText).byteLength > maxBytes) {
+    return { ok: false, reason: "payload_too_large" };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawBodyText);
+  } catch {
+    return { ok: false, reason: "invalid_json" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, reason: "invalid_batch_object" };
+  }
+  const rawEvents = (parsed as { events?: unknown }).events;
+  if (!Array.isArray(rawEvents) || rawEvents.length === 0 || rawEvents.length > maxEvents) {
+    return { ok: false, reason: "invalid_events_array" };
+  }
+
+  const nowIso = new Date().toISOString();
+  const sanitizedEvents: SanitizedPostHogEvent[] = [];
+  const summary: ClientTelemetryBatchSummary = {
+    total: 0,
+    exceptions: 0,
+    vitals: 0,
+    interactions: 0,
+  };
+
+  for (const rawEv of rawEvents) {
+    if (!rawEv || typeof rawEv !== "object" || Array.isArray(rawEv)) {
+      return { ok: false, reason: "invalid_event_item" };
+    }
+    const ev = rawEv as Record<string, unknown>;
+    const eventName = typeof ev.event === "string" ? ev.event : "";
+    if (!ALLOWED_CLIENT_TELEMETRY_EVENTS.has(eventName as AllowedClientTelemetryEvent)) {
+      return { ok: false, reason: "disallowed_event_name" };
+    }
+    const typedName = eventName as AllowedClientTelemetryEvent;
+
+    const rawDistinct = typeof ev.distinct_id === "string" ? ev.distinct_id.trim() : "";
+    const distinctId = UUID_V4_OR_GENERIC_RE.test(rawDistinct)
+      ? rawDistinct.toLowerCase()
+      : (globalThis.crypto?.randomUUID?.() ?? "00000000-0000-4000-8000-000000000000");
+
+    const cleanPath = sanitizeTelemetryPathname(ev.pathname);
+    const props: Record<string, unknown> = {
+      distinct_id: distinctId,
+      $process_person_profile: false,
+      $ip: null,
+      $lib: "ashareeri-edge-telemetry",
+      $pathname: cleanPath,
+      $current_url: `${publicOrigin}${cleanPath}`,
+    };
+
+    if (typeof ev.layer_id === "string" && SAFE_LAYER_ID_RE.test(ev.layer_id)) {
+      props.layer_id = ev.layer_id;
+    }
+    if (typeof ev.enabled === "boolean") {
+      props.enabled = ev.enabled;
+    }
+    if (ev.preset_mode === "all" || ev.preset_mode === "none" || ev.preset_mode === "default") {
+      props.preset_mode = ev.preset_mode;
+    }
+    if (ev.locale === "en" || ev.locale === "ml") {
+      props.locale = ev.locale;
+    }
+    if (ev.theme === "daylight" || ev.theme === "light" || ev.theme === "dark" || ev.theme === "tactical") {
+      props.theme = ev.theme;
+    }
+    if (ev.basemap === "vector" || ev.basemap === "satellite") {
+      props.basemap = ev.basemap;
+    }
+    if (
+      ev.metric_name === "LCP" ||
+      ev.metric_name === "CLS" ||
+      ev.metric_name === "INP" ||
+      ev.metric_name === "FCP" ||
+      ev.metric_name === "TTFB"
+    ) {
+      props.metric_name = ev.metric_name;
+      if (typeof ev.metric_value === "number" && Number.isFinite(ev.metric_value) && ev.metric_value >= 0 && ev.metric_value <= 600_000) {
+        props.metric_value = Math.round(ev.metric_value * 1000) / 1000;
+        props[`$web_vitals_${ev.metric_name}_value`] = props.metric_value;
+      }
+    }
+    if (ev.metric_rating === "good" || ev.metric_rating === "needs-improvement" || ev.metric_rating === "poor") {
+      props.metric_rating = ev.metric_rating;
+    }
+    if (typeof ev.duration_ms === "number" && Number.isFinite(ev.duration_ms) && ev.duration_ms >= 0 && ev.duration_ms <= 600_000) {
+      props.duration_ms = Math.round(ev.duration_ms);
+    }
+    if (typeof ev.layer_count === "number" && Number.isInteger(ev.layer_count) && ev.layer_count >= 0 && ev.layer_count <= 64) {
+      props.layer_count = ev.layer_count;
+    }
+    if (ev.viewport_class === "mobile" || ev.viewport_class === "tablet" || ev.viewport_class === "desktop") {
+      props.viewport_class = ev.viewport_class;
+    }
+    if (typeof ev.webgl_reason === "string" && ev.webgl_reason.trim()) {
+      props.webgl_reason = scrubPiiText(ev.webgl_reason.trim()).slice(0, 120);
+    }
+
+    if (typedName === "$exception") {
+      const cleanType =
+        scrubPiiText(typeof ev.exception_type === "string" ? ev.exception_type.trim() : "Error").slice(0, 80) ||
+        "Error";
+      const cleanValue =
+        scrubPiiText(
+          typeof ev.exception_value === "string" ? ev.exception_value.trim() : "Unhandled client exception",
+        ).slice(0, 300) || "Unhandled client exception";
+      const handled = Boolean(ev.handled);
+      const rawFrames = Array.isArray(ev.frames) ? ev.frames.slice(0, 15) : [];
+      const cleanFrames = rawFrames
+        .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === "object" && !Array.isArray(f)))
+        .map((f) => {
+          const frame: Record<string, unknown> = {
+            platform: "custom",
+            lang: "javascript",
+            filename: sanitizeStackFrameFilename(f.filename),
+            function:
+              scrubPiiText(typeof f.function === "string" ? f.function.trim() : "<anonymous>").slice(0, 80) ||
+              "<anonymous>",
+          };
+          if (typeof f.lineno === "number" && Number.isInteger(f.lineno) && f.lineno > 0 && f.lineno <= 1_000_000) {
+            frame.lineno = f.lineno;
+          }
+          if (typeof f.colno === "number" && Number.isInteger(f.colno) && f.colno > 0 && f.colno <= 1_000_000) {
+            frame.colno = f.colno;
+          }
+          return frame;
+        });
+
+      props.$exception_type = cleanType;
+      props.$exception_message = cleanValue;
+      props.$exception_list = [
+        {
+          type: cleanType,
+          value: cleanValue,
+          mechanism: { handled, synthetic: false },
+          stacktrace: { type: "raw", frames: cleanFrames },
+        },
+      ];
+    }
+
+    sanitizedEvents.push({
+      event: typedName,
+      timestamp: nowIso,
+      properties: props,
+    });
+
+    summary.total += 1;
+    if (typedName === "$exception") summary.exceptions += 1;
+    else if (typedName === "$web_vitals" || typedName === "ashareeri_map_ready") summary.vitals += 1;
+    else summary.interactions += 1;
+  }
+
+  return {
+    ok: true,
+    events: sanitizedEvents,
+    summary,
   };
 }

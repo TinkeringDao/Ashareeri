@@ -17,6 +17,7 @@ import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { fetchCivicJson } from "./lib/civicCache";
 import type { AshareeriMapEngine } from "./lib/mapEngine";
 import { normalizeMalayalamChillus, prewarmSearchCorpusSlice } from "./lib/plainLanguage";
+import { diagnostics } from "./lib/telemetry";
 import type {
   BasemapMode,
   CivicChangeEntry,
@@ -1097,23 +1098,31 @@ export function App() {
     engineRef.current?.setTerrain(terrain);
   }, [terrain]);
 
-  const handleToggleLayer = useCallback((id: LayerId) => {
-    const prev = visibleLayersRef.current;
-    const next = !prev[id];
-    const updated = { ...prev, [id]: next };
-    visibleLayersRef.current = updated;
-    persistVisibleLayers(updated);
-    setVisibleLayers(updated);
-    engineRef.current?.setLayerVisibility(id, next);
-  }, []);
+  const handleToggleLayer = useCallback(
+    (id: LayerId) => {
+      const prev = visibleLayersRef.current;
+      const next = !prev[id];
+      const updated = { ...prev, [id]: next };
+      visibleLayersRef.current = updated;
+      persistVisibleLayers(updated);
+      setVisibleLayers(updated);
+      engineRef.current?.setLayerVisibility(id, next);
+      diagnostics.captureLayerToggle(id, next, lang);
+    },
+    [lang],
+  );
 
-  const handleSetAllLayers = useCallback((mode: "all" | "none" | "default") => {
-    const next = buildLayerPreset(mode, INITIAL_LAYERS);
-    visibleLayersRef.current = next;
-    persistVisibleLayers(next, undefined, mode === "default");
-    setVisibleLayers(next);
-    engineRef.current?.setAllLayersVisibility(next);
-  }, []);
+  const handleSetAllLayers = useCallback(
+    (mode: "all" | "none" | "default") => {
+      const next = buildLayerPreset(mode, INITIAL_LAYERS);
+      visibleLayersRef.current = next;
+      persistVisibleLayers(next, undefined, mode === "default");
+      setVisibleLayers(next);
+      engineRef.current?.setAllLayersVisibility(next);
+      diagnostics.captureLayerPreset(mode, lang);
+    },
+    [lang],
+  );
 
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
@@ -1320,7 +1329,13 @@ export function App() {
         {/* Bilingual EN / മലയാളം (updates BOTH UI and Map Labels!) */}
         <button
           type="button"
-          onClick={() => setLang((l) => (l === "en" ? "ml" : "en"))}
+          onClick={() =>
+            setLang((l) => {
+              const next = l === "en" ? "ml" : "en";
+              diagnostics.captureLocaleChange(next);
+              return next;
+            })
+          }
           aria-label={lang === "en" ? "Switch interface and map labels to Malayalam" : "ഇംഗ്ലീഷിലേക്ക് മാറുക"}
           title={lang === "en" ? "Switch to Malayalam" : "ഇംഗ്ലീഷിലേക്ക് മാറുക"}
           className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2 sm:px-3 text-[12px] font-semibold leading-none text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"

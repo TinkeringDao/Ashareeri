@@ -6,6 +6,7 @@ import { normalizeProjectStatus } from "./formatters";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
+import { diagnostics } from "./telemetry";
 import type {
   BasemapMode,
   DistrictMeta,
@@ -192,6 +193,8 @@ export class AshareeriMapEngine {
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
+    const bootStartMs = typeof performance !== "undefined" ? performance.now() : 0;
+
     this.map.once("load", () => {
       if (this.destroyed || typeof window === "undefined") return;
       if (window.innerWidth < 1440) {
@@ -199,6 +202,25 @@ export class AshareeriMapEngine {
         attrib?.classList.remove("maplibregl-compact-show");
         attrib?.removeAttribute("open");
       }
+      const readyDurMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - bootStartMs);
+      const activeLayerCount = Object.values(this.visibleLayers).filter(Boolean).length;
+      diagnostics.captureMapReady(readyDurMs, activeLayerCount, this.basemap, this.theme);
+    });
+
+    this.map.getCanvas?.()?.addEventListener("webglcontextlost", (ev) => {
+      const reason = (ev as WebGLContextEvent).statusMessage || "webglcontextlost";
+      diagnostics.captureException(new Error("MapLibre WebGL context lost"), {
+        handled: true,
+        typeOverride: "WebGLContextLostError",
+        webglReason: reason,
+      });
+    });
+
+    this.map.on("error", (ev) => {
+      const err = ev?.error as { name?: string; message?: string; stack?: string } | undefined;
+      if (!err || this.destroyed) return;
+      if (err.name === "AbortError" || /abort|cancel/i.test(err.message ?? "")) return;
+      diagnostics.captureException(err, { handled: true, typeOverride: "MapLibreRuntimeError" });
     });
 
     this.map.on("style.load", () => {

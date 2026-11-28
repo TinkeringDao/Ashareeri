@@ -975,6 +975,14 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
+        if (url.startsWith("/api/telemetry-ingest") && req.method === "POST") {
+          res.statusCode = 202;
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(JSON.stringify({ accepted: true, queued: 0 }));
+          return;
+        }
+
         if (url.startsWith("/api/health")) {
           res.statusCode = 200;
           res.setHeader("Content-Type", "application/json");
@@ -984,7 +992,7 @@ function keralaPwdProxyPlugin(): Plugin {
               status: "ok",
               service: "ashareeri-dev",
               checked_at: new Date().toISOString(),
-              privacy: "zero-cookies,zero-client-beacons,zero-pii-logs",
+              privacy: "zero-cookies,ip-stripped-same-origin-telemetry,zero-pii-logs",
             }),
           );
           return;
