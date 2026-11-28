@@ -1400,3 +1400,164 @@ export function validateFieldChecksLedger(
 
   return { valid: errors.length === 0, errors };
 }
+
+export interface OpenMeteoModelSample {
+  current?: Record<string, unknown>;
+  hourly?: Record<string, number[]>;
+  daily?: Record<string, number[]>;
+}
+
+export interface DistrictWeatherConsensusInput {
+  models: Array<OpenMeteoModelSample | undefined>;
+  istHour: number;
+  rawMetar: string;
+  isAirportDistrict?: boolean;
+}
+
+export interface DistrictWeatherConsensusResult {
+  tempC: number | null;
+  cloudPct: number | null;
+  rainMm: number;
+  next6hRainMm: number;
+  todayRainMm: number;
+  rainProbPct: number;
+  todayRainProbPct: number;
+  peakRainHourIst: string | null;
+  isRaining: boolean;
+  windKmh: number | null;
+  windDirDeg: number;
+}
+
+function medianOf(values: number[]): number {
+  const clean = values.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (clean.length === 0) return 0;
+  const mid = Math.floor(clean.length / 2);
+  return clean.length % 2 === 1 ? clean[mid]! : (clean[mid - 1]! + clean[mid]!) / 2;
+}
+
+export function metarCloudPct(raw: string): number | null {
+  if (!raw) return null;
+  if (/\bOVC\d{3}/.test(raw)) return 95;
+  if (/\bBKN\d{3}/.test(raw)) return 75;
+  if (/\bSCT\d{3}/.test(raw)) return 45;
+  if (/\bFEW\d{3}/.test(raw)) return 20;
+  if (/\b(?:CAVOK|SKC|CLR|NSC)\b/.test(raw)) return 5;
+  return null;
+}
+
+/**
+ * Multi-model (ECMWF + GFS + ICON) median consensus calibrated against live airport METAR ground
+ * observations. Rejects single-model tropical drizzle noise and distant evening probabilities so
+ * sunny Kerala afternoons never display false-positive active rain across all 14 districts.
+ */
+export function computeDistrictWeatherConsensus(
+  input: DistrictWeatherConsensusInput,
+): DistrictWeatherConsensusResult {
+  const activeModels = input.models.filter((m): m is OpenMeteoModelSample => Boolean(m));
+  const primaryCur = activeModels[0]?.current ?? {};
+  const istHour = Math.min(23, Math.max(0, Math.floor(input.istHour)));
+  const rawMetar = input.rawMetar ?? "";
+
+  const curPrecip = (c: Record<string, unknown> | undefined): number =>
+    Math.max(
+      typeof c?.precipitation === "number" ? c.precipitation : 0,
+      typeof c?.rain === "number" ? c.rain : 0,
+      typeof c?.showers === "number" ? c.showers : 0,
+    );
+
+  const modelCurRains = activeModels.map((m) => curPrecip(m.current));
+  const medianCurRain = medianOf(modelCurRains);
+  const modelsRainingCount = modelCurRains.filter((v) => v >= 0.2).length;
+  const modelsWmoRainCount = activeModels.filter(
+    (m) => typeof m.current?.weather_code === "number" && m.current.weather_code >= 51,
+  ).length;
+
+  const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|GR|GS)\b/.test(rawMetar);
+  const metarDryClearSky =
+    Boolean(rawMetar) &&
+    !metarRain &&
+    /\b(?:CAVOK|SKC|CLR|NSC|FEW\d{3}|SCT\d{3})\b/.test(rawMetar) &&
+    !/\b(?:OVC|BKN)\d{3}/.test(rawMetar);
+
+  let isRaining = false;
+  let rainMm = 0;
+  if (metarRain) {
+    isRaining = true;
+    rainMm = Number(Math.max(0.2, medianCurRain, ...modelCurRains).toFixed(1));
+  } else if (input.isAirportDistrict && metarDryClearSky && medianCurRain < 0.8) {
+    isRaining = false;
+    rainMm = 0;
+  } else if (
+    (modelsRainingCount >= 2 && medianCurRain >= 0.2) ||
+    medianCurRain >= 0.5 ||
+    (modelsWmoRainCount >= 2 && medianCurRain >= 0.2)
+  ) {
+    isRaining = true;
+    rainMm = Number(Math.max(0.2, medianCurRain).toFixed(1));
+  }
+
+  const next3hProbs: number[] = [];
+  const next6hTotals: number[] = [];
+  const dailyTotals: number[] = [];
+  const dailyProbs: number[] = [];
+  for (const m of activeModels) {
+    const hrProbs = (m.hourly?.precipitation_probability ?? [])
+      .slice(istHour, Math.min(24, istHour + 3))
+      .filter((v): v is number => typeof v === "number");
+    if (hrProbs.length > 0) next3hProbs.push(Math.max(...hrProbs));
+
+    const hrPrecip = (m.hourly?.precipitation ?? []).slice(istHour, Math.min(24, istHour + 6));
+    if (hrPrecip.length > 0) {
+      next6hTotals.push(hrPrecip.reduce((acc, v) => acc + (typeof v === "number" ? v : 0), 0));
+    }
+    const daySum = m.daily?.precipitation_sum?.[0];
+    if (typeof daySum === "number") dailyTotals.push(daySum);
+    const dayProb = m.daily?.precipitation_probability_max?.[0];
+    if (typeof dayProb === "number") dailyProbs.push(dayProb);
+  }
+
+  const rainProbPct = Math.round(medianOf(next3hProbs));
+  const next6hRainMm = Number(medianOf(next6hTotals).toFixed(1));
+  const todayRainMm = Number(medianOf(dailyTotals).toFixed(1));
+  const todayRainProbPct = Math.round(Math.max(rainProbPct, medianOf(dailyProbs)));
+
+  let peakHr = -1;
+  let peakVal = 0;
+  for (let h = istHour; h < 24; h++) {
+    const samples = activeModels
+      .map((m) => m.hourly?.precipitation?.[h])
+      .filter((v): v is number => typeof v === "number");
+    const med = medianOf(samples);
+    if (med > peakVal) {
+      peakVal = med;
+      peakHr = h;
+    }
+  }
+  const peakRainHourIst = peakVal >= 0.5 && peakHr >= 0 ? `${String(peakHr).padStart(2, "0")}:00 IST` : null;
+
+  const modelClouds = activeModels
+    .map((m) => m.current?.cloud_cover)
+    .filter((v): v is number => typeof v === "number");
+  const mCloud = metarCloudPct(rawMetar);
+  let cloudPct: number | null = modelClouds.length > 0 ? Math.round(medianOf(modelClouds)) : null;
+  if (cloudPct !== null && mCloud !== null) {
+    const metarWeight = input.isAirportDistrict ? 0.65 : 0.45;
+    cloudPct = Math.round(cloudPct * (1 - metarWeight) + mCloud * metarWeight);
+  } else if (mCloud !== null) {
+    cloudPct = mCloud;
+  }
+
+  return {
+    tempC: typeof primaryCur.temperature_2m === "number" ? Math.round(primaryCur.temperature_2m) : null,
+    cloudPct,
+    rainMm,
+    next6hRainMm,
+    todayRainMm,
+    rainProbPct,
+    todayRainProbPct,
+    peakRainHourIst,
+    isRaining,
+    windKmh: typeof primaryCur.wind_speed_10m === "number" ? Math.round(primaryCur.wind_speed_10m) : null,
+    windDirDeg: typeof primaryCur.wind_direction_10m === "number" ? Math.round(primaryCur.wind_direction_10m) : 250,
+  };
+}
