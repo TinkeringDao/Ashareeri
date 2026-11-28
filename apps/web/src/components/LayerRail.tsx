@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   Anchor,
   Building2,
@@ -44,7 +44,7 @@ interface LayerRailProps {
   onSetAllLayers: (mode: "all" | "none" | "default") => void;
   onSelectHit: (hit: SearchHit) => void;
   onResetView: () => void;
-  onSearchFocus?: () => void;
+  onSearchIntent?: () => void;
 }
 
 const REGION_PRESETS = [
@@ -170,7 +170,7 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
   },
 };
 
-export function LayerRail({
+export const LayerRail = memo(function LayerRail({
   lang,
   theme = "daylight",
   layersOpen,
@@ -184,7 +184,7 @@ export function LayerRail({
   onSetAllLayers,
   onSelectHit,
   onResetView,
-  onSearchFocus,
+  onSearchIntent,
 }: LayerRailProps) {
   const [query, setQuery] = useState("");
   const [geoHits, setGeoHits] = useState<SearchHit[]>([]);
@@ -193,12 +193,13 @@ export function LayerRail({
   const isMl = lang === "ml";
   const isTactical = theme === "tactical";
 
+  const trimmedQuery = query.trim();
   const localResults = useMemo(() => searchKeralaCorpus(searchCorpus, query, 8), [query, searchCorpus]);
+  const skipShortGeocode = trimmedQuery.length < 3 && localResults.length >= 4;
 
   useEffect(() => {
-    const q = query.trim();
     setGeoHits([]);
-    if (q.length < 2) {
+    if (trimmedQuery.length < 2 || skipShortGeocode) {
       setGeoLoading(false);
       return;
     }
@@ -206,7 +207,7 @@ export function LayerRail({
     const ac = new AbortController();
     setGeoLoading(true);
     const timer = window.setTimeout(() => {
-      fetch(`/api/geocode?q=${encodeURIComponent(q)}`, { signal: ac.signal })
+      fetch(`/api/geocode?q=${encodeURIComponent(trimmedQuery)}`, { signal: ac.signal })
         .then((r) => (r.ok ? (r.json() as Promise<GeocodeResult[]>) : []))
         .then((rows) => {
           if (ac.signal.aborted) return;
@@ -255,13 +256,13 @@ export function LayerRail({
             setGeoLoading(false);
           }
         });
-    }, 220);
+    }, 280);
 
     return () => {
       window.clearTimeout(timer);
       ac.abort();
     };
-  }, [query]);
+  }, [trimmedQuery, skipShortGeocode]);
 
   const combinedResults = useMemo(() => {
     const out: SearchHit[] = [];
@@ -290,7 +291,6 @@ export function LayerRail({
   const allOn = activeLayerCount === totalLayers;
   const allOff = activeLayerCount === 0;
   const isDefault = layerKeys.every((k) => visibleLayers[k] === defaultLayers[k]);
-  const trimmedQuery = query.trim();
 
   const nilaavuPct =
     summary && summary.counts.nilaavu_demand > 0
@@ -391,7 +391,10 @@ export function LayerRail({
 
       {/* Row 2: Universal Kerala Search Bar + Dedicated Mobile Layers Pill (0px overlap on <900px) */}
       <div className="pointer-events-auto flex items-center gap-2">
-        <div className="atlas-float relative flex h-[38px] min-[900px]:h-[40px] flex-1 items-center rounded-[10px] px-3">
+        <div
+          onPointerEnter={() => onSearchIntent?.()}
+          className="atlas-float relative flex h-[38px] min-[900px]:h-[40px] flex-1 items-center rounded-[10px] px-3"
+        >
           {geoLoading ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" />
           ) : (
@@ -400,9 +403,9 @@ export function LayerRail({
           <input
             type="search"
             value={query}
-            onFocus={() => onSearchFocus?.()}
+            onFocus={() => onSearchIntent?.()}
             onChange={(e) => {
-              onSearchFocus?.();
+              onSearchIntent?.();
               setQuery(e.target.value);
             }}
             onKeyDown={(e) => {
@@ -720,4 +723,4 @@ export function LayerRail({
       )}
     </div>
   );
-}
+});

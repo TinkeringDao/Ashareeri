@@ -183,20 +183,20 @@ async function handleGeocode(url: URL): Promise<Response> {
     q: rawQ,
   });
 
-  const [photonData, nomData] = await Promise.all([
-    fetchJsonPinned<{
-      features?: Array<{
-        geometry?: { coordinates?: [number, number] };
-        properties?: Record<string, unknown>;
-      }>;
-    }>(`https://photon.komoot.io/api/?${photonQs.toString()}`, PINNED_GEOCODE_HOSTS, 4500),
-    fetchJsonPinned<Array<Record<string, unknown>>>(
-      `https://nominatim.openstreetmap.org/search?${nomQs.toString()}`,
-      PINNED_GEOCODE_HOSTS,
-      6000,
-      { "Accept-Language": "en,ml" },
-    ),
-  ]);
+  const photonPromise = fetchJsonPinned<{
+    features?: Array<{
+      geometry?: { coordinates?: [number, number] };
+      properties?: Record<string, unknown>;
+    }>;
+  }>(`https://photon.komoot.io/api/?${photonQs.toString()}`, PINNED_GEOCODE_HOSTS, 4500);
+  const nomPromise = fetchJsonPinned<Array<Record<string, unknown>>>(
+    `https://nominatim.openstreetmap.org/search?${nomQs.toString()}`,
+    PINNED_GEOCODE_HOSTS,
+    6000,
+    { "Accept-Language": "en,ml" },
+  );
+
+  const photonData = await photonPromise;
 
   const photonHits: CleanGeo[] = [];
   for (const f of photonData?.features ?? []) {
@@ -236,6 +236,15 @@ async function handleGeocode(url: URL): Promise<Response> {
       source: "photon",
     });
   }
+
+  // Only cap slow Nominatim at 900ms once >=3 verified in-Kerala Photon matches are already in hand
+  const nomData =
+    photonHits.length >= 3
+      ? await Promise.race([
+          nomPromise,
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 900)),
+        ])
+      : await nomPromise;
 
   const nomHits: CleanGeo[] = [];
   for (const item of nomData ?? []) {
@@ -521,7 +530,7 @@ async function handleFlights(): Promise<Response> {
       aircraft,
     },
     200,
-    source !== "offline" ? 15 : 0,
+    source !== "offline" ? 30 : 0,
   );
 }
 

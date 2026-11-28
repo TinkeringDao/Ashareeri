@@ -773,8 +773,19 @@ export interface SearchHit {
   lon: number;
   lat: number;
   zoom: number;
-  /** Precomputed normalized & phonetic keys for fast Manglish/Malayalam search */
-  searchNorm?: string;
-  searchPhonetic?: string;
   payload?: SelectedEntity;
+}
+
+export interface KiifbCorridorIndexRow {
+  id: string;
+  name: string;
+  district: string;
+  contractor: string;
+  as_cr?: number | null;
+  paid_cr?: number | null;
+  achieved_pct?: number | null;
+  status_raw?: string;
+  source_url?: string;
+  lon: number;
+  lat: number;
 }

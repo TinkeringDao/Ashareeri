@@ -359,6 +359,7 @@ input[type="search"]::-webkit-search-decoration {
 
 .nm-candy-icon {
   transform-origin: center;
+  animation: nm-candy-loop 2.1s ease-in-out infinite;
   transition: transform 200ms var(--ease-out-expo);
 }
 
@@ -369,20 +370,29 @@ input[type="search"]::-webkit-search-decoration {
   transform-origin: center;
 }
 
+.nm-candy-icon .nm-wedge-red {
+  animation: nm-wedge-red-loop 1.8s ease-in-out infinite;
+}
+
+.nm-candy-icon .nm-wedge-yellow {
+  animation: nm-wedge-yellow-loop 1.8s ease-in-out infinite;
+}
+
+.nm-candy-icon .nm-sugar-glint {
+  animation: nm-sugar-sparkle-loop 1.3s ease-in-out infinite;
+}
+
 .nm-trigger:hover .nm-candy-icon,
 .nm-trigger:focus-visible .nm-candy-icon {
-  animation: nm-candy-loop 1.2s ease-in-out infinite;
+  animation-duration: 1.2s;
   filter: drop-shadow(0 2px 6px rgba(242, 61, 22, 0.38));
 }
 
 .nm-trigger:hover .nm-wedge-red,
-.nm-trigger:focus-visible .nm-wedge-red {
-  animation: nm-wedge-red-loop 1.05s ease-in-out infinite;
-}
-
+.nm-trigger:focus-visible .nm-wedge-red,
 .nm-trigger:hover .nm-wedge-yellow,
 .nm-trigger:focus-visible .nm-wedge-yellow {
-  animation: nm-wedge-yellow-loop 1.05s ease-in-out infinite;
+  animation-duration: 1.05s;
 }
 
 .nm-beacon-ring {
@@ -391,12 +401,12 @@ input[type="search"]::-webkit-search-decoration {
   inset: -2px;
   border-radius: 999px;
   background: radial-gradient(circle, rgba(255, 214, 10, 0.55) 0%, rgba(242, 61, 22, 0.24) 54%, rgba(242, 61, 22, 0) 78%);
-  opacity: 0.72;
+  animation: nm-halo-loop 2.1s ease-in-out infinite;
 }
 
 .nm-trigger:hover .nm-beacon-ring,
 .nm-trigger:focus-visible .nm-beacon-ring {
-  animation: nm-halo-loop 1.5s ease-in-out infinite;
+  animation-duration: 1.4s;
 }
 
 [data-theme="tactical"] .nm-beacon-ring {

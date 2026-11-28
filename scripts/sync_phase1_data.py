@@ -365,6 +365,66 @@ def classify_kiifb_sector(dept: str, name: str) -> str:
     return "infra"
 
 
+def _corridor_midpoint_lon_lat(coords) -> tuple[float, float] | None:
+    if not isinstance(coords, list) or not coords:
+        return None
+    if isinstance(coords[0], (int, float)) and len(coords) >= 2:
+        return round(float(coords[0]), 4), round(float(coords[1]), 4)
+    if (
+        len(coords) == 2
+        and isinstance(coords[0], list)
+        and isinstance(coords[1], list)
+        and len(coords[0]) >= 2
+        and len(coords[1]) >= 2
+        and isinstance(coords[0][0], (int, float))
+        and isinstance(coords[1][0], (int, float))
+    ):
+        lon = (float(coords[0][0]) + float(coords[1][0])) / 2.0
+        lat = (float(coords[0][1]) + float(coords[1][1])) / 2.0
+        return round(lon, 4), round(lat, 4)
+    return _corridor_midpoint_lon_lat(coords[len(coords) // 2])
+
+
+def build_kiifb_corridors_index(corr_feats: list[dict]) -> list[dict]:
+    """Extract DPDP-scrubbed search midpoint index (~162 KB) from 3.9 MB KIIFB corridor polylines."""
+    rows: list[dict] = []
+    for feat in corr_feats:
+        props = feat.get("properties") or {}
+        geom = feat.get("geometry") or {}
+        mid = _corridor_midpoint_lon_lat(geom.get("coordinates"))
+        if not mid:
+            continue
+        rows.append(
+            {
+                "id": scrub_text(props.get("id") or ""),
+                "name": scrub_text(props.get("name") or "KIIFB Road Corridor"),
+                "district": scrub_text(props.get("district") or ""),
+                "contractor": scrub_text(props.get("contractor") or ""),
+                "as_cr": props.get("as_cr"),
+                "paid_cr": props.get("paid_cr"),
+                "achieved_pct": props.get("achieved_pct"),
+                "status_raw": scrub_text(props.get("status_raw") or "Approved"),
+                "source_url": scrub_text(props.get("source_url") or "https://gis.kiifb.org/"),
+                "lon": mid[0],
+                "lat": mid[1],
+            }
+        )
+    return rows
+
+
+def _write_kiifb_outputs(proj_feats: list[dict], corr_feats: list[dict]) -> tuple[int, int]:
+    (OUT / "kiifb-projects.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": proj_feats}, ensure_ascii=False, separators=(",", ":"))
+    )
+    (OUT / "kiifb-corridors.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
+    )
+    (OUT / "kiifb-corridors-index.json").write_text(
+        json.dumps(build_kiifb_corridors_index(corr_feats), ensure_ascii=False, separators=(",", ":"))
+    )
+    return len(proj_feats), len(corr_feats)
+
+
 def sync_kiifb():
     print("Fetching live KIIFB GIS (https://gis.kiifb.org/)...")
     try:
@@ -385,16 +445,11 @@ def sync_kiifb():
             proj_fc = fetch_live_snapshot_json("kiifb-projects.geojson")
             corr_fc = fetch_live_snapshot_json("kiifb-corridors.geojson")
         if isinstance(proj_fc, dict) and isinstance(proj_fc.get("features"), list) and proj_fc["features"]:
-            proj_path.write_text(json.dumps(proj_fc, ensure_ascii=False, separators=(",", ":")))
             corr_feats = corr_fc.get("features", []) if isinstance(corr_fc, dict) else []
-            corr_path.write_text(
-                json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
-            )
-            print(f"KIIFB preserved verified snapshot: {len(proj_fc['features'])} projects, {len(corr_feats)} corridors")
-            return len(proj_fc["features"]), len(corr_feats)
-        proj_path.write_text('{"type":"FeatureCollection","features":[]}')
-        corr_path.write_text('{"type":"FeatureCollection","features":[]}')
-        return 0, 0
+            p_cnt, c_cnt = _write_kiifb_outputs(proj_fc["features"], corr_feats)
+            print(f"KIIFB preserved verified snapshot: {p_cnt} projects, {c_cnt} corridors")
+            return p_cnt, c_cnt
+        return _write_kiifb_outputs([], [])
 
     m_mk = re.search(r"const\s+MARKERS\s*=\s*(\[.*?\]);\s*\n", html, re.S)
     m_tr = re.search(r"const\s+TRANSPORT_GEOJSON\s*=\s*(\{.*?\});\s*\n", html, re.S)
@@ -487,14 +542,9 @@ def sync_kiifb():
                 "geometry": {"type": g.get("type"), "coordinates": round_coords(g.get("coordinates", []), 4)},
             })
 
-    (OUT / "kiifb-projects.geojson").write_text(
-        json.dumps({"type": "FeatureCollection", "features": proj_feats}, ensure_ascii=False, separators=(",", ":"))
-    )
-    (OUT / "kiifb-corridors.geojson").write_text(
-        json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
-    )
-    print(f"KIIFB live synced: {len(proj_feats)} projects, {len(corr_feats)} road corridors")
-    return len(proj_feats), len(corr_feats)
+    p_cnt, c_cnt = _write_kiifb_outputs(proj_feats, corr_feats)
+    print(f"KIIFB live synced: {p_cnt} projects, {c_cnt} road corridors")
+    return p_cnt, c_cnt
 
 
 def _to_float(val) -> float | None:

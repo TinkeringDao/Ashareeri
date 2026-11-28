@@ -998,6 +998,24 @@ function keralaPwdProxyPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), keralaPwdProxyPlugin()],
+  build: {
+    chunkSizeWarningLimit: 1150,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/maplibre-gl")) return "maplibre";
+          if (
+            id.includes("node_modules/react") ||
+            id.includes("node_modules/scheduler") ||
+            id.includes("node_modules/lucide-react")
+          ) {
+            return "vendor";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     port: 5173,

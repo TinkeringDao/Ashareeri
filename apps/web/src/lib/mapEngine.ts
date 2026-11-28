@@ -1,4 +1,5 @@
 import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from "maplibre-gl";
+import { fetchCivicJson, hasCachedCivicJson } from "./civicCache";
 import { normalizeProjectStatus } from "./formatters";
 import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
 import type {
@@ -21,27 +22,6 @@ export const KERALA_MAX_BOUNDS: [[number, number], [number, number]] = [
 ];
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
-const CIVIC_JSON_CACHE = new Map<string, Promise<unknown>>();
-
-/**
- * Shared in-memory JSON/GeoJSON fetch cache so neither MapLibre style reloads
- * nor the main-thread search corpus ever download the same `/data/*` asset twice.
- */
-export function fetchCivicJson<T>(url: string, fallback: T): Promise<T> {
-  const existing = CIVIC_JSON_CACHE.get(url) as Promise<T> | undefined;
-  if (existing) return existing;
-  const pending = fetch(url)
-    .then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return r.json() as Promise<T>;
-    })
-    .catch(() => {
-      CIVIC_JSON_CACHE.delete(url);
-      return fallback;
-    });
-  CIVIC_JSON_CACHE.set(url, pending);
-  return pending;
-}
 
 // OpenFreeMap Liberty renders full street, lane, building, house-number, and POI detail up to zoom 19
 const OPENFREEMAP_STREET_LIGHT = "https://tiles.openfreemap.org/styles/liberty";
@@ -157,6 +137,9 @@ export class AshareeriMapEngine {
   private callbacks: MapEngineCallbacks;
   private focusPoint: { lon: number; lat: number; label: string } | null = null;
   private pulseRaf: number | null = null;
+  private pointerRaf: number | null = null;
+  private hoverRaf: number | null = null;
+  private pendingMoveCoords: { lon: number; lat: number; zoom: number } | null = null;
   private flightsTimer: number | null = null;
   private hydrateTimer: number | null = null;
   private heavyHydrateTimer: number | null = null;
@@ -231,21 +214,34 @@ export class AshareeriMapEngine {
       this.scheduleCivicDataHydration(epoch);
     });
 
+    const scheduleCursorFlush = () => {
+      if (this.pointerRaf !== null || this.destroyed) return;
+      this.pointerRaf = requestAnimationFrame(() => {
+        this.pointerRaf = null;
+        if (this.destroyed || !this.pendingMoveCoords) return;
+        const nextCoords = this.pendingMoveCoords;
+        this.pendingMoveCoords = null;
+        this.callbacks.onCursorMove?.(nextCoords);
+      });
+    };
+
     this.map.on("mousemove", (ev) => {
-      this.callbacks.onCursorMove?.({
+      this.pendingMoveCoords = {
         lon: ev.lngLat.lng,
         lat: ev.lngLat.lat,
         zoom: this.map.getZoom(),
-      });
+      };
+      scheduleCursorFlush();
     });
 
     this.map.on("move", () => {
       const c = this.map.getCenter();
-      this.callbacks.onCursorMove?.({
+      this.pendingMoveCoords = {
         lon: c.lng,
         lat: c.lat,
         zoom: this.map.getZoom(),
-      });
+      };
+      scheduleCursorFlush();
     });
 
     this.bindInteractions();
@@ -705,7 +701,7 @@ export class AshareeriMapEngine {
     }
 
     // If GeoJSON is already cached in memory (e.g. Daylight <-> Dark <-> Satellite switch), hydrate in 0ms!
-    if (CIVIC_JSON_CACHE.has("/data/kerala-border.geojson")) {
+    if (hasCachedCivicJson("/data/kerala-border.geojson")) {
       this.hydrateCivicDataSources(epoch);
       return;
     }
@@ -1503,7 +1499,7 @@ export class AshareeriMapEngine {
     this.flightsTimer = window.setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void this.fetchAndRenderFlights();
-    }, 15_000);
+    }, 30_000);
   }
 
   private disableLiveFlights() {
@@ -2090,10 +2086,19 @@ export class AshareeriMapEngine {
       }
     });
 
+    let lastPoint: maplibregl.Point | null = null;
     this.map.on("mousemove", (ev) => {
-      const present = interactiveIds.filter((id) => Boolean(this.map.getLayer(id)));
-      const hits = this.map.queryRenderedFeatures(ev.point, { layers: present });
-      this.map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
+      lastPoint = ev.point;
+      if (this.hoverRaf !== null || this.destroyed) return;
+      this.hoverRaf = requestAnimationFrame(() => {
+        this.hoverRaf = null;
+        if (this.destroyed || !lastPoint) return;
+        const present = interactiveIds.filter(
+          (id) => Boolean(this.map.getLayer(id)) && this.map.getLayoutProperty(id, "visibility") !== "none",
+        );
+        const hits = present.length > 0 ? this.map.queryRenderedFeatures(lastPoint, { layers: present }) : [];
+        this.map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
+      });
     });
   }
 
@@ -2271,6 +2276,14 @@ export class AshareeriMapEngine {
 
   public destroy() {
     this.destroyed = true;
+    if (this.pointerRaf !== null) {
+      cancelAnimationFrame(this.pointerRaf);
+      this.pointerRaf = null;
+    }
+    if (this.hoverRaf !== null) {
+      cancelAnimationFrame(this.hoverRaf);
+      this.hoverRaf = null;
+    }
     this.stopPulse();
     this.stopFlightsLoop();
     if (this.hydrateTimer !== null) {
