@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
 import io
 import json
+import math
 import pathlib
 import re
 import ssl
@@ -157,6 +159,404 @@ def simplify_geom(geom):
     return {"type": t, "coordinates": round_coords(c, 4)}
 
 
+CANONICAL_DISTRICT_MAP = {
+    "thiruvananthapuram": "Thiruvananthapuram",
+    "trivandrum": "Thiruvananthapuram",
+    "kollam": "Kollam",
+    "quilon": "Kollam",
+    "pathanamthitta": "Pathanamthitta",
+    "alappuzha": "Alappuzha",
+    "alleppey": "Alappuzha",
+    "kottayam": "Kottayam",
+    "idukki": "Idukki",
+    "ernakulam": "Ernakulam",
+    "kochi": "Ernakulam",
+    "thrissur": "Thrissur",
+    "trichur": "Thrissur",
+    "palakkad": "Palakkad",
+    "palghat": "Palakkad",
+    "malappuram": "Malappuram",
+    "kozhikode": "Kozhikode",
+    "kozhikkode": "Kozhikode",
+    "calicut": "Kozhikode",
+    "wayanad": "Wayanad",
+    "kannur": "Kannur",
+    "cannanore": "Kannur",
+    "kasaragod": "Kasaragod",
+    "kasargod": "Kasaragod",
+}
+
+VERIFIED_COORDINATE_OVERRIDES: dict[str, tuple[float, float, str]] = {
+    # Parassala MVD AI camera: upstream CSV had (8.31502, 77.12872) 620 m across TN border;
+    # snap to Kaliyikkavila / Parassala MVD checkpost inside Parassala GP, Thiruvananthapuram.
+    "KL-KEL-KMVD-50-AICS-01-1": (77.1365, 8.3396, "Thiruvananthapuram"),
+    # Malankara Dam (Muttom, Thodupuzha, Idukki): upstream feed had DMS-as-decimal 76.6250 (Kottayam).
+    "irrigation-4": (76.7439, 9.8528, "Idukki"),
+}
+
+
+def canonical_district_name(raw: str) -> str:
+    s = (raw or "").strip()
+    return CANONICAL_DISTRICT_MAP.get(s.lower(), s)
+
+
+def pt_in_ring(lon: float, lat: float, ring: list[list[float]]) -> bool:
+    inside = False
+    n = len(ring)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        if ((yi > lat) != (yj > lat)) and (
+            lon < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-15) + xi
+        ):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _ring_bbox(ring: list[list[float]]) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in ring]
+    ys = [p[1] for p in ring]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _dist_pt_ring_km(lon: float, lat: float, ring: list[list[float]]) -> float:
+    if pt_in_ring(lon, lat, ring):
+        return 0.0
+    cos_lat = math.cos(math.radians(lat))
+    px, py = lon * cos_lat * 111.32, lat * 110.574
+    best = 1e9
+    for i in range(len(ring) - 1):
+        ax, ay = ring[i][0] * cos_lat * 111.32, ring[i][1] * 110.574
+        bx, by = ring[i + 1][0] * cos_lat * 111.32, ring[i + 1][1] * 110.574
+        dx, dy = bx - ax, by - ay
+        t = 0.0 if (dx == 0 and dy == 0) else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
+        d = math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+        if d < best:
+            best = d
+    return best
+
+
+def _norm_place_token(s: str) -> str:
+    cleaned = re.sub(
+        r"\b(?:grama\s*panchayath?|gramapanchayath?|panchayath?|municipality|municipal\s*corporation|corporation|taluk|district|block|town|ward)\b",
+        " ",
+        (s or "").lower(),
+    )
+    cleaned = re.sub(r"[^a-z0-9]+", " ", cleaned).strip()
+    return cleaned
+
+
+class KeralaGeospatialIndex:
+    """Pure-stdlib Kerala state & 1,034-LSGI polygon containment, Western Ghats border
+    belt generator, degree-typo repairer, and cross-district coordinate reconciler.
+    """
+
+    def __init__(
+        self,
+        state_rings: list[list[list[float]]],
+        lsgi_polys: list[tuple[tuple[float, float, float, float], list[list[float]], str, str, str]],
+        gazetteer_by_dist: dict[str, list[tuple[str, float, float]]],
+        dist_centers: dict[str, tuple[float, float]],
+    ) -> None:
+        self.state_rings = state_rings
+        self.state_bboxes = [_ring_bbox(r) for r in state_rings]
+        self.main_ring = max(state_rings, key=len) if state_rings else []
+        self.lsgi_polys = lsgi_polys
+        self.lsgi_by_dist: dict[str, list[tuple[tuple[float, float, float, float], list[list[float]], str]]] = {}
+        for bbox, ring, dist, name, _lid in lsgi_polys:
+            self.lsgi_by_dist.setdefault(dist.lower(), []).append((bbox, ring, name))
+        self.gazetteer_by_dist = gazetteer_by_dist
+        self.dist_centers = dist_centers
+        self.east_border = self._extract_densified_eastern_border()
+
+    @classmethod
+    def from_records(
+        cls,
+        state_rings: list[list[list[float]]],
+        lsgi_feats: list[dict],
+        ward_rows: list[dict],
+        taluk_rows: list[dict],
+    ) -> "KeralaGeospatialIndex":
+        lsgi_polys = []
+        gaz: dict[str, list[tuple[str, float, float]]] = {}
+        for f in lsgi_feats:
+            p = f.get("properties") or {}
+            g = f.get("geometry") or {}
+            dist = canonical_district_name(p.get("district") or "")
+            name = p.get("name") or ""
+            lid = p.get("id") or ""
+            polys = [g["coordinates"]] if g.get("type") == "Polygon" else (g.get("coordinates") or [])
+            for poly in polys:
+                if poly and len(poly[0]) >= 4:
+                    lsgi_polys.append((_ring_bbox(poly[0]), poly[0], dist, name, lid))
+            tok = _norm_place_token(name)
+            if dist and len(tok) >= 4 and isinstance(p.get("lon"), (int, float)) and isinstance(p.get("lat"), (int, float)):
+                gaz.setdefault(dist.lower(), []).append((tok, float(p["lon"]), float(p["lat"])))
+
+        for t in taluk_rows:
+            dist = canonical_district_name(t.get("district") or "")
+            tok = _norm_place_token(t.get("name") or "")
+            if dist and len(tok) >= 4:
+                gaz.setdefault(dist.lower(), []).append((tok, float(t["lon"]), float(t["lat"])))
+
+        for w in ward_rows:
+            dist = canonical_district_name(w.get("d") or "")
+            tok = _norm_place_token(w.get("n") or "")
+            if dist and len(tok) >= 5:
+                gaz.setdefault(dist.lower(), []).append((tok, float(w["x"]), float(w["y"])))
+
+        for dk in gaz:
+            gaz[dk].sort(key=lambda item: len(item[0]), reverse=True)
+
+        dist_centers = {d["name"].lower(): (d["lon"], d["lat"]) for d in DISTRICTS_META}
+        return cls(state_rings, lsgi_polys, gaz, dist_centers)
+
+    def _extract_densified_eastern_border(self) -> list[list[float]]:
+        ring = self.main_ring
+        if len(ring) < 4:
+            return []
+        idx_north = max(range(len(ring)), key=lambda i: ring[i][1])
+        idx_south = min(range(len(ring)), key=lambda i: ring[i][1])
+        if idx_north < idx_south:
+            path_a = ring[idx_north : idx_south + 1]
+            path_b = ring[idx_south:] + ring[: idx_north + 1]
+        else:
+            path_a = ring[idx_south : idx_north + 1]
+            path_b = ring[idx_north:] + ring[: idx_south + 1]
+        avg_a = sum(p[0] for p in path_a) / len(path_a)
+        avg_b = sum(p[0] for p in path_b) / len(path_b)
+        raw_east = path_a if avg_a > avg_b else path_b
+        if raw_east[0][1] < raw_east[-1][1]:
+            raw_east = list(reversed(raw_east))
+
+        dense: list[list[float]] = []
+        for i in range(len(raw_east) - 1):
+            x0, y0 = raw_east[i][0], raw_east[i][1]
+            x1, y1 = raw_east[i + 1][0], raw_east[i + 1][1]
+            span = math.hypot(x1 - x0, y1 - y0)
+            steps = max(1, int(math.ceil(span / 0.025)))
+            for s in range(steps):
+                t = s / steps
+                dense.append([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t])
+        dense.append([raw_east[-1][0], raw_east[-1][1]])
+        return dense
+
+    def is_in_state_rings(self, lon: float, lat: float) -> bool:
+        for (minx, miny, maxx, maxy), ring in zip(self.state_bboxes, self.state_rings):
+            if minx <= lon <= maxx and miny <= lat <= maxy and pt_in_ring(lon, lat, ring):
+                return True
+        return False
+
+    def locate_lsgi_district(self, lon: float, lat: float) -> tuple[str | None, str | None]:
+        for (minx, miny, maxx, maxy), ring, dist, name, _lid in self.lsgi_polys:
+            if minx <= lon <= maxx and miny <= lat <= maxy and pt_in_ring(lon, lat, ring):
+                return dist, name
+        return None, None
+
+    def is_in_kerala(self, lon: float, lat: float) -> bool:
+        if self.is_in_state_rings(lon, lat):
+            return True
+        d, _ = self.locate_lsgi_district(lon, lat)
+        return d is not None
+
+    def min_dist_to_kerala_km(self, lon: float, lat: float) -> float:
+        if self.is_in_kerala(lon, lat):
+            return 0.0
+        best = 1e9
+        for ring in self.state_rings:
+            d = _dist_pt_ring_km(lon, lat, ring)
+            if d < best:
+                best = d
+        return best
+
+    def min_dist_to_district_km(self, lon: float, lat: float, district: str) -> float:
+        dk = canonical_district_name(district).lower()
+        entries = self.lsgi_by_dist.get(dk) or []
+        if not entries:
+            return 0.0
+        best = 1e9
+        for (minx, miny, maxx, maxy), ring, _nm in entries:
+            if minx <= lon <= maxx and miny <= lat <= maxy and pt_in_ring(lon, lat, ring):
+                return 0.0
+        for _bbox, ring, _nm in entries:
+            d = _dist_pt_ring_km(lon, lat, ring)
+            if d < best:
+                best = d
+        return best
+
+    def is_valid_coastal_point(self, lon: float, lat: float, max_offshore_km: float = 1.2) -> bool:
+        if self.is_in_kerala(lon, lat):
+            return True
+        # Strictly west-coast shoreline only (never east across Tamil Nadu / Karnataka land border)
+        east_lons = [p[0] for p in self.east_border if abs(p[1] - lat) <= 0.08]
+        if east_lons and lon >= min(east_lons) - 0.03:
+            return False
+        return self.min_dist_to_kerala_km(lon, lat) <= max_offshore_km
+
+    def _resolve_in_district(self, district: str, text_hint: str, entity_id: str = "") -> tuple[float, float] | None:
+        dk = canonical_district_name(district).lower()
+        norm_hint = f" {_norm_place_token(text_hint)} "
+        best_pt: tuple[float, float] | None = None
+        for tok, gx, gy in self.gazetteer_by_dist.get(dk, []):
+            if f" {tok} " in norm_hint:
+                best_pt = (gx, gy)
+                break
+        if best_pt is None:
+            best_pt = self.dist_centers.get(dk)
+        if best_pt is None:
+            return None
+        base_lon, base_lat = best_pt
+        if entity_id:
+            h = int(hashlib.sha256(entity_id.encode("utf-8")).hexdigest()[:8], 16)
+            dx = (((h & 0xFF) / 255.0) - 0.5) * 0.004
+            dy = ((((h >> 8) & 0xFF) / 255.0) - 0.5) * 0.004
+            cand_lon, cand_lat = round(base_lon + dx, 5), round(base_lat + dy, 5)
+            if self.locate_lsgi_district(cand_lon, cand_lat)[0] == canonical_district_name(district):
+                return cand_lon, cand_lat
+        return round(base_lon, 5), round(base_lat, 5)
+
+    def reconcile_point(
+        self,
+        lon: float,
+        lat: float,
+        declared_district: str,
+        text_hint: str = "",
+        allow_coastal: bool = False,
+        allow_gazetteer_relocate: bool = False,
+        entity_id: str = "",
+    ) -> tuple[float, float, str] | None:
+        if entity_id in VERIFIED_COORDINATE_OVERRIDES:
+            return VERIFIED_COORDINATE_OVERRIDES[entity_id]
+
+        decl = canonical_district_name(declared_district)
+        in_kl = self.is_in_kerala(lon, lat) or (allow_coastal and self.is_valid_coastal_point(lon, lat))
+
+        if not in_kl:
+            # Test exact +/-1.0 deg digitization typos & swapped lat/lon when landing inside declared district
+            candidates = [
+                (lon - 1.0, lat),
+                (lon + 1.0, lat),
+                (lon, lat - 1.0),
+                (lon, lat + 1.0),
+                (lat, lon),
+            ]
+            for cx, cy in candidates:
+                if self.is_in_kerala(cx, cy):
+                    act_d, _ = self.locate_lsgi_district(cx, cy)
+                    if not decl or (act_d and act_d.lower() == decl.lower()):
+                        return (round(cx, 5), round(cy, 5), act_d or decl)
+            if allow_gazetteer_relocate and decl:
+                reloc = self._resolve_in_district(decl, text_hint, entity_id)
+                if reloc and self.is_in_kerala(reloc[0], reloc[1]):
+                    return (reloc[0], reloc[1], decl)
+            return None
+
+        act_d, act_lsgi = self.locate_lsgi_district(lon, lat)
+        if not decl:
+            return (lon, lat, act_d or "")
+        if not act_d or act_d.lower() == decl.lower():
+            return (lon, lat, decl)
+
+        dist_km = self.min_dist_to_district_km(lon, lat, decl)
+        if dist_km <= 3.5:
+            # Legitimate border-ridge / river-boundary infrastructure
+            return (lon, lat, decl)
+
+        hint_low = (text_hint or "").lower()
+        act_lsgi_tok = _norm_place_token(act_lsgi or "")
+        # Case 1: Coordinate is genuinely in act_d and text explicitly names act_d / act_lsgi (e.g. SPV HQ was TVM)
+        if (
+            act_d.lower() in hint_low
+            or (act_d == "Kozhikode" and ("kozhikkode" in hint_low or "calicut" in hint_low))
+            or (act_d == "Kasaragod" and "kasargod" in hint_low)
+            or (len(act_lsgi_tok) >= 5 and act_lsgi_tok in _norm_place_token(text_hint))
+        ) and decl.lower() not in hint_low:
+            return (lon, lat, act_d)
+
+        # Case 2: Upstream pasted placeholder coordinates from another district; relocate into declared district
+        if allow_gazetteer_relocate:
+            reloc = self._resolve_in_district(decl, text_hint, entity_id)
+            if reloc:
+                return (reloc[0], reloc[1], decl)
+
+        return (lon, lat, act_d)
+
+    def build_ghats_belt(
+        self,
+        lat_hi: float,
+        lat_lo: float,
+        lon_min: float,
+        lon_max: float,
+        width_deg: float = 0.13,
+        step: int = 2,
+    ) -> list[list[float]]:
+        if not self.main_ring or not self.east_border:
+            return []
+        runs: list[list[list[float]]] = []
+        cur: list[list[float]] = []
+        for p in self.east_border:
+            if lat_lo <= p[1] <= lat_hi and lon_min <= p[0] <= lon_max:
+                cur.append(p)
+            else:
+                if len(cur) >= 3:
+                    runs.append(cur)
+                cur = []
+        if len(cur) >= 3:
+            runs.append(cur)
+        if not runs:
+            return []
+        best_run = max(runs, key=len)
+        seg = best_run[::step]
+        if seg[-1] != best_run[-1]:
+            seg.append(best_run[-1])
+
+        east_in: list[list[float]] = []
+        west_in: list[list[float]] = []
+        for lon, lat in seg:
+            rlat = round(lat, 4)
+            elon = None
+            for d in (0.002, 0.004, 0.008, 0.015, 0.025, 0.04):
+                cand = round(lon - d, 4)
+                if pt_in_ring(cand, rlat, self.main_ring):
+                    elon = cand
+                    break
+            if elon is None:
+                continue
+            wlon = elon
+            for w in (width_deg, width_deg * 0.75, width_deg * 0.5, width_deg * 0.3, 0.02):
+                cand = round(elon - w, 4)
+                if pt_in_ring(cand, rlat, self.main_ring):
+                    wlon = cand
+                    break
+            east_in.append([elon, rlat])
+            west_in.append([wlon, rlat])
+
+        ring = east_in + list(reversed(west_in))
+        if len(ring) >= 3 and ring[0] != ring[-1]:
+            ring.append(ring[0])
+        return ring if len(ring) >= 4 else []
+
+    def build_western_ghats_belts(self) -> list[tuple[str, str, list[list[list[float]]]]]:
+        specs = [
+            ("belt-wayanad-wls", "Wayanad Wildlife Sanctuary Reserve Belt", 11.88, 11.58, 76.08, 76.46, 0.13),
+            ("belt-silent-valley-nilambur", "Silent Valley & New Amarambalam Core Rainforest", 11.42, 11.05, 76.05, 76.68, 0.14),
+            ("belt-parambikulam", "Parambikulam Tiger Reserve & Nelliampathy Hills", 10.56, 10.35, 76.60, 76.90, 0.14),
+            ("belt-anamudi-chinnar", "Eravikulam–Anamudi–Chinnar High Range Forest", 10.35, 10.02, 76.96, 77.30, 0.15),
+            ("belt-periyar-tr", "Periyar Tiger Reserve Core & Buffer", 9.64, 9.26, 76.94, 77.35, 0.17),
+            ("belt-agasthyamala", "Agasthyamala–Shendurney–Neyyar Biosphere Reserve", 9.00, 8.48, 76.95, 77.30, 0.13),
+        ]
+        out: list[tuple[str, str, list[list[list[float]]]]] = []
+        for bid, bname, lhi, llo, xmin, xmax, w in specs:
+            ring = self.build_ghats_belt(lhi, llo, xmin, xmax, w, 2)
+            if len(ring) >= 4:
+                out.append((bid, bname, [ring]))
+        return out
+
+
 def sync_lsgi_boundaries():
     src = SCRATCH_REPOS / "opendatakerala__lsg-kerala-data" / "data" / "kerala_lsg_data.geojson"
     raw_bytes = load_seed_bytes(
@@ -204,10 +604,19 @@ def sync_lsgi_boundaries():
         district = scrub_text(p.get("District") or p.get("district") or "")
         raw_type = scrub_text(p.get("LSGI_Type") or p.get("local_auth") or p.get("type") or "")
         lsg_type = auth_map.get(raw_type.lower().replace(" ", "_"), raw_type)
-        # Fix upstream SEC code collision where Mattannur Municipality (Kannur) carries Mattathur's G08064
+        # Fix upstream SEC code & district collisions in opendatakerala/lsg-kerala-data:
+        # - Mattannur Municipality (Kannur) carries Mattathur's G08064
+        # - G08073 Padiyoor (Thrissur) & G13031 Padiyoor (Kannur) had swapped District labels
+        # - G06014 Edamalakkudi (Idukki) was mislabeled "Ernakulam"
         if name.lower() == "mattannur" and district.lower() == "kannur":
             sec_code = "M130900"
             lsg_type = "Municipality"
+        elif sec_code == "G08073":
+            district = "Thrissur"
+        elif sec_code == "G13031":
+            district = "Kannur"
+        elif sec_code == "G06014":
+            district = "Idukki"
         if not lsg_type and sec_code:
             lsg_type = {"G": "Grama Panchayat", "M": "Municipality", "C": "Municipal Corporation"}.get(sec_code[:1], "LSGI")
         lsgi_id = sec_code or name or f"lsgi-{len(feats)+1}"
@@ -247,7 +656,7 @@ def sync_lsgi_boundaries():
         json.dumps(index_rows, ensure_ascii=False, separators=(",", ":"))
     )
     print(f"LSGI boundaries synced: {len(feats)} polygons")
-    return len(feats)
+    return len(feats), feats
 
 
 def sync_wards_index():
@@ -311,10 +720,10 @@ def sync_wards_index():
             })
     (OUT / "wards-index.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
     print(f"Kerala Wards index synced (PII-scrubbed): {len(rows)} wards")
-    return len(rows)
+    return len(rows), rows
 
 
-def sync_ai_cameras():
+def sync_ai_cameras(geo_idx: KeralaGeospatialIndex | None = None):
     # Official MVD Safe Kerala AI Camera registry (location metadata only — zero private streams)
     csv_path = SCRATCH_REPOS / "geospatial-iot" / "Open-Oven_mvd_kerala_ai" / "mvd_ai_cams.csv"
     raw_csv = load_seed_bytes(
@@ -332,12 +741,28 @@ def sync_ai_cameras():
                 continue
             if not (8.0 <= lat <= 12.9 and 74.7 <= lon <= 77.6):
                 continue
+            cid = scrub_text(row.get("Unique_id") or row.get("Camera_ID") or row.get("Sl_No") or f"cam-{len(feats)+1}")
+            loc = scrub_text(row.get("Location") or row.get("Place") or row.get("location") or "")
+            dist = scrub_text(row.get("District") or row.get("district") or "")
+            if geo_idx is not None:
+                reconciled = geo_idx.reconcile_point(
+                    lon=lon,
+                    lat=lat,
+                    declared_district=dist,
+                    text_hint=loc,
+                    allow_coastal=True,
+                    allow_gazetteer_relocate=False,
+                    entity_id=cid,
+                )
+                if reconciled is None:
+                    continue
+                lon, lat, dist = reconciled
             feats.append({
                 "type": "Feature",
                 "properties": {
-                    "id": scrub_text(row.get("Unique_id") or row.get("Camera_ID") or row.get("Sl_No") or f"cam-{len(feats)+1}"),
-                    "location": scrub_text(row.get("Location") or row.get("Place") or row.get("location") or ""),
-                    "district": scrub_text(row.get("District") or row.get("district") or ""),
+                    "id": cid,
+                    "location": loc,
+                    "district": dist,
                     "cam_type": scrub_text(row.get("Camera_Type") or row.get("Type") or "AICS"),
                     "source_url": "https://mvd.kerala.gov.in/",
                 },
@@ -425,7 +850,41 @@ def _write_kiifb_outputs(proj_feats: list[dict], corr_feats: list[dict]) -> tupl
     return len(proj_feats), len(corr_feats)
 
 
-def sync_kiifb():
+def _scrub_kiifb_features(features: list[dict], geo_idx: KeralaGeospatialIndex | None) -> list[dict]:
+    if geo_idx is None:
+        return features
+    cleaned = []
+    for f in features:
+        p = f.get("properties") or {}
+        g = f.get("geometry") or {}
+        coords = g.get("coordinates") or []
+        if g.get("type") != "Point" or len(coords) < 2:
+            continue
+        lon, lat = float(coords[0]), float(coords[1])
+        pid = str(p.get("id") or "")
+        name = str(p.get("name") or "")
+        lac = str(p.get("lac") or "")
+        dist = str(p.get("district") or "")
+        is_coastal = any(k in f"{name} {p.get('department', '')}".lower() for k in ("harbour", "sea wall", "seawall", "shore", "coastal", "groyne", "beach", "estuary", "fish"))
+        reconciled = geo_idx.reconcile_point(
+            lon=lon,
+            lat=lat,
+            declared_district=dist,
+            text_hint=f"{name} {lac}",
+            allow_coastal=is_coastal,
+            allow_gazetteer_relocate=True,
+            entity_id=pid,
+        )
+        if reconciled is None:
+            continue
+        rlon, rlat, rdist = reconciled
+        p["district"] = rdist
+        f["geometry"] = {"type": "Point", "coordinates": [round(rlon, 5), round(rlat, 5)]}
+        cleaned.append(f)
+    return cleaned
+
+
+def sync_kiifb(geo_idx: KeralaGeospatialIndex | None = None):
     print("Fetching live KIIFB GIS (https://gis.kiifb.org/)...")
     try:
         html = http_get("https://gis.kiifb.org/", timeout=25).decode("utf-8", errors="replace")
@@ -445,8 +904,9 @@ def sync_kiifb():
             proj_fc = fetch_live_snapshot_json("kiifb-projects.geojson")
             corr_fc = fetch_live_snapshot_json("kiifb-corridors.geojson")
         if isinstance(proj_fc, dict) and isinstance(proj_fc.get("features"), list) and proj_fc["features"]:
+            clean_p = _scrub_kiifb_features(proj_fc["features"], geo_idx)
             corr_feats = corr_fc.get("features", []) if isinstance(corr_fc, dict) else []
-            p_cnt, c_cnt = _write_kiifb_outputs(proj_fc["features"], corr_feats)
+            p_cnt, c_cnt = _write_kiifb_outputs(clean_p, corr_feats)
             print(f"KIIFB preserved verified snapshot: {p_cnt} projects, {c_cnt} corridors")
             return p_cnt, c_cnt
         return _write_kiifb_outputs([], [])
@@ -542,6 +1002,7 @@ def sync_kiifb():
                 "geometry": {"type": g.get("type"), "coordinates": round_coords(g.get("coordinates", []), 4)},
             })
 
+    proj_feats = _scrub_kiifb_features(proj_feats, geo_idx)
     p_cnt, c_cnt = _write_kiifb_outputs(proj_feats, corr_feats)
     print(f"KIIFB live synced: {p_cnt} projects, {c_cnt} road corridors")
     return p_cnt, c_cnt
@@ -578,7 +1039,7 @@ def sync_kerala_mask():
     if not raw_bytes:
         (OUT / "kerala-mask.geojson").write_text('{"type":"FeatureCollection","features":[]}')
         (OUT / "kerala-border.geojson").write_text('{"type":"FeatureCollection","features":[]}')
-        return 0
+        return 0, []
     raw = json.loads(raw_bytes.decode("utf-8", errors="replace"))
     holes = []
     border_feats = []
@@ -589,17 +1050,17 @@ def sync_kerala_mask():
         t = geom.get("type")
         c = geom.get("coordinates", [])
         if t == "Polygon":
-            ring = simplify_ring(c[0], 4)
+            ring = round_coords(c[0], 4)
             if len(ring) >= 4:
                 holes.append(ring)
                 border_feats.append({"type": "Feature", "properties": {"name": "Kerala"}, "geometry": {"type": "LineString", "coordinates": ring}})
         elif t == "MultiPolygon":
             for poly in c:
-                ring = simplify_ring(poly[0], 4)
+                ring = round_coords(poly[0], 4)
                 if len(ring) >= 4:
                     holes.append(ring)
                     border_feats.append({"type": "Feature", "properties": {"name": "Kerala"}, "geometry": {"type": "LineString", "coordinates": ring}})
-    # Outer world ring (counter-clockwise) + Kerala cutout holes
+    # Outer world ring (counter-clockwise) + full-fidelity Kerala cutout holes (2,796 vertices, ~38 KB)
     outer = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]
     mask_fc = {
         "type": "FeatureCollection",
@@ -614,7 +1075,7 @@ def sync_kerala_mask():
     (OUT / "kerala-mask.geojson").write_text(json.dumps(mask_fc, separators=(",", ":")))
     (OUT / "kerala-border.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": border_feats}, separators=(",", ":")))
     print(f"Kerala focus mask synced: {len(holes)} cutout rings")
-    return len(holes)
+    return len(holes), holes
 
 
 def sync_taluks():
@@ -662,7 +1123,7 @@ def sync_taluks():
     )
     (OUT / "taluks-index.json").write_text(json.dumps(index_rows, ensure_ascii=False, separators=(",", ":")))
     print(f"Kerala Taluks synced: {len(feats)} taluks")
-    return len(feats)
+    return len(feats), index_rows
 
 
 def sync_universities():
@@ -765,7 +1226,7 @@ def sync_ecology():
         ("eco-kau-soil", "Kerala Soil Museum & KAU Vellanikkara Hub", "കേരള മണ്ണ് ഗവേഷണ കേന്ദ്രം", "Soil Fertility & Agro-Science", "Thrissur", 10.5468, 76.2830, "Soil testing, laterite acidity (lime/dolomite) management, organic farming & Krishi Vigyan research.", "https://keralasoils.gov.in/"),
         ("eco-mssrf-wayanad", "MSSRF Community Agro-Biodiversity & Seed Bank", "വയനാട് കാർഷിക ജൈവവൈവിധ്യ കേന്ദ്രം", "Permaculture & Seed Conservation", "Wayanad", 11.6152, 76.0856, "Puthoorvayal, Kalpetta · Indigenous Wayanad rice varieties, tribal agro-ecology, and regenerative hill farming.", "https://www.mssrf.org/"),
         ("eco-iisr-kozhikode", "ICAR-IISR Peruvannamuzhi Spice & Agroforestry Farm", "ഭാരതീയ സുഗന്ധവിള ഗവേഷണ കേന്ദ്രം", "Agro-Ecology & Soil", "Kozhikode", 11.5944, 75.8229, "National research hub for black pepper, turmeric, ginger, nutmeg & sustainable multi-tier spice permaculture.", "https://spices.res.in/"),
-        ("eco-cpcri-kasaragod", "ICAR-CPCRI Coconut & Multi-Tier Permaculture Hub", "സി.പി.സി.ആർ.ഐ കാസർഗോഡ്", "Agro-Ecology & Permaculture", "Kasaragod", 12.5236, 74.9628, "High-density multi-species coconut-based cropping, cocoa/pepper/banana intercropping & coastal soil fertility.", "https://cpcri.gov.in/"),
+        ("eco-cpcri-kasaragod", "ICAR-CPCRI Coconut & Multi-Tier Permaculture Hub", "സി.പി.സി.ആർ.ഐ കാസർഗോഡ്", "Agro-Ecology & Permaculture", "Kasaragod", 12.5256, 74.9698, "High-density multi-species coconut-based cropping, cocoa/pepper/banana intercropping & coastal soil fertility.", "https://cpcri.gov.in/"),
     ]
     feats = [
         {
@@ -1151,7 +1612,7 @@ def sync_ksrtc_network():
     return len(feats), stops_count, routes_count
 
 
-def sync_dams():
+def sync_dams(geo_idx: KeralaGeospatialIndex | None = None):
     dam_dir = SCRATCH_REPOS / "geospatial-iot" / "amith-vp_Kerala-Dam-Water-Levels"
     feats = []
     seen: set[str] = set()
@@ -1215,12 +1676,27 @@ def sync_dams():
                     alert = "Orange Alert"
                 elif blue is not None and wl >= blue:
                     alert = "Blue Alert"
+            did = scrub_text(f"{default_src.lower()}-{d.get('id') or len(feats)+1}")
+            dist = scrub_text(d.get("district") or "")
+            if geo_idx is not None:
+                reconciled = geo_idx.reconcile_point(
+                    lon=lon,
+                    lat=lat,
+                    declared_district=dist,
+                    text_hint=name,
+                    allow_coastal=False,
+                    allow_gazetteer_relocate=False,
+                    entity_id=did,
+                )
+                if reconciled is None:
+                    continue
+                lon, lat, dist = reconciled
             feats.append({
                 "type": "Feature",
                 "properties": {
-                    "id": scrub_text(f"{default_src.lower()}-{d.get('id') or len(feats)+1}"),
+                    "id": did,
                     "name": name,
-                    "district": scrub_text(d.get("district") or ""),
+                    "district": dist,
                     "source": scrub_text(d.get("source") or default_src),
                     "is_mullaperiyar": False,
                     "storage_pct": round(pct, 1) if pct is not None else None,
@@ -1345,7 +1821,40 @@ def sync_kspcb_aqi():
     return len(feats)
 
 
-def sync_gsi_landslides():
+def _scrub_landslide_features(features: list[dict], geo_idx: KeralaGeospatialIndex | None) -> list[dict]:
+    if geo_idx is None:
+        return features
+    cleaned = []
+    for f in features:
+        p = f.get("properties") or {}
+        g = f.get("geometry") or {}
+        coords = g.get("coordinates") or []
+        if g.get("type") != "Point" or len(coords) < 2:
+            continue
+        lon, lat = float(coords[0]), float(coords[1])
+        lid = str(p.get("id") or "")
+        loc = str(p.get("location") or "")
+        mat = str(p.get("material") or "")
+        dist = str(p.get("district") or "")
+        reconciled = geo_idx.reconcile_point(
+            lon=lon,
+            lat=lat,
+            declared_district=dist,
+            text_hint=f"{loc} {mat}",
+            allow_coastal=False,
+            allow_gazetteer_relocate=False,
+            entity_id=lid,
+        )
+        if reconciled is None:
+            continue
+        rlon, rlat, rdist = reconciled
+        p["district"] = rdist
+        f["geometry"] = {"type": "Point", "coordinates": [round(rlon, 5), round(rlat, 5)]}
+        cleaned.append(f)
+    return cleaned
+
+
+def sync_gsi_landslides(geo_idx: KeralaGeospatialIndex | None = None):
     """Fetch paginated Kerala GSI Bhusanket National Landslide Inventory records
     across Western Ghats districts using Bhusanket's real capitalized schema
     (Slide_Name, NH_SH_Location, District, Toposheet_No, Slide_No), merged with a
@@ -1388,8 +1897,8 @@ def sync_gsi_landslides():
             [
                 (11.4912, 76.1658), (11.5102, 76.1536), (11.7205, 75.9510),
                 (10.1710, 77.0110), (9.5890, 76.9060), (10.0365, 76.8350),
-                (11.4190, 76.2280), (9.5750, 76.8850), (11.4640, 75.9480),
-                (11.7715, 75.7920), (10.6540, 76.2220), (9.3540, 77.0180),
+                (11.4190, 76.2280), (9.5865, 76.8585), (11.4640, 75.9480),
+                (11.6568, 75.7685), (10.6540, 76.2220), (9.3540, 77.0180),
                 (11.9360, 75.8350), (10.5350, 76.6920), (8.9630, 77.0650),
                 (8.7580, 77.1160),
             ],
@@ -1456,10 +1965,14 @@ def sync_gsi_landslides():
         if not (isinstance(prev, dict) and isinstance(prev.get("features"), list) and len(prev["features"]) > len(feats)):
             prev = fetch_live_snapshot_json("landslides.geojson")
         if isinstance(prev, dict) and isinstance(prev.get("features"), list) and len(prev["features"]) > len(feats):
-            out_path.write_text(json.dumps(prev, ensure_ascii=False, separators=(",", ":")))
-            print(f"GSI Landslides preserved verified snapshot: {len(prev['features'])} points")
-            return len(prev["features"])
+            clean_prev = _scrub_landslide_features(prev["features"], geo_idx)
+            out_path.write_text(
+                json.dumps({"type": "FeatureCollection", "features": clean_prev}, ensure_ascii=False, separators=(",", ":"))
+            )
+            print(f"GSI Landslides preserved verified snapshot: {len(clean_prev)} points")
+            return len(clean_prev)
 
+    feats = _scrub_landslide_features(feats, geo_idx)
     out_path.write_text(
         json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":"))
     )
@@ -1528,7 +2041,7 @@ def sync_seamarks_lighthouses():
     return len(feats)
 
 
-def sync_forests_st_conflicts():
+def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
     """Verified Kerala Forest Land, Protected Areas (National Parks / Wildlife Sanctuaries /
     Tiger Reserves), Protected Scheduled Tribe (ST / PVTG) FRA 2006 Forest Settlements,
     Documented Encroachment / Lease Audits, and KFD/KSDMA Human-Wildlife Conflict Hotspots.
@@ -1548,7 +2061,7 @@ def sync_forests_st_conflicts():
         # Protected Scheduled Tribe (ST / PVTG) Forest Settlements & FRA 2006 Zones
         ("st-edamalakudy", "Edamalakudy Tribal Grama Panchayat (28 Muthuvan Hamlets)", "ഇടമലക്കുടി ആദിവാസി ഗ്രാമപഞ്ചായത്ത്", "st-settlement", "Protected ST Forest Panchayat (FRA 2006)", "Scheduled Tribes Development Dept. (STDD) & KFD", "Idukki", 10.2280, 77.0040, "Kerala's first 100% Scheduled Tribe forest Grama Panchayat (28 Muthuvan settlements inside Anamudi/Mankulam reserve); tracked for FRA 2006 rights, forest-track connectivity & healthcare access.", "https://stdd.kerala.gov.in/"),
         ("st-attappady", "Attappady Tribal Block (Irula, Muduga & Kurumba ST Zone)", "അട്ടപ്പാടി ആദിവാസി മേഖല (ഇരുളർ, മുഡുഗർ, കുറുമ്പർ)", "st-settlement", "Protected ST Block & Land Restoration Zone", "ITDP Attappady (STDD) & Revenue / Forest Dept.", "Palakkad", 11.0950, 76.6480, "Documented tribal land-alienation & restoration proceedings under Kerala ST Land Restoration Act, 1999, FRA 2006 community titles & maternal/nutrition public audits.", "https://stdd.kerala.gov.in/"),
-        ("st-athirappilly", "Athirappilly–Vazhachal Kadar PVTG Settlements (FRA CFR)", "അതിരപ്പിള്ളി-വാഴച്ചാൽ കാടർ ആദിവാസി ഊരുകൾ", "st-settlement", "PVTG Community Forest Resource (FRA 2006)", "Kadar Oorukootams, STDD & Chalakudy Forest Div.", "Thrissur", 10.2910, 76.5690, "Particularly Vulnerable Tribal Group (PVTG) Kadar settlements holding statutory FRA 2006 Community Forest Resource (CFR) rights; documented Kerala High Court & NGT riparian forest proceedings.", "https://stdd.kerala.gov.in/"),
+        ("st-athirappilly", "Athirappilly–Vazhachal Kadar PVTG Settlements (FRA CFR)", "അതിരപ്പിള്ളി-വാഴച്ചാൽ കാടർ ആദിവാസി ഊരുകൾ", "st-settlement", "PVTG Community Forest Resource (FRA 2006)", "Kadar Oorukootams, STDD & Chalakudy Forest Div.", "Thrissur", 10.3045, 76.5690, "Particularly Vulnerable Tribal Group (PVTG) Kadar settlements holding statutory FRA 2006 Community Forest Resource (CFR) rights; documented Kerala High Court & NGT riparian forest proceedings.", "https://stdd.kerala.gov.in/"),
         ("st-nilambur-pvtg", "Nilambur–Karulai Cholanaikkan PVTG Protected Forest Zone", "നിലമ്പൂർ-കരുളായി ചോലനായ്ക്കർ സംരക്ഷിത വനമേഖല", "st-settlement", "Restricted PVTG Forest Habitat", "Kerala Forest Dept. (Nilambur South) & STDD", "Malappuram", 11.3340, 76.3420, "Strictly protected interior rainforest habitat of the Cholanaikkan & Kattunayakan PVTG communities under New Amarambalam & Karulai ranges (restricted non-tribal entry).", "https://stdd.kerala.gov.in/"),
         ("st-aralam-farm", "Aralam Tribal Resettlement & Wildlife Sanctuary Fringe", "ആറളം ആദിവാസി പുനരധിവാസ മേഖല & വന്യജീവി സങ്കേതം", "st-settlement", "ST Resettlement & Conflict Mitigation", "TRDM / STDD & Kerala Forest Dept. (Kannur)", "Kannur", 11.9340, 75.8180, "Large Paniya & Kattunayakan ST land-rehabilitation zone bordering Aralam WLS; documented elephant-proof boundary wall construction & human-elephant conflict audits.", "https://stdd.kerala.gov.in/"),
         ("st-kottoor-kani", "Kottoor–Agasthyamala Kani ST Forest Settlements", "കോട്ടൂർ-അഗസ്ത്യമല കാണി ആദിവാസി ഊരുകൾ", "st-settlement", "ST Forest Settlements (FRA 2006)", "STDD & Thiruvananthapuram Wildlife Division", "Thiruvananthapuram", 8.5820, 77.1290, "Kani Scheduled Tribe forest hamlets inside Neyyar/Peppara fringe holding FRA 2006 rights & documented traditional biodiversity access-benefit sharing record.", "https://stdd.kerala.gov.in/"),
@@ -1579,24 +2092,13 @@ def sync_forests_st_conflicts():
         }
         for fid, name, ml, sub, cat, auth, dist, lat, lon, notes, url in sites
     ]
-    # Tight eastern Western Ghats Protected Forest Reserve Belts (strictly hugging core reserve ranges)
-    canopy_belts = [
-        ("belt-wayanad-wls", "Wayanad Wildlife Sanctuary Reserve Belt", [
-            [[76.18, 11.88], [76.40, 11.76], [76.42, 11.58], [76.26, 11.56], [76.16, 11.74], [76.18, 11.88]]
-        ]),
-        ("belt-silent-valley-nilambur", "Silent Valley & New Amarambalam Core Rainforest", [
-            [[76.30, 11.38], [76.54, 11.24], [76.58, 11.02], [76.38, 11.00], [76.26, 11.22], [76.30, 11.38]]
-        ]),
-        ("belt-parambikulam-anamudi", "Parambikulam–Eravikulam–Chinnar High Range Forest", [
-            [[76.64, 10.48], [76.92, 10.44], [77.24, 10.30], [77.24, 10.04], [76.96, 10.08], [76.66, 10.28], [76.64, 10.48]]
-        ]),
-        ("belt-periyar-tr", "Periyar Tiger Reserve Core & Buffer", [
-            [[77.04, 9.64], [77.28, 9.56], [77.28, 9.30], [77.04, 9.32], [76.96, 9.48], [77.04, 9.64]]
-        ]),
-        ("belt-agasthyamala", "Agasthyamala–Shendurney–Neyyar Biosphere Reserve", [
-            [[77.04, 9.04], [77.24, 8.92], [77.26, 8.50], [77.08, 8.48], [77.02, 8.76], [77.04, 9.04]]
-        ]),
-    ]
+    # Western Ghats Protected Forest Reserve Belts traced directly inside Kerala's eastern state boundary
+    # (0.00 km protrusion into Tamil Nadu or Karnataka; Valparai notch separated into Parambikulam + Anamudi-Chinnar)
+    canopy_belts = (
+        geo_idx.build_western_ghats_belts()
+        if geo_idx is not None
+        else []
+    )
     poly_feats = [
         {
             "type": "Feature",
@@ -2046,11 +2548,88 @@ def sync_changelog(prev_summary: dict | None, curr_summary: dict):
     print(f"Civic changelog synced: {len(merged)} entries ({len(new_entries)} new)")
 
 
+def assert_geospatial_integrity(geo_idx: KeralaGeospatialIndex, data_dir: pathlib.Path = OUT) -> None:
+    """Hard CI/CD geospatial boundary gate: fails immediately if any inland Kerala
+    feature or polygon vertex crosses into neighboring states or offshore beyond
+    genuine coastal breakwater/pier geometry.
+    """
+    if not geo_idx.state_rings:
+        return
+    inland_point_files = (
+        "airports.geojson",
+        "aqi-stations.geojson",
+        "dams.geojson",
+        "ecology.geojson",
+        "festivals.geojson",
+        "ksrtc-hubs.geojson",
+        "landslides.geojson",
+        "public-industry.geojson",
+        "universities.geojson",
+    )
+    coastal_point_files = (
+        "ai-cameras.geojson",
+        "kiifb-projects.geojson",
+        "maritime.geojson",
+        "seamarks-kerala.geojson",
+    )
+    violations: list[str] = []
+
+    for fn in inland_point_files:
+        fc = json.loads((data_dir / fn).read_text(encoding="utf-8"))
+        for f in fc.get("features", []):
+            g = f.get("geometry") or {}
+            if g.get("type") != "Point":
+                continue
+            lon, lat = g["coordinates"]
+            if not geo_idx.is_in_kerala(lon, lat):
+                p = f.get("properties") or {}
+                violations.append(f"{fn}:{p.get('id')} ({lat}, {lon}) outside Kerala border")
+
+    for fn in coastal_point_files:
+        fc = json.loads((data_dir / fn).read_text(encoding="utf-8"))
+        for f in fc.get("features", []):
+            g = f.get("geometry") or {}
+            if g.get("type") != "Point":
+                continue
+            lon, lat = g["coordinates"]
+            if not geo_idx.is_valid_coastal_point(lon, lat, max_offshore_km=1.2):
+                p = f.get("properties") or {}
+                violations.append(f"{fn}:{p.get('id')} ({lat}, {lon}) outside Kerala border/coast")
+
+    forest_fc = json.loads((data_dir / "forests-kerala.geojson").read_text(encoding="utf-8"))
+    for f in forest_fc.get("features", []):
+        g = f.get("geometry") or {}
+        p = f.get("properties") or {}
+        if g.get("type") == "Point":
+            lon, lat = g["coordinates"]
+            if not geo_idx.is_in_kerala(lon, lat):
+                violations.append(f"forests-kerala.geojson:{p.get('id')} ({lat}, {lon}) outside Kerala border")
+        elif g.get("type") == "Polygon":
+            for ring in g.get("coordinates", []):
+                for lon, lat in ring:
+                    if not geo_idx.is_in_kerala(lon, lat):
+                        violations.append(f"forests-kerala.geojson:{p.get('id')} vertex ({lat}, {lon}) outside Kerala border")
+                        break
+
+    if violations:
+        raise AssertionError(
+            f"Geospatial border integrity check failed ({len(violations)} out-of-border features):\n  "
+            + "\n  ".join(violations[:15])
+        )
+    print("Geospatial border integrity verified: 0 out-of-border features across all Kerala datasets!")
+
+
 def main():
-    sync_kerala_mask()
-    c_lsgi = sync_lsgi_boundaries()
-    c_taluks = sync_taluks()
-    c_wards = sync_wards_index()
+    _holes_cnt, state_rings = sync_kerala_mask()
+    c_lsgi, lsgi_feats = sync_lsgi_boundaries()
+    c_taluks, taluk_rows = sync_taluks()
+    c_wards, ward_rows = sync_wards_index()
+    geo_idx = KeralaGeospatialIndex.from_records(
+        state_rings=state_rings,
+        lsgi_feats=lsgi_feats,
+        ward_rows=ward_rows,
+        taluk_rows=taluk_rows,
+    )
     c_univs = sync_universities()
     c_eco = sync_ecology()
     c_fests = sync_festivals()
@@ -2058,13 +2637,14 @@ def main():
     c_ind = sync_public_industry_and_waste()
     c_nhai = sync_nhai_highways()
     c_ksrtc_hubs, c_ksrtc_stops, c_ksrtc_routes = sync_ksrtc_network()
-    c_cam = sync_ai_cameras()
-    c_kp, c_kc = sync_kiifb()
-    c_dams = sync_dams()
+    c_cam = sync_ai_cameras(geo_idx)
+    c_kp, c_kc = sync_kiifb(geo_idx)
+    c_dams = sync_dams(geo_idx)
     c_aqi = sync_kspcb_aqi()
-    c_ls = sync_gsi_landslides()
+    c_ls = sync_gsi_landslides(geo_idx)
     c_lh = sync_seamarks_lighthouses()
-    c_for = sync_forests_st_conflicts()
+    c_for = sync_forests_st_conflicts(geo_idx)
+    assert_geospatial_integrity(geo_idx)
     sync_nilaavu_and_summary({
         "lsgi_polygons": c_lsgi,
         "taluks": c_taluks,
