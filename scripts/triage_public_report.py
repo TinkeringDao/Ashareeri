@@ -272,11 +272,19 @@ def evaluate_intake(
 
     official_url = ""
     for k, v in fields.items():
-        if "url" in k.lower() or "evidence" in k.lower() or "order" in k.lower():
+        kl = k.lower()
+        if any(tok in kl for tok in ("url", "link", "official", "verification", "evidence", "order")):
             candidate = _extract_first_url(v)
             if candidate:
                 official_url = candidate
                 break
+    if not official_url:
+        for k, v in fields.items():
+            if "correct" in k.lower() or "detail" in k.lower():
+                candidate = _extract_first_url(v)
+                if candidate:
+                    official_url = candidate
+                    break
 
     if kind in ("data-correction", "officer-change"):
         if not official_url or not is_authoritative_source_url(official_url):

@@ -75,6 +75,17 @@ class TestPublicReportTriageAndTamperForensics(unittest.TestCase):
         self.assertEqual(new_acct["decision"], "pass_to_machine_proof")
         self.assertEqual(new_acct["required_quorum"], 3)
 
+        # Simplified citizen data-correction form heading (Official Government Link for Verification)
+        citizen_form = evaluate_intake(
+            "data-correction",
+            "[Data]: Mullaperiyar Dam",
+            "### Which Ward, Road, Dam, or Place needs fixing?\n\nMullaperiyar Dam\n\n### What needs to be corrected?\n\nUpdate bulletin link.\n\n### Official Government Link for Verification (optional if reporting a broken link)\n\nhttps://sdma.kerala.gov.in/bulletins/",
+            account_age_days=90,
+            open_reports_24h=0,
+        )
+        self.assertEqual(citizen_form["decision"], "pass_to_machine_proof")
+        self.assertEqual(citizen_form["official_url"], "https://sdma.kerala.gov.in/bulletins/")
+
     def test_binary_image_tamper_scanner_catches_c2pa_photoshop_and_duplicates(self) -> None:
         clean_jpeg = b"\xff\xd8\xff\xe1\x00\x16Exif\x00\x00SamsungSM-E625F\xff\xdb\x00\x43" + b"\x10" * 64 + b"\xff\xd9"
         clean_res = scan_image_bytes_for_tamper(clean_jpeg, existing_sha256s=set())
