@@ -6,10 +6,6 @@ const CIVIC_JSON_CACHE = new Map<string, Promise<unknown>>();
  * Guarantees neither MapLibre style reloads nor the search corpus download
  * the same `/data/*` asset twice.
  */
-export function hasCachedCivicJson(url: string): boolean {
-  return CIVIC_JSON_CACHE.has(url);
-}
-
 export function fetchCivicJson<T>(url: string, fallback: T): Promise<T> {
   const existing = CIVIC_JSON_CACHE.get(url) as Promise<T> | undefined;
   if (existing) return existing;

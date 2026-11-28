@@ -1,6 +1,10 @@
-import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from "maplibre-gl";
-import { fetchCivicJson, hasCachedCivicJson } from "./civicCache";
+/// <reference types="vite/client" />
+import * as maplibregl from "maplibre-gl";
+import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { normalizeProjectStatus } from "./formatters";
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
 import type {
   BasemapMode,
@@ -149,6 +153,7 @@ export class AshareeriMapEngine {
   private styleReady = false;
   private styleEpoch = 0;
   private hydratedSources = new Set<string>();
+  private hasHydratedOnce = false;
   private liveStats: LiveOsintStats = {
     flightsCount: null,
     flightsSource: null,
@@ -586,22 +591,16 @@ export class AshareeriMapEngine {
   }
 
   private hydrateGeoJsonSource(sourceId: string, url: string, epoch = this.styleEpoch) {
+    if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
     const key = `${epoch}:${sourceId}`;
     if (this.hydratedSources.has(key)) return;
+    const src = this.map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
     this.hydratedSources.add(key);
-    void fetchCivicJson<GeoJSON.FeatureCollection>(url, EMPTY_FC).then((fc) => {
-      if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
-      const src = this.map.getSource(sourceId) as maplibregl.GeoJSONSource | undefined;
-      if (!src) {
-        this.hydratedSources.delete(key);
-        return;
-      }
-      const validFc: GeoJSON.FeatureCollection =
-        fc && fc.type === "FeatureCollection"
-          ? fc
-          : { type: "FeatureCollection", features: Array.isArray(fc?.features) ? fc.features : [] };
-      src.setData(validFc);
-    });
+    // Pass absolute URL directly so MapLibre's background WebWorker performs fetch + JSON.parse + tiling
+    // completely off the main thread (eliminating 1.5 MB main-thread parse & postMessage structuredClone!)
+    const resolvedUrl = url.startsWith("http") ? url : `${window.location.origin}${url}`;
+    src.setData(resolvedUrl);
   }
 
   private ensurePwdRoadsMounted() {
@@ -700,8 +699,8 @@ export class AshareeriMapEngine {
       this.heavyHydrateTimer = null;
     }
 
-    // If GeoJSON is already cached in memory (e.g. Daylight <-> Dark <-> Satellite switch), hydrate in 0ms!
-    if (hasCachedCivicJson("/data/kerala-border.geojson")) {
+    // If HTTP cache already warmed by first load (e.g. Daylight <-> Dark <-> Satellite switch), hydrate in 0ms!
+    if (this.hasHydratedOnce) {
       this.hydrateCivicDataSources(epoch);
       return;
     }
@@ -723,6 +722,7 @@ export class AshareeriMapEngine {
 
   private hydrateCivicDataSources(epoch: number) {
     if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
+    this.hasHydratedOnce = true;
 
     const fastSources: Array<[string, string]> = [
       ["kerala-mask", "/data/kerala-mask.geojson"],
