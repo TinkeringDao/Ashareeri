@@ -981,6 +981,24 @@ export function App() {
                   <span>CERN Zenodo Software Archive (10.5281/zenodo.24615302)</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
+                <a
+                  href="https://tinkeringdao.dev/impressum/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
+                >
+                  <span>{lang === "ml" ? "നിയമ വിവരം / Impressum" : "Legal Notice / Impressum"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                </a>
+                <a
+                  href="https://tinkeringdao.dev/datenschutz/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
+                >
+                  <span>{lang === "ml" ? "സ്വകാര്യത നയം / Datenschutz" : "Privacy Policy / Datenschutz"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                </a>
               </div>
             </section>
           </div>
@@ -1034,6 +1052,22 @@ export function App() {
           className="hidden border-l border-[var(--border-hairline)] pl-2.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline"
         >
           TinkeringDao Labs ↗
+        </a>
+        <a
+          href="https://tinkeringdao.dev/impressum/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+        >
+          {lang === "ml" ? "നിയമ വിവരം" : "Impressum"}
+        </a>
+        <a
+          href="https://tinkeringdao.dev/datenschutz/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline sm:inline"
+        >
+          {lang === "ml" ? "സ്വകാര്യത" : "Privacy"}
         </a>
       </div>
     </div>

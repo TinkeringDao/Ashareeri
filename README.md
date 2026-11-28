@@ -13,6 +13,7 @@
 </p>
 
 <p align="center">
+  <a href="https://ashareeri.tinkeringdao.dev"><img src="https://img.shields.io/badge/Live_Map-ashareeri.tinkeringdao.dev-0b5d63" alt="Open Live Map" /></a>
   <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml/badge.svg" alt="Security" /></a>
   <a href="https://doi.org/10.5281/zenodo.24615300"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24615300.svg" alt="Zenodo Monograph DOI" /></a>
@@ -21,6 +22,7 @@
 </p>
 
 <p align="center">
+  <strong><a href="https://ashareeri.tinkeringdao.dev">Open Live Map</a></strong> ·
   <a href="https://tinkeringdao.dev">TinkeringDao Labs</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=feature-request.yml">Suggest an Idea</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=bug-report.yml">Report a Problem</a> ·
@@ -36,7 +38,9 @@ Finding simple answers about everyday public life in Kerala usually means huntin
 **Ashareeri** brings Kerala's verified public records onto one fast, free map written for everyday residents first. There are no accounts to create, no ads, no cookies, and no tracking. Every screen starts in plain everyday words and links straight to the official government portal so you can verify every figure yourself.
 
 <p align="center">
-  <img src="docs/screenshots/daylight-overview.png" alt="Ashareeri statewide Civic Daylight map showing Kerala roads, wards, live rain radar, aircraft, sea ports, dams, and 20 switchable civic layers" width="100%" />
+  <a href="https://ashareeri.tinkeringdao.dev">
+    <img src="docs/screenshots/daylight-overview.png" alt="Ashareeri statewide Civic Daylight map showing Kerala roads, wards, live rain radar, aircraft, sea ports, dams, and 20 switchable civic layers" width="100%" />
+  </a>
 </p>
 
 ---
