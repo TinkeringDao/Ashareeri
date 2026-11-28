@@ -1,4 +1,14 @@
-import type { BasemapMode, CivicStatusKey, Language, LayerId, SelectedEntity, ThemeMode } from "./types";
+import type {
+  BasemapMode,
+  CivicStatusKey,
+  DistrictMeta,
+  Language,
+  LayerId,
+  LiveOsintStats,
+  LiveWeatherSnapshot,
+  SelectedEntity,
+  ThemeMode,
+} from "./types";
 
 // Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
 const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
@@ -242,6 +252,94 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Resolves the nearest Kerala district to the hovered map cursor for the Tactical OSINT HUD.
+ * Returns null when the cursor is far offshore in the deep Arabian Sea or outside Kerala bounds.
+ */
+export function findNearestKeralaDistrict(
+  lat: number,
+  lon: number,
+  districts: DistrictMeta[],
+  maxKm = 95,
+): DistrictMeta | null {
+  if (districts.length === 0 || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  let nearest: DistrictMeta | null = null;
+  let bestKm = Number.POSITIVE_INFINITY;
+  for (const d of districts) {
+    const dist = haversineKm(lat, lon, d.lat, d.lon);
+    if (dist < bestKm) {
+      bestKm = dist;
+      nearest = d;
+    }
+  }
+  return bestKm <= maxKm ? nearest : null;
+}
+
+export interface TacticalAlertPayload {
+  title: string;
+  detail: string;
+  target: LiveWeatherSnapshot;
+}
+
+/**
+ * Builds a strictly empirical, BNS Sec. 356-neutral Tactical Dark rainfall callout from
+ * live multi-model Kerala weather telemetry. Returns null on dry days (never fabricates alerts).
+ */
+export function buildTacticalRainfallAlert(
+  stats: LiveOsintStats | null | undefined,
+  lang: Language,
+): TacticalAlertPayload | null {
+  if (!stats || stats.totalWeatherDistricts <= 0) return null;
+
+  if (stats.activeRainDistricts.length > 0) {
+    const sorted = [...stats.activeRainDistricts].sort(
+      (a, b) => (b.rainMm ?? 0) - (a.rainMm ?? 0) || (b.todayRainMm ?? 0) - (a.todayRainMm ?? 0),
+    );
+    const top = sorted[0]!;
+    const leadNames = sorted
+      .slice(0, 2)
+      .map((d) => (lang === "ml" ? formatDistrictMl(d.name) : d.name))
+      .join(", ");
+    const extraCount = sorted.length > 2 ? ` +${sorted.length - 2}` : "";
+    const rateStr =
+      top.rainMm > 0
+        ? `${top.rainMm.toFixed(1)} mm/h`
+        : top.todayRainMm && top.todayRainMm > 0
+          ? `${top.todayRainMm.toFixed(1)} mm`
+          : lang === "ml"
+            ? "മഴ രേഖപ്പെടുത്തി"
+            : "rain reported";
+
+    return {
+      title: lang === "ml" ? "!! തത്സമയ മഴ നിരീക്ഷണം !!" : "!! LIVE RAINFALL WATCH !!",
+      detail:
+        lang === "ml"
+          ? `${leadNames}${extraCount} · ${rateStr} (${stats.activeRainDistricts.length}/${stats.totalWeatherDistricts} ജില്ലകളിൽ സജീവം) — തത്സമയ IMD റഡാർ കാണുക`
+          : `${leadNames}${extraCount} · ${rateStr} (${stats.activeRainDistricts.length}/${stats.totalWeatherDistricts} active) — inspect live IMD Doppler radar`,
+      target: top,
+    };
+  }
+
+  const wet = stats.wettestDistrict;
+  if (!wet) return null;
+  const todayMm = wet.todayRainMm ?? 0;
+  const todayProb = Math.round(wet.todayRainProbPct ?? wet.rainProbPct ?? 0);
+  if (todayMm < 0.4 && todayProb < 50 && stats.rainTodayDistrictCount <= 0) {
+    return null;
+  }
+
+  const peakEn = wet.peakRainHourIst ? `, peak ${wet.peakRainHourIst}` : "";
+  const peakMl = wet.peakRainHourIst ? `, പ്രധാന സമയം ${wet.peakRainHourIst}` : "";
+  return {
+    title: lang === "ml" ? "!! മഴ സാധ്യത നിരീക്ഷണം !!" : "!! RAINFALL OUTLOOK WATCH !!",
+    detail:
+      lang === "ml"
+        ? `${formatDistrictMl(wet.name)}: ഇന്ന് ${todayMm.toFixed(1)} mm (${todayProb}%${peakMl}) · ${stats.rainTodayDistrictCount}/${stats.totalWeatherDistricts} ജില്ലകൾ — IMD റഡാർ`
+        : `${wet.name}: ${todayMm.toFixed(1)} mm today (${todayProb}% prob${peakEn}) · ${stats.rainTodayDistrictCount}/${stats.totalWeatherDistricts} districts — click for IMD radar`,
+    target: wet,
+  };
 }
 
 /**

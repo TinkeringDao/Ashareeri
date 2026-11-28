@@ -731,6 +731,17 @@ export type SelectedEntity =
       lat: number;
     };
 
+export type LiveWeatherSnapshot = Extract<SelectedEntity, { kind: "weather" }>;
+
+export interface LiveOsintStats {
+  flightsCount: number | null;
+  flightsSource: string | null;
+  activeRainDistricts: LiveWeatherSnapshot[];
+  wettestDistrict: LiveWeatherSnapshot | null;
+  rainTodayDistrictCount: number;
+  totalWeatherDistricts: number;
+}
+
 export interface SearchHit {
   id: string;
   title: string;
