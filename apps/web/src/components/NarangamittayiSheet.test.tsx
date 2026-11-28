@@ -5,6 +5,7 @@ import {
   filterNarangamittayiNgos,
   getNarangamittayiDisclaimer,
   NARANGAMITTAYI_MANIFEST,
+  NarangamittayiCandyIcon,
   NarangamittayiSheet,
 } from "./NarangamittayiSheet";
 
@@ -72,7 +73,7 @@ describe("Gift a Narangamittayi Forward — zero-touch charity-forward seam", ()
       "pallium-india",
       "alpha-palliative-care",
     ]);
-    expect(filterNarangamittayiNgos("forest-adivasi").map((n) => n.id)).toEqual(["ashwini-gudalur"]);
+    expect(filterNarangamittayiNgos("rural-health").map((n) => n.id)).toEqual(["ashwini-gudalur"]);
     expect(filterNarangamittayiNgos("gift-of-sight").map((n) => n.id)).toEqual([
       "seva-foundation",
       "aravind-eye-care",
@@ -122,5 +123,17 @@ describe("Gift a Narangamittayi Forward — zero-touch charity-forward seam", ()
       createElement(NarangamittayiSheet, { open: false, lang: "en", onClose: () => {} }),
     );
     expect(htmlClosed).toBe("");
+  });
+
+  it("renders animated citrus-wedge hooks when idle and settles animation when active", () => {
+    const idleIcon = renderToStaticMarkup(createElement(NarangamittayiCandyIcon, { active: false }));
+    expect(idleIcon).toContain("nm-candy-icon");
+    expect(idleIcon).toContain('data-active="false"');
+    expect(idleIcon).toContain("nm-wedge-red");
+    expect(idleIcon).toContain("nm-wedge-yellow");
+    expect(idleIcon).toContain("nm-sugar-glint");
+
+    const activeIcon = renderToStaticMarkup(createElement(NarangamittayiCandyIcon, { active: true }));
+    expect(activeIcon).toContain('data-active="true"');
   });
 });
