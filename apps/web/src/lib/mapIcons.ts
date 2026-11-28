@@ -16,12 +16,16 @@ export type MapIconId =
   | "icon-psu-factory"
   | "icon-solar"
   | "icon-ksrtc"
+  | "icon-lighthouse"
   | "icon-ai-camera"
   | "icon-dam"
   | "icon-mullaperiyar-anim"
   | "icon-festival-anim"
   | "icon-university"
   | "icon-ecology"
+  | "icon-forest"
+  | "icon-forest-st"
+  | "icon-forest-conflict"
   | "icon-landslide"
   | "icon-kiifb-school"
   | "icon-kiifb-hospital"
@@ -141,6 +145,15 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       glyph: `<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 17v2M16 17v2M8.5 14h.01M15.5 14h.01"/>`,
     },
     {
+      // DGLL Coastal Lighthouse beacon
+      id: "icon-lighthouse",
+      bg: isDark ? "#F5AE52" : "#B84A27",
+      ring,
+      fg,
+      shape: "triangle",
+      glyph: `<path d="M12 3v3M9 7h6l1 13H8L9 7zM5 7l2 1M19 7l-2 1"/>`,
+    },
+    {
       // OSIB camera outline
       id: "icon-ai-camera",
       bg: isDark ? "#38D4DE" : "#0B5D63",
@@ -254,6 +267,30 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       fg,
       shape: "circle",
       glyph: `<path d="M9 6v12M15 6v12" stroke-width="3"/>`,
+    },
+    {
+      id: "icon-forest",
+      bg: isDark ? "#4ade80" : "#14532d",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M12 3l-5 7h3l-4 6h12l-4-6h3l-5-7z"/><path d="M12 16v5"/>`,
+    },
+    {
+      id: "icon-forest-st",
+      bg: isDark ? "#2dd4bf" : "#0f766e",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7l7-4z"/><path d="M9 12l2 2 4-4"/>`,
+    },
+    {
+      id: "icon-forest-conflict",
+      bg: isDark ? "#fb923c" : "#9a3412",
+      ring,
+      fg,
+      shape: "triangle",
+      glyph: `<path d="M12 7v5M12 16h.01" stroke-width="2.6"/>`,
     },
     {
       id: "icon-focus-pin",
@@ -438,13 +475,13 @@ export function registerDistrictLabelSprites(
   theme: ThemeMode,
 ): void {
   const isDark = theme === "tactical";
-  const fg = isDark ? "#EEF4F9" : "#12242A";
-  const halo = isDark ? "rgba(9, 15, 21, 0.94)" : "rgba(251, 252, 249, 0.96)";
+  const fg = isDark ? "#FFFFFF" : "#12242A";
+  const halo = isDark ? "rgba(4, 8, 16, 0.98)" : "rgba(251, 252, 249, 0.96)";
 
   for (const d of districts) {
     for (const [suffix, text, font] of [
-      ["ml", d.name_ml, '600 26px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'],
-      ["en", d.name, '600 24px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],
+      ["ml", d.name_ml, '700 26px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'],
+      ["en", d.name, '700 25px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],
     ] as const) {
       const id = `dist-lbl-${suffix}-${d.lsgd_id}`;
       const canvas = document.createElement("canvas");
@@ -452,20 +489,102 @@ export function registerDistrictLabelSprites(
       if (!ctx) continue;
       ctx.font = font;
       const metrics = ctx.measureText(text);
-      const padX = 16;
-      const w = Math.max(64, Math.ceil(metrics.width) + padX * 2);
-      const h = 48;
+      const padX = 18;
+      const w = Math.max(68, Math.ceil(metrics.width) + padX * 2);
+      const h = 50;
       canvas.width = w;
       canvas.height = h;
       ctx.font = font;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.lineJoin = "round";
-      ctx.lineWidth = 6;
+      ctx.lineWidth = isDark ? 8 : 6;
       ctx.strokeStyle = halo;
       ctx.strokeText(text, w / 2, h / 2);
       ctx.fillStyle = fg;
       ctx.fillText(text, w / 2, h / 2);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      if (map.hasImage(id)) map.removeImage(id);
+      map.addImage(id, imgData, { pixelRatio: 2 });
+    }
+  }
+}
+
+/**
+ * Renders crisp live weather & cloud-cover pill sprites hovering over Kerala's 14 districts
+ * (bilingual EN/ML) so turning on "Live Rain Radar & Clouds" visibly displays live weather
+ * & cloud cover even during dry skies when precipitation radar tiles are transparent.
+ */
+export function registerWeatherPillSprites(
+  map: MapLibreMap,
+  districts: Array<{ id: string; tempC: number | null; cloudPct: number | null; rainMm: number; rainProbPct?: number; isRaining?: boolean }>,
+  theme: ThemeMode,
+): void {
+  const isDark = theme === "tactical";
+  const border = isDark ? "rgba(56, 212, 222, 0.82)" : "rgba(255, 255, 255, 0.94)";
+
+  for (const d of districts) {
+    const tempStr = d.tempC !== null ? `${d.tempC}°C` : "—";
+    const raining = Boolean(d.isRaining || d.rainMm > 0);
+    const bg = raining
+      ? isDark
+        ? "rgba(8, 51, 88, 0.94)"
+        : "rgba(3, 105, 161, 0.93)"
+      : isDark
+        ? "rgba(11, 22, 34, 0.90)"
+        : "rgba(14, 116, 144, 0.90)";
+    const enLabel = raining
+      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm Rain` : "Rain"}`
+      : (d.rainProbPct ?? 0) >= 40
+        ? `${tempStr} · ${d.rainProbPct}% Rain`
+        : d.cloudPct !== null
+          ? `${tempStr} · ${d.cloudPct}% Cloud`
+          : tempStr;
+    const mlLabel = raining
+      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm മഴ` : "മഴ"}`
+      : (d.rainProbPct ?? 0) >= 40
+        ? `${tempStr} · ${d.rainProbPct}% മഴ`
+        : d.cloudPct !== null
+          ? `${tempStr} · ${d.cloudPct}% മേഘം`
+          : tempStr;
+
+    for (const [suffix, text, font] of [
+      ["en", enLabel, '700 20px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],
+      ["ml", mlLabel, '700 20px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'],
+    ] as const) {
+      const id = `wx-pill-${suffix}-${d.id}`;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.font = font;
+      const metrics = ctx.measureText(text);
+      const padX = 16;
+      const w = Math.max(88, Math.ceil(metrics.width) + padX * 2);
+      const h = 38;
+      canvas.width = w;
+      canvas.height = h;
+      const r = 19;
+      ctx.beginPath();
+      ctx.moveTo(r, 2);
+      ctx.lineTo(w - r, 2);
+      ctx.quadraticCurveTo(w - 2, 2, w - 2, r);
+      ctx.quadraticCurveTo(w - 2, h - 2, w - r, h - 2);
+      ctx.lineTo(r, h - 2);
+      ctx.quadraticCurveTo(2, h - 2, 2, r);
+      ctx.quadraticCurveTo(2, 2, r, 2);
+      ctx.closePath();
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = border;
+      ctx.stroke();
+
+      ctx.font = font;
+      ctx.fillStyle = "#FFFFFF";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, w / 2, h / 2 + 0.5);
+
       const imgData = ctx.getImageData(0, 0, w, h);
       if (map.hasImage(id)) map.removeImage(id);
       map.addImage(id, imgData, { pixelRatio: 2 });

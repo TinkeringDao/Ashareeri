@@ -3,8 +3,13 @@ import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
   buildIssueTelemetry,
+  buildLayerPreset,
   buildRtiRoute,
+  estimateFlightProgress,
+  formatDistrictMl,
   formatInrFromCrores,
+  formatLsgTypeMl,
+  isRtiApplicable,
   normalizeProjectStatus,
   scrubPiiText,
   STATUS_EXPLAINERS,
@@ -220,6 +225,238 @@ describe("formatters & layman civic public seam", () => {
     }, "en").tier).toBe("central");
   });
 
+  it("omits irrelevant RTI drafting on live flights, airports, maritime, KSRTC & ecology while keeping accountable civic records", () => {
+    expect(
+      isRtiApplicable({
+        kind: "aircraft",
+        id: "ac-1",
+        hex: "800abc",
+        callsign: "IGO123",
+        registration: "VT-ABC",
+        aircraftType: "A320",
+        originCountry: "India",
+        altitudeFt: 32000,
+        speedKts: 430,
+        heading: 180,
+        squawk: "1200",
+        onGround: false,
+        source: "adsb.lol",
+        district: "Kerala",
+        lon: 76.3,
+        lat: 10.1,
+      }),
+    ).toBe(false);
+    expect(
+      isRtiApplicable({
+        kind: "airport",
+        id: "air-cok",
+        name: "Cochin International Airport",
+        nameMl: "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം",
+        iata: "COK",
+        icao: "VOCI",
+        category: "International Airport",
+        district: "Ernakulam",
+        notes: "",
+        sourceUrl: "https://www.cial.aero/",
+        lon: 76.4,
+        lat: 10.15,
+      }),
+    ).toBe(false);
+    expect(
+      isRtiApplicable({
+        kind: "maritime",
+        id: "port-cochin",
+        name: "Cochin Port",
+        nameMl: "കൊച്ചി തുറമുഖം",
+        subKind: "port",
+        category: "Major Port",
+        authority: "Cochin Port Authority",
+        district: "Ernakulam",
+        notes: "",
+        sourceUrl: "https://www.cochinport.gov.in/",
+        lon: 76.26,
+        lat: 9.96,
+      }),
+    ).toBe(false);
+    expect(
+      isRtiApplicable({
+        kind: "ksrtc",
+        id: "ksrtc-ekm",
+        name: "Vyttila Mobility Hub",
+        nameMl: "വൈറ്റില ഹബ്",
+        district: "Ernakulam",
+        notes: "",
+        stopsTotal: 463,
+        routesTotal: 24944,
+        sourceUrl: "https://onlineksrtcswift.com/",
+        lon: 76.31,
+        lat: 9.96,
+      }),
+    ).toBe(false);
+    expect(
+      isRtiApplicable({
+        kind: "ecology",
+        id: "eco-1",
+        name: "Miyawaki Forest",
+        nameMl: "മിയാവാക്കി വനം",
+        category: "Urban Forest",
+        district: "Thiruvananthapuram",
+        notes: "",
+        sourceUrl: "https://haritham.kerala.gov.in/",
+        lon: 76.95,
+        lat: 8.5,
+      }),
+    ).toBe(false);
+
+    expect(
+      isRtiApplicable({
+        kind: "ward",
+        id: "C020100-W43",
+        wardNo: "43",
+        wardName: "Mundekkal",
+        wardNameMl: "മുണ്ടക്കൽ",
+        lsgiName: "Kollam",
+        lsgType: "Corporation",
+        district: "Kollam",
+        lbCode: "C020100",
+        lon: 76.6,
+        lat: 8.87,
+      }),
+    ).toBe(true);
+    expect(
+      isRtiApplicable({
+        kind: "pwd-road",
+        sectionId: "101",
+        sectionLabel: "KPWD/EKM/SH/15/1",
+        roadName: "Ettumanoor - Ernakulam Road",
+        measuredLengthKm: 12.4,
+        dlpId: "44",
+        lon: 76.3,
+        lat: 9.98,
+      }),
+    ).toBe(true);
+  });
+
+  it("localizes Kerala districts, LSG types, and Malayalam accountability hierarchy without stray English", () => {
+    expect(formatDistrictMl("Kollam")).toBe("കൊല്ലം");
+    expect(formatDistrictMl("Ernakulam")).toBe("എറണാകുളം");
+    expect(formatLsgTypeMl("Corporation")).toBe("കോർപറേഷൻ");
+    expect(formatLsgTypeMl("Grama Panchayat")).toBe("ഗ്രാമപഞ്ചായത്ത്");
+
+    const wardChain = resolveAccountabilityChain(
+      {
+        kind: "ward",
+        id: "C020100-W43",
+        wardNo: "43",
+        wardName: "Mundekkal",
+        wardNameMl: "മുണ്ടക്കൽ",
+        lsgiName: "Kollam",
+        lsgType: "Corporation",
+        district: "Kollam",
+        lbCode: "C020100",
+        lon: 76.6,
+        lat: 8.87,
+      },
+      null,
+      null,
+    );
+    for (const node of wardChain) {
+      expect(node.portalLabelMl).toBeTruthy();
+      expect(node.incumbentNoteMl).toBeTruthy();
+      expect(/[\u0D00-\u0D7F]/.test(node.roleMl)).toBe(true);
+    }
+    expect(wardChain[0]?.rosterUrl).toBeTruthy();
+  });
+
+  it("switches all layers on/off/default deterministically and builds 4-tier Forest/ST Organigram with RTI enabled", () => {
+    const sampleDefaults = {
+      "rain-radar": true,
+      "live-flights": true,
+      airports: true,
+      maritime: false,
+      seamarks: false,
+      ksrtc: false,
+      lsgi: true,
+      taluks: false,
+      nilaavu: false,
+      "pwd-roads": false,
+      "nhai-highways": true,
+      "kiifb-corridors": false,
+      "kiifb-projects": false,
+      "public-industry": false,
+      universities: false,
+      ecology: false,
+      forests: false,
+      festivals: false,
+      "ai-cameras": false,
+      dams: true,
+      landslides: false,
+    };
+    const allOn = buildLayerPreset("all", sampleDefaults);
+    expect(Object.values(allOn).every(Boolean)).toBe(true);
+    const allOff = buildLayerPreset("none", sampleDefaults);
+    expect(Object.values(allOff).every((v) => !v)).toBe(true);
+    const reset = buildLayerPreset("default", sampleDefaults);
+    expect(reset["pwd-roads"]).toBe(false);
+    expect(reset["rain-radar"]).toBe(true);
+
+    const forestEntity = {
+      kind: "forest" as const,
+      id: "st-edamalakudy",
+      name: "Edamalakudy Tribal Grama Panchayat",
+      nameMl: "ഇടമലക്കുടി ആദിവാസി ഗ്രാമപഞ്ചായത്ത്",
+      subKind: "st-settlement" as const,
+      category: "Protected ST Forest Panchayat (FRA 2006)",
+      authority: "STDD & Kerala Forest Dept.",
+      district: "Idukki",
+      notes: "28 Muthuvan settlements under FRA 2006.",
+      sourceUrl: "https://stdd.kerala.gov.in/",
+      lon: 77.004,
+      lat: 10.228,
+    };
+    expect(isRtiApplicable(forestEntity)).toBe(true);
+    const forestOrg = resolveAccountabilityChain(forestEntity, null, null);
+    expect(forestOrg).toHaveLength(4);
+    expect(forestOrg[0]?.helpline).toContain("1800-425-4733");
+    expect(forestOrg[3]?.officeEmail).toBe("pccf.for@kerala.gov.in");
+
+    // Live flight ETA & progress calculation (MCT -> COK)
+    const prog = estimateFlightProgress({
+      originLat: 23.5933,
+      originLon: 58.2844,
+      destLat: 10.152,
+      destLon: 76.4019,
+      currLat: 11.2,
+      currLon: 75.5,
+      speedKts: 420,
+      onGround: false,
+      nowMs: Date.UTC(2026, 10, 28, 2, 0, 0),
+    });
+    expect(prog.remainingKm).toBeGreaterThan(100);
+    expect(prog.progressPct).toBeGreaterThan(85);
+    expect(prog.etaIst).toContain("IST");
+
+    // Weather pill nodes omit RTI
+    expect(
+      isRtiApplicable({
+        kind: "weather",
+        id: "wx-07",
+        name: "Ernakulam",
+        district: "Ernakulam",
+        tempC: 26,
+        cloudPct: 60,
+        rainMm: 0,
+        rainProbPct: 30,
+        isRaining: false,
+        windKmh: 12,
+        windDirDeg: 250,
+        sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
+        lon: 76.3,
+        lat: 9.98,
+      }),
+    ).toBe(false);
+  });
+
   it("builds a zero-PII developer issue telemetry snapshot and scrubs accidental phone/email tokens", () => {
     const snap = buildIssueTelemetry({
       theme: "tactical",
@@ -229,9 +466,9 @@ describe("formatters & layman civic public seam", () => {
       globe: false,
       cursor: { lat: 8.87104, lon: 76.60452, zoom: 15.24 },
       activeLayers: ["pwd-roads", "nhai-highways", "live-flights"],
-      totalLayers: 20,
+      totalLayers: 21,
       selectedLabel: "Ward 43 Mundekkal (+91 98470 12345 / user@gmail.com)",
-      dataAsOf: "2026-11-27",
+      dataAsOf: "2026-11-28",
       viewport: "1440x900@2x",
     });
 
@@ -240,7 +477,7 @@ describe("formatters & layman civic public seam", () => {
     expect(snap).toContain("lang=ml");
     expect(snap).toContain("3d=terrain:on,globe:off");
     expect(snap).toContain("map=8.8710N,76.6045E@z15.2");
-    expect(snap).toContain("layers=3/20(pwd-roads,nhai-highways,live-flights)");
+    expect(snap).toContain("layers=3/21(pwd-roads,nhai-highways,live-flights)");
     expect(snap).toContain("viewport=1440x900@2x");
     expect(snap).not.toContain("98470");
     expect(snap).not.toContain("user@gmail.com");

@@ -1,4 +1,4 @@
-import { formatCount, formatInrFromCrores, STATUS_EXPLAINERS } from "./formatters";
+import { formatCount, formatDistrictMl, formatInrFromCrores, formatLsgTypeMl, STATUS_EXPLAINERS } from "./formatters";
 import type { DistrictMeta, Language, LiveMarineTelemetry, LiveTelemetry, SearchHit, SelectedEntity } from "./types";
 
 /**
@@ -127,7 +127,7 @@ const AGENCY_PLAIN_MAP: Record<string, { en: string; ml: string }> = {
   },
   KITE: {
     en: "Kerala Infrastructure and Technology for Education (public school smart classrooms & labs)",
-    ml: "കൈറ്റ് (പൊതുവിദ്യാലയങ്ങളിലെ സ്മാർട്ട് ക്ലാസ് മുറികളും പരീക്ഷണശാലകളും)",
+    ml: "കൈറ്റ് (പൊതുവിദ്യാലയങ്ങളിലെ സ്മാർട്ട് ക്ലാസ് മുറികളും ലാബുകളും)",
   },
   INKEL: {
     en: "INKEL Ltd (Kerala government-backed infrastructure implementation agency)",
@@ -143,7 +143,7 @@ const AGENCY_PLAIN_MAP: Record<string, { en: string; ml: string }> = {
   },
   EDUCATION: {
     en: "General / Higher Education Department (government schools, colleges & laboratories)",
-    ml: "വിദ്യാഭ്യാസ വകുപ്പ് (സർക്കാർ സ്കൂളുകൾ, കോളേജുകൾ, പരീക്ഷണശാലകൾ)",
+    ml: "വിദ്യാഭ്യാസ വകുപ്പ് (സർക്കാർ സ്കൂളുകൾ, കോളേജുകൾ, ലാബുകൾ)",
   },
   IRRIGATION: {
     en: "Irrigation Department (canals, check dams, coastal seawalls & flood protection)",
@@ -151,7 +151,7 @@ const AGENCY_PLAIN_MAP: Record<string, { en: string; ml: string }> = {
   },
   LSGD: {
     en: "Local Self Government Department (Panchayats, Municipalities & Corporations)",
-    ml: "തദ്ദേശ സ്വയംഭരണ വകുപ്പ് (പഞ്ചായത്തുകൾ, നഗരസഭകൾ, കോർപ്പറേഷനുകൾ)",
+    ml: "തദ്ദേശ സ്വയംഭരണ വകുപ്പ് (പഞ്ചായത്തുകൾ, നഗരസഭകൾ, കോർപറേഷനുകൾ)",
   },
 };
 
@@ -184,9 +184,38 @@ export function buildCitizenBrief(
   const isMl = lang === "ml";
   const summaryTitle = isMl ? "ലളിതമായി പറഞ്ഞാൽ" : "In Simple Words";
 
+  if (entity.kind === "weather") {
+    const distMl = formatDistrictMl(entity.district);
+    const condEn = entity.isRaining
+      ? `Active rain detected (${entity.rainMm > 0 ? `${entity.rainMm} mm/h` : "ground METAR / convective showers"})`
+      : entity.rainProbPct >= 40
+        ? `Elevated rain chance (${entity.rainProbPct}% current hour · ${entity.cloudPct ?? "—"}% cloud cover)`
+        : `${entity.cloudPct ?? "—"}% cloud cover · ${entity.rainProbPct}% current-hour rain chance`;
+    const condMl = entity.isRaining
+      ? `സജീവ മഴ രേഖപ്പെടുത്തി (${entity.rainMm > 0 ? `${entity.rainMm} മി.മീ/മണിക്കൂർ` : "തത്സമയ മഴ"})`
+      : entity.rainProbPct >= 40
+        ? `മഴയ്ക്ക് സാധ്യത (${entity.rainProbPct}% · ${entity.cloudPct ?? "—"}% മേഘം)`
+        : `${entity.cloudPct ?? "—"}% മേഘാവരണം · ${entity.rainProbPct}% മഴ സാധ്യത`;
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${distMl} ജില്ലയിലെ തത്സമയ കാലാവസ്ഥ: ${entity.tempC !== null ? `${entity.tempC}°C` : "—"} — ${condMl}.`
+        : `Live weather in ${entity.district} District: ${entity.tempC !== null ? `${entity.tempC}°C` : "—"} — ${condEn}.`,
+      bullets: [
+        {
+          label: isMl ? "അന്താരാഷ്ട്ര ഡാറ്റാ സ്രോതസ്സുകൾ" : "International weather & radar sources",
+          text: isMl
+            ? "യൂറോപ്യൻ ECMWF, അമേരിക്കൻ NOAA GFS, ജർമൻ DWD ICON അന്താരാഷ്ട്ര കാലാവസ്ഥാ മോഡലുകളും തിരുവനന്തപുരം/കൊച്ചി/കോഴിക്കോട്/കണ്ണൂർ വിമാനത്താവള METAR നിരീക്ഷണങ്ങളും RainViewer റഡാറും സംയോജിപ്പിച്ചാണ് ഇത് തയ്യാറാക്കുന്നത്."
+            : "Fused live from 4 international sources: European ECMWF, US NOAA GFS, German DWD ICON numerical weather models, global FAA/NOAA airport ground METAR stations (VOTV/VOCI/VOCL/VOKN), and RainViewer composite — paired with IMD Kerala Doppler Radar links below.",
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
   if (entity.kind === "aircraft") {
     const altTxt = entity.onGround
-      ? isMl ? "നിലത്ത്" : "On ground"
+      ? isMl ? "നിലത്ത് (On Ground)" : "On ground"
       : entity.altitudeFt !== null
         ? `${formatCount(entity.altitudeFt)} ft`
         : "—";
@@ -206,7 +235,7 @@ export function buildCitizenBrief(
         {
           label: isMl ? "വ്യോമയാന നിയന്ത്രണം" : "Airspace oversight",
           text: isMl
-            ? "എയർപോർട്ട്സ് അതോറിറ്റി ഓഫ് ഇന്ത്യ (AAI) വ്യോമഗതാഗത നിയന്ത്രണ വിഭാഗവും ഡി.ജി.സി.എയും (DGCA) ആണ് വ്യോമസുരക്ഷ നിയന്ത്രിക്കുന്നത്."
+            ? "എയർപോർട്ട്സ് അതോറിറ്റി ഓഫ് ഇന്ത്യ (AAI) എയർ ട്രാഫിക് കൺട്രോളും ഡി.ജി.സി.എയും (DGCA) ആണ് വ്യോമഗതാഗത സുരക്ഷ നിയന്ത്രിക്കുന്നത്."
             : "Airspace separation and safety are governed by Airports Authority of India (ATC) and DGCA.",
         },
       ],
@@ -214,7 +243,7 @@ export function buildCitizenBrief(
         {
           term: "ADS-B",
           meaning: isMl
-            ? "വിമാനങ്ങൾ സ്വയം പ്രക്ഷേപണം ചെയ്യുന്ന തുറന്ന ജി.പി.എസ് സ്ഥാനം, ഉയരം, വേഗത സിഗ്നൽ."
+            ? "വിമാനങ്ങൾ സ്വയം പ്രക്ഷേപണം ചെയ്യുന്ന തുറന്ന ജി.പി.എസ് ലൊക്കേഷൻ, ഉയരം, വേഗത സിഗ്നൽ."
             : "Automatic Dependent Surveillance–Broadcast — open GPS position, altitude, and velocity broadcasts from aircraft.",
         },
       ],
@@ -259,7 +288,7 @@ export function buildCitizenBrief(
         {
           label: isMl ? "കപ്പൽ ഗതാഗതവും കടൽ സുരക്ഷയും" : "Live vessel traffic & sea alerts",
           text: isMl
-            ? "താഴെയുള്ള തത്സമയ തിരമാല-സമുദ്ര താപനില വിവരങ്ങളും കടൽ അടയാളങ്ങളും തത്സമയ കപ്പൽ ഗതാഗത (AIS) കണ്ണികളും പരിശോധിക്കാം."
+            ? "താഴെയുള്ള തത്സമയ തിരമാല-സമുദ്ര താപനില വിവരങ്ങളും ഓപ്പൺസീമാപ്പ് കടൽ അടയാളങ്ങളും ലൈവ് AIS ഷിപ്പ് റഡാർ ലിങ്കുകളും പരിശോധിക്കാം."
             : "Inspect live Arabian Sea wave height, swell & currents below, switch on Nautical Seamarks, or open live port AIS vessel radar directly.",
         },
       ],
@@ -267,7 +296,7 @@ export function buildCitizenBrief(
         {
           term: "AIS / OpenSeaMap",
           meaning: isMl
-            ? "കപ്പലുകളുടെ തത്സമയ സ്ഥാനം (AIS) കാണിക്കുന്ന സംവിധാനവും തുറമുഖ-വിളക്കുമര അടയാളങ്ങളും."
+            ? "കപ്പലുകളുടെ തത്സമയ സ്ഥാനം (AIS) കാണിക്കുന്ന സംവിധാനവും തുറമുഖ/ലൈറ്റ്ഹൗസ് അടയാളങ്ങളും."
             : "Automatic Identification System for maritime vessel traffic, paired with open nautical seamarks (buoys, lighthouses, harbour approaches).",
         },
       ],
@@ -282,13 +311,13 @@ export function buildCitizenBrief(
         : `Union Government National Highway upgrade corridor (${entity.routeCode}) — ${entity.name}.`,
       bullets: [
         {
-          label: isMl ? "പദ്ധതി വിവരങ്ങളും ചെലവ് വിഹിതവും" : "Upgrade scope & Union-State cost sharing",
+          label: isMl ? "പദ്ധതി വിവരങ്ങളും ഫണ്ടിംഗും" : "Upgrade scope & Union-State cost sharing",
           text: entity.notes,
         },
         {
           label: isMl ? "പരാതിയും വിവരാവകാശവും" : "Who to contact & Central RTI",
           text: isMl
-            ? "ദേശീയപാത അറ്റകുറ്റപ്പണി, ടോൾ നിരക്ക്, സർവീസ് റോഡ് എന്നിവ കേന്ദ്ര NHAI പ്രോജക്ട് ഡയറക്ടറുടെ (PIU) കീഴിലാണ് (സഹായകേന്ദ്രം 1033; rtionline.gov.in)."
+            ? "ദേശീയപാത അറ്റകുറ്റപ്പണി, ടോൾ നിരക്ക്, സർവീസ് റോഡ് എന്നിവ കേന്ദ്ര NHAI പ്രോജക്ട് ഡയറക്ടറുടെ (PIU) കീഴിലാണ് (ഹെൽപ്‌ലൈൻ 1033; rtionline.gov.in)."
             : "Maintenance, toll tariffs, service roads, and safety barriers are handled by NHAI Project Implementation Units (Helpline: 1033 · Central RTI: rtionline.gov.in).",
         },
       ],
@@ -296,7 +325,7 @@ export function buildCitizenBrief(
         {
           term: "NH-66 / NH-544 (Old NH-47)",
           meaning: isMl
-            ? "പഴയ NH-47, NH-17 പാതകളെ പേരുമാറ്റി ആറുവരിയാക്കുന്ന കേരളത്തിലെ പ്രധാന കേന്ദ്ര ദേശീയപാതകൾ."
+            ? "പഴയ NH-47, NH-17 പാതകളെ പുനർനാമകരണം ചെയ്ത് ആറുവരിയാക്കുന്ന കേരളത്തിലെ പ്രധാന കേന്ദ്ര ദേശീയപാതകൾ."
             : "India's renumbered National Highways across Kerala: coastal NH-66 (old NH-17 & south NH-47) and Salem–Kochi NH-544 (old NH-47).",
         },
       ],
@@ -307,17 +336,17 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} — കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപ്പറേഷൻ (KSRTC).`
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} — കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപറേഷൻ (KSRTC).`
         : `${entity.name} in ${entity.district} District — part of Kerala's public KSRTC / Swift bus network.`,
       bullets: [
         {
-          label: isMl ? "ഡിപ്പോ വിവരങ്ങളും പാതകളും" : "Depot services & live network",
+          label: isMl ? "ഡിപ്പോ വിവരങ്ങളും റൂട്ടുകളും" : "Depot services & live network",
           text: entity.notes,
         },
         {
           label: isMl ? "തത്സമയ KSRTC സ്വിഫ്റ്റ് കണക്ക്" : "Synced KSRTC Swift coverage",
           text: isMl
-            ? `സംസ്ഥാനവ്യാപകമായി ${formatCount(entity.stopsTotal)} സ്റ്റോപ്പുകളും ${formatCount(entity.routesTotal)} ദീർഘദൂര ബസ് പാതകളും സ്വിഫ്റ്റ് ശൃംഖലയിലുണ്ട്.`
+            ? `സംസ്ഥാനവ്യാപകമായി ${formatCount(entity.stopsTotal)} സ്റ്റോപ്പുകളും ${formatCount(entity.routesTotal)} അന്തർജില്ലാ/അന്തർസംസ്ഥാന റൂട്ടുകളും ഓൺലൈൻ സ്വിഫ്റ്റ് ശൃംഖലയിലുണ്ട്.`
             : `Live KSRTC Swift feed lists ${formatCount(entity.stopsTotal)} active stops/depots and ${formatCount(entity.routesTotal)} origin-destination bus corridors across Kerala & interstate routes.`,
         },
       ],
@@ -330,10 +359,10 @@ export function buildCitizenBrief(
       entity.subKind === "waste"
         ? isMl ? "പൊതു മാലിന്യ സംസ്കരണ കേന്ദ്രം" : "Taxpayer-funded public waste management facility"
         : entity.subKind === "solar-farm"
-          ? isMl ? "പൊതുമേഖല സൗരോർജ പാർക്ക്" : "Public utility-scale solar / renewable energy farm"
+          ? isMl ? "പൊതുമേഖലാ സോളാർ / പുനരുപയോഗ ഊർജ പാർക്ക്" : "Public utility-scale solar / renewable energy farm"
           : entity.subKind === "industrial-park"
-            ? isMl ? "പൊതുമേഖല വ്യവസായ പാർക്ക് (KINFRA / KSIDC)" : "Public industrial infrastructure park (KINFRA / KSIDC)"
-            : isMl ? "പൊതുമേഖല ഫാക്ടറി (PSU)" : "Public Sector Undertaking (PSU) factory";
+            ? isMl ? "പൊതുമേഖലാ ഇൻഡസ്ട്രിയൽ പാർക്ക് (KINFRA / KSIDC)" : "Public industrial infrastructure park (KINFRA / KSIDC)"
+            : isMl ? "പൊതുമേഖലാ ഫാക്ടറി (PSU)" : "Public Sector Undertaking (PSU) factory";
     return {
       summaryTitle,
       plainHeadline: isMl
@@ -341,17 +370,63 @@ export function buildCitizenBrief(
         : `${entity.name} (${kindNote}) in ${entity.district} District — administered by ${entity.authority}.`,
       bullets: [
         {
-          label: isMl ? "പൊതുജന പ്രാധാന്യം" : "Taxpayer & public impact",
+          label: isMl ? "നികുതിദായക പ്രാധാന്യം" : "Taxpayer & public impact",
           text: entity.notes,
         },
         {
           label: isMl ? "ഓഡിറ്റും മലിനീകരണ നിരീക്ഷണവും" : "Public audit & pollution oversight",
           text: isMl
-            ? "പൊതുമേഖല ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകൾ സി.എ.ജിയും (CAG) സാമ്പത്തിക അവലോകനവും പരിശോധിക്കുന്നു; മാലിന്യ-വായു നിലവാരം KSPCB നിരീക്ഷിക്കുന്നു."
+            ? "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകൾ സി.എ.ജിയും (CAG) സാമ്പത്തിക അവലോകനവും പരിശോധിക്കുന്നു; മാലിന്യ/വായു നിലവാരം KSPCB നിരീക്ഷിക്കുന്നു."
             : "Subject to RTI Act 2005, CAG / State Economic Review financial audits, and Kerala State Pollution Control Board (KSPCB) environmental compliance.",
         },
       ],
       jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "forest") {
+    const distMl = formatDistrictMl(entity.district);
+    const kindNote =
+      entity.subKind === "st-settlement"
+        ? isMl
+          ? "പട്ടികവർഗ (ST / PVTG) വനാവകാശ മേഖല (FRA 2006)"
+          : "Protected Scheduled Tribe (ST / PVTG) forest settlement under FRA 2006"
+        : entity.subKind === "encroachment-audit"
+          ? isMl
+            ? "വനഭൂമി കയ്യേറ്റ & അതിർത്തി ഓഡിറ്റ് മേഖല"
+            : "Documented forest boundary, lease-resumption & encroachment audit zone"
+          : entity.subKind === "conflict-corridor"
+            ? isMl
+              ? "വന്യജീവി സംഘർഷ ദുരന്തമേഖല (KFD / KSDMA)"
+              : "Documented Human-Wildlife Conflict hotspot (Kerala State-Specific Disaster)"
+            : isMl
+              ? "സംരക്ഷിത വനമേഖല / വന്യജീവി സങ്കേതം"
+              : "Statutory Protected Forest / Wildlife Sanctuary / Tiger Reserve";
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${distMl} ജില്ലയിലെ ${entity.nameMl || entity.name} (${kindNote}).`
+        : `${entity.name} (${kindNote}) in ${entity.district} District.`,
+      bullets: [
+        {
+          label: isMl ? "ഔദ്യോഗിക രേഖ & നിലവിലെ സ്ഥിതി" : "Documented public record & status",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "വന്യജീവി അടിയന്തര സഹായം & വനാവകാശം" : "24x7 Forest Helpline & Statutory Rights",
+          text: isMl
+            ? "കേരള വനം വകുപ്പ് 24x7 വന്യജീവി ഹെൽപ്‌ലൈൻ: 1800-425-4733. ആദിവാസി വനാവകാശം (FRA 2006), അതിർത്തി സർവേ, നഷ്ടപരിഹാര വിവരങ്ങൾക്കായി താഴെയുള്ള RTI അപേക്ഷ ഉപയോഗിക്കാം."
+            : "Kerala Forest Dept. 24x7 Wildlife Conflict Helpline: 1800-425-4733. Track FRA 2006 community titles, boundary/EFL surveys, and crop/wildlife ex-gratia records via RTI Sec. 6(1) below.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "വനാവകാശ നിയമം 2006 (FRA)" : "FRA 2006 (Forest Rights Act)",
+          meaning: isMl
+            ? "വനങ്ങളിൽ താമസിക്കുന്ന പട്ടികവർഗ (ST) സമൂഹങ്ങൾക്ക് വ്യക്തിഗത-സാമൂഹിക വനാവകാശവും (IFR/CFR) സംരക്ഷണവും ഉറപ്പാക്കുന്ന കേന്ദ്ര നിയമം."
+            : "Central law recognizing Individual (IFR) and Community Forest Resource (CFR) rights of Scheduled Tribes and traditional forest dwellers.",
+        },
+      ],
     };
   }
 
@@ -460,16 +535,19 @@ export function buildCitizenBrief(
   if (entity.kind === "ward") {
     const cleanMl = normalizeMalayalamChillus(entity.wardNameMl);
     const localLabel = `${entity.lsgiName} ${entity.lsgType}`;
+    const distMl = formatDistrictMl(entity.district);
+    const lsgiMl = formatDistrictMl(entity.lsgiName);
+    const lsgTypeMl = formatLsgTypeMl(entity.lsgType);
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.lsgiName} (${entity.lsgType}) തദ്ദേശ സ്ഥാപനത്തിന്റെ വാർഡ് ${entity.wardNo} (${cleanMl || entity.wardName}) ആണിത്.`
+        ? `${distMl} ജില്ലയിലെ ${lsgiMl} (${lsgTypeMl}) തദ്ദേശ സ്ഥാപനത്തിന്റെ വാർഡ് ${entity.wardNo} (${cleanMl || entity.wardName}) ആണിത്.`
         : `This is Ward ${entity.wardNo} (${entity.wardName}) inside ${localLabel}, ${entity.district} District.`,
       bullets: [
         {
           label: isMl ? "ഇവിടെ ആരാണ് ചുമതലക്കാർ?" : "Who runs local civic services here?",
           text: isMl
-            ? `വാർഡിലെ ഉൾറോഡുകൾ, തെരുവുവിളക്കുകൾ, ഓടകൾ, മാലിന്യ ശേഖരണം, കുടിവെള്ളം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല ${entity.lsgiName} തദ്ദേശ സ്ഥാപനത്തിനും വാർഡ് മെമ്പർക്കും/കൗൺസിലർക്കുമാണ്.`
+            ? `വാർഡിലെ ഉൾറോഡുകൾ, തെരുവുവിളക്കുകൾ, ഓടകൾ, മാലിന്യ ശേഖരണം, കുടിവെള്ളം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല ${lsgiMl} തദ്ദേശ സ്ഥാപനത്തിനും വാർഡ് മെമ്പർക്കും/കൗൺസിലർക്കുമാണ്.`
             : `Local inner streets, streetlights, drains, waste collection, and ward-level works are managed by ${localLabel} and your elected Ward Member / Councillor.`,
         },
         {
@@ -503,19 +581,19 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `ഭൂപടത്തിൽ തിരഞ്ഞെടുത്ത സ്ഥലം / തെരുവ്: ${addrLine || entity.displayName}.`
+        ? `മാപ്പിൽ തിരഞ്ഞെടുത്ത സ്ഥലം / തെരുവ്: ${addrLine || entity.displayName}.`
         : `Mapped Kerala street / address: ${addrLine || entity.displayName}.`,
       bullets: [
         {
           label: isMl ? "ഈ പ്രദേശത്തെ റോഡുകളും സൗകര്യങ്ങളും" : "Who maintains roads & utilities here?",
           text: isMl
-            ? "ചെറിയ ഉൾറോഡുകളും തെരുവുവിളക്കുകളും പ്രാദേശിക പഞ്ചായത്തിന്റെയോ നഗരസഭയുടെയോ ചുമതലയിലും, നീല/പച്ച വരകളിൽ കാണുന്ന പ്രധാന റോഡുകൾ പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) ചുമതലയിലുമാണ്."
+            ? "ചെറിയ ഉൾറോഡുകളും തെരുവുവിളക്കുകളും പ്രാദേശിക പഞ്ചായത്തിന്റെയോ നഗരസഭയുടെയോ കീഴിലും, നീല/പച്ച വരകളിൽ കാണുന്ന പ്രധാന റോഡുകൾ പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) കീഴിലുമാണ്."
             : "Inner residential lanes and streetlights are maintained by your local Panchayat/Corporation; colored highway lines nearby belong to Kerala PWD or KIIFB. Click any nearby line or dot on the map to inspect its contractor and budget.",
         },
         {
           label: isMl ? "അടുത്തുള്ള പദ്ധതികൾ കാണാൻ" : "How to inspect nearby public works",
           text: isMl
-            ? "ഭൂപടം അൽപം ചെറുതാക്കി ചുറ്റുമുള്ള റോഡുകളോ അടയാളങ്ങളോ തിരഞ്ഞെടുത്താൽ അവിടത്തെ കരാറുകാരനെയും ചെലവഴിച്ച തുകയെയും കാണാം."
+            ? "മാപ്പ് അൽപം സൂം ഔട്ട് ചെയ്ത് ചുറ്റുമുള്ള റോഡുകളിലോ ഐക്കണുകളിലോ ക്ലിക്ക് ചെയ്താൽ അവിടത്തെ കരാറുകാരനെയും ചെലവഴിച്ച തുകയെയും കാണാം."
             : "Click any colored road line, project icon, or camera pin near this address to view its sanctioned amount, contractor warranty, and primary government source.",
         },
       ],
@@ -535,7 +613,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${cleanMl || entity.name} (${entity.lsgType}) എന്ന തദ്ദേശ സ്വയംഭരണ സ്ഥാപനമാണ് ഇത്.`
+        ? `${formatDistrictMl(entity.district)} ജില്ലയിലെ ${cleanMl || formatDistrictMl(entity.name)} (${formatLsgTypeMl(entity.lsgType)}) എന്ന തദ്ദേശ സ്വയംഭരണ സ്ഥാപനമാണ് ഇത്.`
         : `This is ${entity.name} ${entity.lsgType} in ${entity.district} District — the local elected government for this area.`,
       bullets: [
         {
@@ -576,27 +654,27 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `ഇത് കേരള പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) ചുമതലയിലുള്ള "${entity.roadName}" റോഡിന്റെ ഭാഗമാണ്${entity.measuredLengthKm ? ` (${entity.measuredLengthKm.toFixed(2)} കി.മീ)` : ""}.`
+        ? `ഇത് കേരള പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) കീഴിലുള്ള "${entity.roadName}" റോഡിന്റെ ഭാഗമാണ്${entity.measuredLengthKm ? ` (${entity.measuredLengthKm.toFixed(2)} കി.മീ)` : ""}.`
         : `This is a Kerala Public Works Department (PWD) maintained road: ${entity.roadName}${entity.measuredLengthKm ? ` (${entity.measuredLengthKm.toFixed(2)} km)` : ""}.`,
       bullets: [
         {
           label: isMl ? "റോഡിൽ കുഴിയുണ്ടെങ്കിൽ ആര് നന്നാക്കണം?" : "If there are potholes, who must fix them?",
           text: isMl
-            ? "ഡി.എൽ.പി (DLP) പരിപാലന കാലാവധി സജീവമാണെങ്കിൽ, നിർമിച്ച കരാറുകാരൻ സ്വന്തം ചെലവിൽ (പൊതുഖജനാവിൽ നിന്ന് അധിക പണം എടുക്കാതെ) റോഡ് നന്നാക്കേണ്ടതാണ്."
+            ? "ഡി.എൽ.പി (DLP) വാറന്റി കാലാവധി സജീവമാണെങ്കിൽ, നിർമിച്ച കരാറുകാരൻ സ്വന്തം ചെലവിൽ (നികുതിദായകരുടെ അധിക പണമില്ലാതെ) റോഡ് നന്നാക്കാൻ നിയമപരമായി ബാധ്യസ്ഥനാണ്."
             : "If this road is still inside its Defect Liability Period (DLP warranty), the contractor who built it must repair potholes at their own expense — zero extra taxpayer cost.",
         },
         {
-          label: isMl ? "പരാതി രേഖപ്പെടുത്താൻ" : "How to report damage",
+          label: isMl ? "പരാതി നൽകാൻ" : "How to report damage",
           text: isMl
-            ? "താഴെയുള്ള PWD4U ആപ്പ് വഴി ചിത്രവും സ്ഥാനവും ചേർത്ത് നേരിട്ട് പരാതി രേഖപ്പെടുത്താം, അല്ലെങ്കിൽ കരാർ രേഖകൾക്കായി വിവരാവകാശ (RTI) അപേക്ഷ അയയ്ക്കാം."
+            ? "താഴെയുള്ള PWD4U ആപ്പ് വഴി ഫോട്ടോയും ലൊക്കേഷനും സഹിതം നേരിട്ട് പരാതി നൽകാം, അല്ലെങ്കിൽ കരാർ രേഖകൾക്കായി വിവരാവകാശ (RTI) അപേക്ഷ അയയ്ക്കാം."
             : "Use the PWD4U button below to report potholes directly to the section engineer, or expand Technical Details to see the contractor and supervising office.",
         },
       ],
       jargonTerms: [
         {
-          term: isMl ? "ഡി.എൽ.പി പരിപാലന കാലാവധി (DLP)" : "DLP (Defect Liability Period)",
+          term: isMl ? "ഡി.എൽ.പി വാറന്റി (DLP)" : "DLP (Defect Liability Period)",
           meaning: isMl
-            ? "റോഡ് പണി കഴിഞ്ഞ ശേഷം 6 മാസം മുതൽ 3 വർഷം വരെയുള്ള സൗജന്യ അറ്റകുറ്റപ്പണി കാലാവധി."
+            ? "റോഡ് പണി കഴിഞ്ഞ ശേഷം 6 മാസം മുതൽ 3 വർഷം വരെയുള്ള സൗജന്യ അറ്റകുറ്റപ്പണി വാറന്റി കാലാവധി."
             : "A contractual warranty period (typically 6 months to 3 years) during which the road contractor must fix defects for free.",
         },
       ],
@@ -677,13 +755,13 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district || "കേരള"} ജില്ലയിലെ മോട്ടോർ വാഹന വകുപ്പിന്റെ (MVD) എ.ഐ ഗതാഗത ക്യാമറയാണ് ഇത്.`
+        ? `${entity.district || "കേരള"} ജില്ലയിലെ മോട്ടോർ വാഹന വകുപ്പിന്റെ (MVD) സേഫ് കേരള എ.ഐ ട്രാഫിക് ക്യാമറയാണ് ഇത്.`
         : `An official Kerala Motor Vehicles Department (MVD) Safe Kerala automated traffic enforcement camera in ${entity.district || "Kerala"}.`,
       bullets: [
         {
           label: isMl ? "ഇതെന്താണ് ചെയ്യുന്നത്?" : "What does this camera monitor?",
           text: isMl
-            ? "ഹെൽമെറ്റ്, സീറ്റ് ബെൽറ്റ്, അമിതവേഗം, സിഗ്നൽ ലംഘനം തുടങ്ങിയ റോഡ് സുരക്ഷാ നിയമലംഘനങ്ങൾ കണ്ടെത്താനായി സ്ഥാപിച്ച പൊതു ക്യാമറയാണ് ഇത്. ഇതിന്റെ സ്ഥാന വിവരം മാത്രമാണ് ഇവിടെ കാണിക്കുന്നത് (വീഡിയോ ദൃശ്യങ്ങളില്ല)."
+            ? "ഹെൽമെറ്റ്, സീറ്റ് ബെൽറ്റ്, അമിതവേഗം, സിഗ്നൽ ലംഘനം തുടങ്ങിയ റോഡ് സുരക്ഷാ നിയമലംഘനങ്ങൾ കണ്ടെത്താനായി സ്ഥാപിച്ച പൊതു ക്യാമറയാണിത്. ഇതിന്റെ ലൊക്കേഷൻ വിവരം മാത്രമാണ് ഇവിടെ കാണിക്കുന്നത് (വീഡിയോ ദൃശ്യങ്ങളില്ല)."
             : "Monitors road-safety violations such as helmet, seat-belt, red-light, or speed rules. Ashareeri shows only the official public location register — zero video feeds.",
         },
       ],
@@ -702,21 +780,21 @@ export function buildCitizenBrief(
           {
             label: isMl ? "നിയമപരമായ ജലനിരപ്പ് പരിധി" : "Permissible level & downstream corridor",
             text: isMl
-              ? "സുപ്രീം കോടതി അനുവദിച്ച പരമാവധി ജലനിരപ്പ് 142 അടിയാണ് (FRL 152 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
+              ? "സുപ്രീം കോടതി അനുവദിച്ച പരമാവധി ജലനിരപ്പ് 142 അടിയാണ് (FRL 152 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വരയിലുള്ളത്."
               : "Supreme Court permissible level is 142 ft (FRL 152 ft; built 1895). Downstream Periyar corridor flows through Vallakkadavu, Vandiperiyar, Idukki Reservoir, Cheruthoni, Neriamangalam, and Aluva.",
           },
           {
             label: isMl ? "തത്സമയ അളവ് പരിശോധിക്കാൻ" : "Verify hourly water level",
             text: isMl
-              ? "മഴക്കാലത്തും ജലനിരപ്പ് ഉയരുമ്പോഴും KSDMA (1070 / 1077) ഔദ്യോഗിക അറിയിപ്പും കേന്ദ്ര ജല കമ്മീഷൻ (CWC) സുരക്ഷാ പരിധിയും നേരിട്ട് പരിശോധിക്കുക."
+              ? "മഴക്കാലത്തും ജലനിരപ്പ് ഉയരുമ്പോഴും KSDMA (1070 / 1077) ഔദ്യോഗിക ബുള്ളറ്റിനും സി.ഡബ്ല്യു.സി (CWC) റൂൾ കർവ് വിവരങ്ങളും നേരിട്ട് പരിശോധിക്കുക."
               : "Check live hourly water levels and shutter advisories directly on the KSDMA official dam bulletin or CWC monitoring portal linked below (Disaster Helpline: 1070 / 1077).",
           },
         ],
         jargonTerms: [
           {
-            term: isMl ? "സുരക്ഷാ ജലനിരപ്പ് പട്ടിക (Rule Curve)" : "Rule Curve (CWC)",
+            term: isMl ? "റൂൾ കർവ് (Rule Curve)" : "Rule Curve (CWC)",
             meaning: isMl
-              ? "ഓരോ 10 ദിവസത്തിലും അണക്കെട്ടിൽ സുരക്ഷിതമായി നിർത്താവുന്ന പരമാവധി ജലനിരപ്പ് നിശ്ചയിക്കുന്ന കേന്ദ്ര ജല കമ്മീഷൻ പട്ടിക."
+              ? "ഓരോ 10 ദിവസത്തിലും അണക്കെട്ടിൽ സുരക്ഷിതമായി നിലനിർത്താവുന്ന പരമാവധി ജലനിരപ്പ് നിശ്ചയിക്കുന്ന കേന്ദ്ര ജല കമ്മീഷൻ പട്ടിക."
               : "The 10-day safety schedule set by the Central Water Commission capping how high water may be held during monsoon months.",
           },
         ],

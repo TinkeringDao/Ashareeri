@@ -3,9 +3,9 @@ import type { BasemapMode, CivicStatusKey, Language, LayerId, SelectedEntity, Th
 // Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
 const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
 const PII_MOBILE_GROUPED_RE = /(?<!\d)(?:(?:\+91|0)[\s.-]?)?[6-9]\d{2,3}[\s.-]\d{3}[\s.-]\d{3,4}(?!\d)/g;
-const PII_LANDLINE_RE = /(?<![A-Za-z0-9])04[6-9]\d{1,2}[\s-]?\d{5,7}(?!\d)/g;
+const PII_LANDLINE_RE = /(?<!\d)04\d{2}[\s.-]?\d{6,7}(?!\d)/g;
 const PII_AADHAAR_RE = /(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g;
-const PII_INDIV_PAN_RE = /\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b/g;
+const PII_INDIV_PAN_RE = /\b[A-Z]{3}P[A-Z]\d{4}[A-Z]\b/g;
 const ANY_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/gi;
 const OFFICIAL_GOV_DOMAIN_RE = /(?:^|\.)(?:gov|nic)\.in$/i;
 
@@ -137,11 +137,11 @@ export const STATUS_EXPLAINERS: Record<
 > = {
   active_dlp: {
     labelEn: "Active DLP Warranty",
-    labelMl: "ഡി.എൽ.പി പരിപാലന കാലാവധി സജീവം",
+    labelMl: "ഡി.എൽ.പി വാറന്റി സജീവം",
     meaningEn:
       "The road is inside its contractual Defect Liability Period (DLP). The named contractor is legally obligated to repair potholes or surface defects at zero additional taxpayer cost.",
     meaningMl:
-      "ഈ റോഡ് കരാർ പ്രകാരമുള്ള സൗജന്യ പരിപാലന കാലാവധിയിലാണ് (DLP). കുഴികളോ കേടുപാടുകളോ അധിക ചെലവില്ലാതെ കരാറുകാരൻ തന്നെ നന്നാക്കേണ്ടതാണ്.",
+      "ഈ റോഡ് കരാർ പ്രകാരമുള്ള ഡിഫക്ട് ലയബിലിറ്റി പിരീഡിലാണ് (DLP). കുഴികളോ തകരാറുകളോ അധിക ചെലവ് ഇല്ലാതെ കരാറുകാരൻ തന്നെ നന്നാക്കാൻ ബാധ്യതപ്പെട്ടതാണ്.",
   },
   expired_dlp: {
     labelEn: "DLP Expired",
@@ -149,7 +149,7 @@ export const STATUS_EXPLAINERS: Record<
     meaningEn:
       "The initial construction warranty period has elapsed. Routine maintenance now falls under the responsible PWD or LSGD section office budget.",
     meaningMl:
-      "കരാറുകാരന്റെ സൗജന്യ പരിപാലന കാലാവധി അവസാനിച്ചു. നിലവിലെ അറ്റകുറ്റപ്പണികൾ ബന്ധപ്പെട്ട പൊതുമരാമത്ത് (PWD) അല്ലെങ്കിൽ തദ്ദേശ സ്വയംഭരണ വിഭാഗത്തിന്റെ ചുമതലയാണ്.",
+      "നിർമാണ വാറന്റി കാലാവധി അവസാനിച്ചു. നിലവിലെ അറ്റകുറ്റപ്പണികൾ ബന്ധപ്പെട്ട പൊതുമരാമത്ത് (PWD) അല്ലെങ്കിൽ തദ്ദേശ സ്വയംഭരണ വിഭാഗത്തിന്റെ ചുമതലയാണ്.",
   },
   completed: {
     labelEn: "Completed / Verified",
@@ -179,17 +179,139 @@ export const STATUS_EXPLAINERS: Record<
   },
   hc_stayed: {
     labelEn: "Judicial Stay",
-    labelMl: "കോടതി തടസ്സ ഉത്തരവ് (Stay)",
+    labelMl: "കോടതി സ്റ്റേ",
     meaningEn: "Subject to an active court order or stay recorded in public judicial filings.",
     meaningMl: "പൊതു കോടതി ഉത്തരവ് പ്രകാരം താൽക്കാലികമായി നിർത്തിവെച്ചിരിക്കുന്ന പ്രവൃത്തി.",
   },
   self_reported: {
     labelEn: "Official Self-Reported",
-    labelMl: "വകുപ്പുതല സ്വയം സാക്ഷ്യപ്പെടുത്തൽ",
+    labelMl: "ഔദ്യോഗിക സ്വയം-റിപ്പോർട്ട്",
     meaningEn: "Executive portal claim shown alongside independent statutory expenditure and audit records.",
     meaningMl: "സർക്കാർ പോർട്ടലിൽ സ്വയം രേഖപ്പെടുത്തിയ വിവരം — സ്വതന്ത്ര ഓഡിറ്റ് രേഖകളുമായി ഒത്തുനോക്കുക.",
   },
 };
+
+const DISTRICT_ML_MAP: Record<string, string> = {
+  thiruvananthapuram: "തിരുവനന്തപുരം",
+  trivandrum: "തിരുവനന്തപുരം",
+  kollam: "കൊല്ലം",
+  pathanamthitta: "പത്തനംതിട്ട",
+  alappuzha: "ആലപ്പുഴ",
+  kottayam: "കോട്ടയം",
+  idukki: "ഇടുക്കി",
+  ernakulam: "എറണാകുളം",
+  kochi: "കൊച്ചി",
+  thrissur: "തൃശ്ശൂർ",
+  palakkad: "പാലക്കാട്",
+  malappuram: "മലപ്പുറം",
+  kozhikode: "കോഴിക്കോട്",
+  calicut: "കോഴിക്കോട്",
+  wayanad: "വയനാട്",
+  kannur: "കണ്ണൂർ",
+  kasaragod: "കാസർഗോഡ്",
+  kerala: "കേരളം",
+};
+
+export function formatDistrictMl(name: string): string {
+  const clean = name.trim();
+  if (!clean) return "";
+  return DISTRICT_ML_MAP[clean.toLowerCase()] ?? clean;
+}
+
+export function formatLsgTypeMl(lsgType: string): string {
+  const lower = lsgType.trim().toLowerCase();
+  if (lower.includes("corp")) return "കോർപറേഷൻ";
+  if (lower.includes("muni")) return "നഗരസഭ";
+  if (lower.includes("grama") || lower.includes("panchayat")) return "ഗ്രാമപഞ്ചായത്ത്";
+  if (lower.includes("block")) return "ബ്ലോക്ക് പഞ്ചായത്ത്";
+  if (lower.includes("district")) return "ജില്ലാ പഞ്ചായത്ത്";
+  return lsgType;
+}
+
+/**
+ * Only enable RTI Act Sec. 6(1) drafting on accountable public spending, governance,
+ * roads, land, dams, PSUs, waste plants, universities, AI cameras & Devaswom boards —
+ * omit irrelevant RTI forms on live passing flights, airports, ferry jetties, bus hubs & parks.
+ */
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+/**
+ * Estimates remaining great-circle distance, completion %, and live ETA (IST)
+ * for an airborne flight given origin, destination, live coordinates & ground speed.
+ */
+export function estimateFlightProgress(params: {
+  originLat: number | null;
+  originLon: number | null;
+  destLat: number | null;
+  destLon: number | null;
+  currLat: number;
+  currLon: number;
+  speedKts: number | null;
+  onGround: boolean;
+  nowMs?: number;
+}): { remainingKm: number | null; totalKm: number | null; progressPct: number | null; etaMinutes: number | null; etaIst: string | null } {
+  if (params.destLat === null || params.destLon === null) {
+    return { remainingKm: null, totalKm: null, progressPct: null, etaMinutes: null, etaIst: null };
+  }
+  const remainingKm = Math.round(haversineKm(params.currLat, params.currLon, params.destLat, params.destLon));
+  const totalKm =
+    params.originLat !== null && params.originLon !== null
+      ? Math.max(1, Math.round(haversineKm(params.originLat, params.originLon, params.destLat, params.destLon)))
+      : null;
+  const progressPct =
+    totalKm !== null ? Math.max(2, Math.min(99, Math.round(((totalKm - remainingKm) / totalKm) * 100))) : null;
+  const speedKmh = !params.onGround && params.speedKts && params.speedKts >= 80 ? params.speedKts * 1.852 : null;
+  const etaMinutes = speedKmh ? Math.max(1, Math.round((remainingKm / speedKmh) * 60)) : null;
+  let etaIst: string | null = null;
+  if (etaMinutes !== null) {
+    const arrivalTs = (params.nowMs ?? Date.now()) + etaMinutes * 60_000;
+    try {
+      etaIst =
+        new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        }).format(new Date(arrivalTs)) + " IST";
+    } catch {
+      etaIst = null;
+    }
+  }
+  return { remainingKm, totalKm, progressPct, etaMinutes, etaIst };
+}
+
+export function buildLayerPreset(
+  mode: "all" | "none" | "default",
+  defaults: Record<LayerId, boolean>,
+): Record<LayerId, boolean> {
+  if (mode === "default") return { ...defaults };
+  const flag = mode === "all";
+  const next = {} as Record<LayerId, boolean>;
+  for (const key of Object.keys(defaults) as LayerId[]) {
+    next[key] = flag;
+  }
+  return next;
+}
+
+export function isRtiApplicable(entity: SelectedEntity): boolean {
+  return (
+    entity.kind !== "weather" &&
+    entity.kind !== "aircraft" &&
+    entity.kind !== "airport" &&
+    entity.kind !== "maritime" &&
+    entity.kind !== "ksrtc" &&
+    entity.kind !== "ecology"
+  );
+}
 
 export interface RtiRouteInfo {
   tier: "state" | "lsgd" | "central";
@@ -214,11 +336,17 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
   const tier: RtiRouteInfo["tier"] = isLsgd ? "lsgd" : isCentral ? "central" : "state";
 
   const portalName =
-    tier === "lsgd"
-      ? "K-SMART Local Body RTI Portal"
-      : tier === "central"
-        ? "Central RTI Online (GoI)"
-        : "Kerala State RTI Online";
+    lang === "ml"
+      ? tier === "lsgd"
+        ? "കെ-സ്മാർട്ട് തദ്ദേശ RTI പോർട്ടൽ"
+        : tier === "central"
+          ? "കേന്ദ്ര RTI ഓൺലൈൻ (GoI)"
+          : "കേരള സംസ്ഥാന RTI ഓൺലൈൻ"
+      : tier === "lsgd"
+        ? "K-SMART Local Body RTI Portal"
+        : tier === "central"
+          ? "Central RTI Online (GoI)"
+          : "Kerala State RTI Online";
 
   const portalUrl =
     tier === "lsgd"
@@ -283,6 +411,17 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
     queries =
       "1. Latest audited income/expenditure summary, public tender awards, and maintenance work sanctions.\n" +
       "2. Copy of District Magistrate / PESO public safety clearance and crowd-management plan (where applicable).";
+  } else if (entity.kind === "forest") {
+    subject = `${entity.name} (${entity.category}, ${entity.district} District)`;
+    queries =
+      entity.subKind === "st-settlement"
+        ? "1. Village/Oorukootam-wise status of Individual (IFR) and Community Forest Resource (CFR) titles issued under the Forest Rights Act, 2006.\n" +
+          "2. Sanctioned STDD / ITDP habitat, health, drinking-water, and road/power connectivity works and actual expenditure for this settlement."
+        : entity.subKind === "encroachment-audit"
+          ? "1. Latest Revenue/Forest joint boundary survey status, encroached forest area identified, eviction orders executed, and pending court proceedings.\n" +
+            "2. Copies of relevant Ecologically Fragile Lands (EFL) / lease-resumption audit orders for this forest division."
+          : "1. Active Eco-Sensitive Zone (ESZ) boundary notification, Rapid Response Team (RRT) deployment, and hanging solar-fence/trench expenditure.\n" +
+            "2. Pending human-wildlife conflict crop/property/life ex-gratia compensation claims and disposal timeline in this forest division.";
   } else if (entity.kind === "kiifb-project" || entity.kind === "kiifb-corridor") {
     subject = `KIIFB Project ${entity.id} — ${entity.name} (${entity.district})`;
     queries =

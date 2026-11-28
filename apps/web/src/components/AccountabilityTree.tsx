@@ -1,6 +1,16 @@
-import { useState } from "react";
-import { ArrowUpRight, ChevronDown, GitBranch, UserCheck } from "lucide-react";
-import { scrubPiiText } from "../lib/formatters";
+import { useEffect, useState } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpRight,
+  GitBranch,
+  Mail,
+  Phone,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from "lucide-react";
+import { formatDistrictMl, scrubPiiText } from "../lib/formatters";
 import type { Language, PwdDlpDetails, SelectedEntity, StateSummary } from "../lib/types";
 
 export interface HierarchyNode {
@@ -9,14 +19,42 @@ export interface HierarchyNode {
   role: string;
   roleMl: string;
   incumbent: string | null;
+  incumbentMl?: string | null;
   incumbentNote?: string;
+  incumbentNoteMl?: string;
   duty: string;
   dutyMl: string;
+  /** Strictly institutional public office email (*.gov.in / *.nic.in) — never private emails */
+  officeEmail?: string;
+  /** Strictly official public control room / helpline — never personal mobile numbers */
+  helpline?: string;
+  /** Optional direct official roster URL for Ward / Panchayat elected members */
+  rosterUrl?: string;
+  rosterLabel?: string;
+  rosterLabelMl?: string;
   portalLabel: string;
+  portalLabelMl?: string;
   portalUrl: string;
 }
 
 const REPO_URL = "https://github.com/TinkeringDao/Ashareeri";
+
+const DISTRICT_COLLECTORATE_EMAIL: Record<string, string> = {
+  Thiruvananthapuram: "dctvm.ker@nic.in",
+  Kollam: "dcklm.ker@nic.in",
+  Pathanamthitta: "dcpta.ker@nic.in",
+  Alappuzha: "dcalp.ker@nic.in",
+  Kottayam: "dcktm.ker@nic.in",
+  Idukki: "dcidk.ker@nic.in",
+  Ernakulam: "dcekm.ker@nic.in",
+  Thrissur: "dctsr.ker@nic.in",
+  Palakkad: "dcpkd.ker@nic.in",
+  Malappuram: "dcmlp.ker@nic.in",
+  Kozhikode: "dckzd.ker@nic.in",
+  Wayanad: "dcwyd.ker@nic.in",
+  Kannur: "dcknr.ker@nic.in",
+  Kasaragod: "dcksd.ker@nic.in",
+};
 
 function findDistrictCollector(summary: StateSummary | null, district: string) {
   if (!district || !summary?.civic_indicators?.public_servants) return null;
@@ -48,9 +86,12 @@ function findCorporation(summary: StateSummary | null, name: string) {
 }
 
 /**
- * Pure public-seam resolver translating any clicked Kerala entity into its
- * Ward/Site -> Local Body/Division -> District -> State/Central statutory
- * public-servant accountability chain (strictly DPDP-scrubbed, zero personal mobiles).
+ * Pure public-seam resolver translating any clicked Kerala entity into its ordered
+ * bottom-to-top accountability chain:
+ *   Index 0 = Frontline / Ward / Site Level (Tier 1)
+ *   Index N-1 = Highest Oversight / State / Union Level (Tier 3–4)
+ * Strictly DPDP Act 2023 compliant: verified institutional emails (*.gov.in/*.nic.in),
+ * official helplines, and official elected-member directories only (zero personal mobiles).
  */
 export function resolveAccountabilityChain(
   entity: SelectedEntity,
@@ -59,16 +100,22 @@ export function resolveAccountabilityChain(
 ): HierarchyNode[] {
   const district = entity.kind === "pwd-road" ? "" : entity.district;
   const dc = findDistrictCollector(summary, district);
+  const dcDistMl = dc ? formatDistrictMl(dc.district) : "";
+  const dcEmail = dc ? DISTRICT_COLLECTORATE_EMAIL[dc.district] : undefined;
   const dcNode: HierarchyNode = {
-    tier: "Tier 3 · District",
+    tier: "Level 3 · District",
     tierMl: "തലം 3 · ജില്ല",
     role: dc ? `District Collector & Magistrate, ${dc.district}` : "District Collector & District Magistrate",
-    roleMl: dc ? `${dc.district} ജില്ലാ കളക്ടർ` : "ജില്ലാ കളക്ടർ",
+    roleMl: dc ? `${dcDistMl} ജില്ലാ കളക്ടർ` : "ജില്ലാ കളക്ടർ",
     incumbent: dc?.collector ? scrubPiiText(dc.collector) : null,
     incumbentNote: dc?.collector ? "Verified GAD posting (confirm transfers on portal)" : "Verify current IAS posting on official portal",
-    duty: "Heads district revenue, disaster management (DDMA), land acquisition & inter-departmental coordination.",
+    incumbentNoteMl: dc?.collector ? "ഔദ്യോഗിക GAD നിയമനം (സ്ഥലംമാറ്റം പോർട്ടലിൽ പരിശോധിക്കുക)" : "നിലവിലെ ഐ.എ.എസ് നിയമനം ഔദ്യോഗിക പോർട്ടലിൽ പരിശോധിക്കുക",
+    duty: "Heads district revenue, disaster management (DDMA), FRA District Committee & inter-departmental coordination.",
     dutyMl: "ജില്ലാ റവന്യൂ, ദുരന്തനിവാരണം (DDMA), ഭൂമി ഏറ്റെടുക്കൽ, വകുപ്പ് ഏകോപനം എന്നിവയുടെ തലവൻ.",
+    officeEmail: dcEmail,
+    helpline: "1077 (District Control Room)",
     portalLabel: dc ? `${dc.district} Collectorate (.nic.in)` : "Kerala GAD IAS Directory",
+    portalLabelMl: dc ? `${dcDistMl} കളക്ടറേറ്റ്` : "കേരള GAD ഡയറക്ടറി",
     portalUrl: dc?.portal ?? "https://gad.kerala.gov.in/",
   };
 
@@ -84,45 +131,117 @@ export function resolveAccountabilityChain(
     const wardTitle =
       entity.kind === "ward"
         ? `Ward ${entity.wardNo} (${entity.wardName}) Member / Councillor`
-        : "Elected Ward Member / Councillor & LSGD Asst. Engineer";
+        : "Elected Ward / Panchayat Member & LSGD Asst. Engineer";
 
     return [
       {
-        tier: "Tier 1 · Ward / Street",
-        tierMl: "തലം 1 · വാർഡ് / തെരുവ്",
+        tier: "Level 1 · Ward / Panchayat Member",
+        tierMl: "തലം 1 · വാർഡ് / പഞ്ചായത്ത് മെമ്പർ",
         role: wardTitle,
-        roleMl: entity.kind === "ward" ? `വാർഡ് ${entity.wardNo} കൗൺസിലർ / മെമ്പർ & LSGD എൻജിനീയർ` : "വാർഡ് മെമ്പർ / കൗൺസിലർ & LSGD എൻജിനീയർ",
+        roleMl: entity.kind === "ward" ? `വാർഡ് ${entity.wardNo} മെമ്പർ / കൗൺസിലർ & LSGD എൻജിനീയർ` : "വാർഡ് / പഞ്ചായത്ത് മെമ്പർ & LSGD എൻജിനീയർ",
         incumbent: null,
-        incumbentNote: "Check elected ward roster on Local Body / SEC Kerala portal",
-        duty: "Proposes ward road repairs, drains, Nilaavu LED streetlights & waste collection in Grama/Ward Sabha.",
+        incumbentNote: "Official elected member roster on Local Body / LSGD Kerala directory",
+        incumbentNoteMl: "തിരഞ്ഞെടുക്കപ്പെട്ട വാർഡ് / പഞ്ചായത്ത് മെമ്പറുടെ ഔദ്യോഗിക വിവരം LSGD / SEC ഡയറക്ടറിയിൽ ലഭ്യം",
+        duty: "Proposes ward road repairs, drains, Nilaavu LED streetlights & Haritha Karma Sena waste collection in Grama/Ward Sabha.",
         dutyMl: "വാർഡിലെ റോഡ്, ഓട, തെരുവുവിളക്ക്, മാലിന്യ സംസ്കരണ പ്രവൃത്തികൾ നിർദേശിക്കുകയും മേൽനോട്ടം വഹിക്കുകയും ചെയ്യുന്നു.",
-        portalLabel: corp ? `${corp.name} Council Roster` : "SEC Kerala Elected Members",
-        portalUrl: corp?.portal ?? "https://sec.kerala.gov.in/",
+        helpline: "155300 (Kerala Citizen Call Centre) · 0471-2525444 (Akshaya)",
+        rosterUrl: corp?.portal ?? "https://lsgkerala.gov.in/",
+        rosterLabel: corp ? `${corp.name} Ward Councillors Directory` : "LSGD Panchayat / Ward Members Directory",
+        rosterLabelMl: corp ? `${formatDistrictMl(corp.name)} കൗൺസിലർ പട്ടിക` : "LSGD വാർഡ് / പഞ്ചായത്ത് മെമ്പർ ഡയറക്ടറി",
+        portalLabel: "K-SMART Citizen Services",
+        portalLabelMl: "കെ-സ്മാർട്ട് സേവനങ്ങൾ",
+        portalUrl: "https://ksmart.lsgkerala.gov.in/",
       },
       {
-        tier: "Tier 2 · Local Body",
+        tier: "Level 2 · Local Body (Panchayat / Corp)",
         tierMl: "തലം 2 · തദ്ദേശ സ്ഥാപനം",
-        role: isCorp ? `Mayor & Corporation Secretary (SPIO), ${corp?.name ?? bodyName}` : `President / Chairperson & Secretary (SPIO), ${bodyName}`,
-        roleMl: isCorp ? `മേയർ & കോർപ്പറേഷൻ സെക്രട്ടറി (SPIO)` : `പ്രസിഡന്റ് / ചെയർപേഴ്സൺ & സെക്രട്ടറി (SPIO)`,
+        role: isCorp ? `Mayor & Corporation Secretary (SPIO), ${corp?.name ?? bodyName}` : `Panchayat President / Chairperson & Secretary (SPIO), ${bodyName}`,
+        roleMl: isCorp
+          ? `${corp ? formatDistrictMl(corp.name) : ""} മേയർ & കോർപറേഷൻ സെക്രട്ടറി (SPIO)`.trim()
+          : "പഞ്ചായത്ത് പ്രസിഡന്റ് / ചെയർപേഴ്സൺ & സെക്രട്ടറി (SPIO)",
         incumbent: corp?.mayor ? `Mayor: ${scrubPiiText(corp.mayor)}` : null,
+        incumbentMl: corp?.mayor ? `മേയർ: ${scrubPiiText(corp.mayor)}` : null,
         incumbentNote: corp ? `Verified ${corp.as_of} Mayor · Secretary is statutory SPIO for RTI` : "Secretary is the statutory SPIO & disbursing officer for Sulekha funds",
+        incumbentNoteMl: corp
+          ? `ഔദ്യോഗിക ${corp.as_of} മേയർ · വിവരാവകാശ (RTI) ചുമതല സെക്രട്ടറിക്കാണ്`
+          : "സുലേഖ ഫണ്ട് വിതരണവും വിവരാവകാശ (RTI) മറുപടിയും സെക്രട്ടറിയുടെ ചുമതലയാണ്",
         duty: "Sanctions annual Sulekha plan funds, approves contractor bills, issues building permits & answers K-SMART RTIs.",
-        dutyMl: "വാർഷിക സുലേഖ പദ്ധതി ഫണ്ടുകൾ അനുവദിക്കുകയും കരാർ തുക നൽകുകയും കെ-സ്മാർട്ട് വിവരാവകാശ മറുപടി നൽകുകയും ചെയ്യുന്ന അധികാരി.",
-        portalLabel: corp ? `${corp.name} Official Portal` : "LSGD Sulekha / K-SMART",
-        portalUrl: corp?.portal ?? "https://ksmart.lsgkerala.gov.in/",
+        dutyMl: "സുലേഖ ഫണ്ട് അനുവദിക്കലും, കരാർ ബിൽ പാസാക്കലും, കെ-സ്മാർട്ട് വിവരാവകാശ മറുപടിയും നൽകുന്ന അധികാരി.",
+        helpline: "155300 (LSGD / K-SMART Helpdesk)",
+        rosterUrl: "https://plan.lsgkerala.gov.in/formulation/Public.aspx",
+        rosterLabel: "Sulekha Local Body Works & Contacts",
+        rosterLabelMl: "സുലേഖ തദ്ദേശ പ്രവൃത്തികളും ഓഫീസും",
+        portalLabel: corp ? `${corp.name} Official Portal` : "LSGD Kerala Portal",
+        portalLabelMl: corp ? `${formatDistrictMl(corp.name)} പോർട്ടൽ` : "LSGD കേരള പോർട്ടൽ",
+        portalUrl: corp?.portal ?? "https://lsgkerala.gov.in/",
       },
       dcNode,
       {
-        tier: "Tier 4 · State & Ombudsman",
+        tier: "Level 4 · State & LSGI Ombudsman",
         tierMl: "തലം 4 · സംസ്ഥാനം & ഓംബുഡ്സ്മാൻ",
         role: "Principal Secretary (LSGD) & Ombudsman for Local Self Governments",
         roleMl: "തദ്ദേശ സ്വയംഭരണ പ്രിൻസിപ്പൽ സെക്രട്ടറി & LSGI ഓംബുഡ്സ്മാൻ",
         incumbent: null,
         incumbentNote: "Statutory appellate oversight for maladministration or audit objections",
+        incumbentNoteMl: "ഭരണവീഴ്ചയ്ക്കും ഓഡിറ്റ് തടസ്സങ്ങൾക്കുമുള്ള നിയമപരമായ അപ്പീൽ അതോറിറ്റി",
         duty: "Oversees ₹17,741 Cr LSGD devolution grants, KSAD Local Fund Audit & statutory citizen complaints against local bodies.",
-        dutyMl: "തദ്ദേശ ഫണ്ട് വിഹിതവും പ്രാദേശിക ഫണ്ട് പരിശോധനയും (ഓഡിറ്റ്) തദ്ദേശ സ്ഥാപനങ്ങളെക്കുറിച്ചുള്ള നിയമപരമായ പരാതികളും പരിശോധിക്കുന്നു.",
+        dutyMl: "തദ്ദേശ ഫണ്ട് വിഹിതവും ലോക്കൽ ഫണ്ട് ഓഡിറ്റും തദ്ദേശ സ്ഥാപനങ്ങൾക്കെതിരായ നിയമപരമായ പരാതികളും പരിശോധിക്കുന്നു.",
+        helpline: "1076 (CMO Public Grievance)",
         portalLabel: "Ombudsman for LSGIs",
+        portalLabelMl: "തദ്ദേശ ഓംബുഡ്സ്മാൻ",
         portalUrl: "https://ombudsman.lsgkerala.gov.in/",
+      },
+    ];
+  }
+
+  if (entity.kind === "forest") {
+    const distMl = formatDistrictMl(entity.district);
+    return [
+      {
+        tier: "Level 1 · Forest Range & RRT",
+        tierMl: "തലം 1 · ഫോറസ്റ്റ് റേഞ്ച് & RRT",
+        role: `Range Forest Officer (RFO) & Rapid Response Team, ${entity.district}`,
+        roleMl: `റേഞ്ച് ഫോറസ്റ്റ് ഓഫീസർ (RFO) & RRT — ${distMl}`,
+        incumbent: scrubPiiText(entity.authority),
+        incumbentNote: "Frontline forest protection, wildlife rescue, solar fencing & ST hamlet liaison",
+        incumbentNoteMl: "വനസംരക്ഷണം, വന്യജീവി പ്രതിരോധം, സോളാർ വേലി, ആദിവാസി ഊര് ഏകോപനം",
+        duty: "Handles immediate wildlife conflict response, boundary patrol, encroachment reporting & ex-gratia spot verification.",
+        dutyMl: "വന്യജീവി സംഘർഷ അടിയന്തര ഇടപെടൽ, അതിർത്തി സംരക്ഷണം, നഷ്ടപരിഹാര പരിശോധന എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
+        helpline: "1800-425-4733 (24x7 Kerala Forest & Wildlife Helpline)",
+        portalLabel: "Kerala Forest Portal",
+        portalLabelMl: "കേരള വനം വകുപ്പ് പോർട്ടൽ",
+        portalUrl: "https://forest.kerala.gov.in/",
+      },
+      {
+        tier: "Level 2 · Forest Division & STDD",
+        tierMl: "തലം 2 · DFO & പട്ടികവർഗ വികസന ഓഫീസർ",
+        role: `Divisional Forest Officer (DFO / Wildlife Warden) & ITDP Tribal Development Officer`,
+        roleMl: "ഡിവിഷണൽ ഫോറസ്റ്റ് ഓഫീസർ (DFO) & ITDP ട്രൈബൽ ഡെവലപ്മെന്റ് ഓഫീസർ",
+        incumbent: null,
+        incumbentNote: "Statutory SPIO for forest division works, EFL notices & STDD welfare funds",
+        incumbentNoteMl: "വനമേഖല പ്രവൃത്തികൾ, EFL നോട്ടീസ്, STDD ഫണ്ടുകൾ എന്നിവയുടെ SPIO",
+        duty: "Approves hanging solar fences/trenches, processes wildlife compensation, executes eviction orders & STDD infrastructure.",
+        dutyMl: "സോളാർ വേലി/കിടങ്ങ് നിർമാണം, നഷ്ടപരിഹാര വിതരണം, കയ്യേറ്റ ഒഴിപ്പിക്കൽ, ആദിവാസി ക്ഷേമ പദ്ധതികൾ നടപ്പാക്കുന്നു.",
+        helpline: "1800-425-4733 (Forest) · 1077 (DDMA)",
+        portalLabel: "STDD Kerala Portal",
+        portalLabelMl: "പട്ടികവർഗ വികസന വകുപ്പ് (STDD)",
+        portalUrl: "https://stdd.kerala.gov.in/",
+      },
+      dcNode,
+      {
+        tier: "Level 4 · State Forest Head (HoFF)",
+        tierMl: "തലം 4 · ചീഫ് ഫോറസ്റ്റ് കൺസർവേറ്റർ (PCCF)",
+        role: "Principal Chief Conservator of Forests (HoFF) & Chief Wildlife Warden, Kerala",
+        roleMl: "പ്രിൻസിപ്പൽ ചീഫ് കൺസർവേറ്റർ ഓഫ് ഫോറസ്റ്റ്സ് (HoFF) & ചീഫ് വൈൽഡ്‌ലൈഫ് വാർഡൻ",
+        incumbent: "Forest Headquarters — Vazhuthacaud, Thiruvananthapuram",
+        incumbentMl: "വനം ആസ്ഥാനം — വഴുതക്കാട്, തിരുവനന്തപുരം",
+        duty: "Statewide command for 11,521 km² forest land, Wildlife Protection Act orders, ESZ notifications & KSDMA conflict disaster response.",
+        dutyMl: "11,521 ച.കി.മീ വനഭൂമി, വന്യജീവി സംരക്ഷണ ഉത്തരവുകൾ, ESZ വിജ്ഞാപനം, ദുരന്തനിവാരണ ഏകോപനം എന്നിവ നിയന്ത്രിക്കുന്നു.",
+        officeEmail: "pccf.for@kerala.gov.in",
+        helpline: "1800-425-4733 (Toll-Free 24x7)",
+        portalLabel: "Kerala Forest HQ",
+        portalLabelMl: "വനം ആസ്ഥാനം പോർട്ടൽ",
+        portalUrl: "https://forest.kerala.gov.in/",
       },
     ];
   }
@@ -130,7 +249,7 @@ export function resolveAccountabilityChain(
   if (entity.kind === "pwd-road") {
     return [
       {
-        tier: "Tier 1 · Road Section & DLP",
+        tier: "Level 1 · Road Section & DLP",
         tierMl: "തലം 1 · PWD സെക്ഷൻ & കരാറുകാരൻ",
         role: "PWD Assistant Engineer (Section Office) & DLP Contractor",
         roleMl: "PWD അസിസ്റ്റന്റ് എൻജിനീയർ & DLP കരാറുകാരൻ",
@@ -140,13 +259,17 @@ export function resolveAccountabilityChain(
             ? scrubPiiText(dlp.sectionOffice)
             : null,
         incumbentNote: dlp?.dlpEndDate ? `Active warranty through ${dlp.dlpEndDate}` : "Live lookup from Kerala PWD iROADS register",
+        incumbentNoteMl: dlp?.dlpEndDate ? `${dlp.dlpEndDate} വരെ സൗജന്യ അറ്റകുറ്റപ്പണി വാറന്റി` : "കേരള PWD iROADS രജിസ്റ്ററിൽ നിന്നുള്ള തത്സമയ വിവരം",
         duty: "Directly inspects road surface, enforces free pothole repair during DLP warranty & logs PWD4U tickets.",
         dutyMl: "റോഡ് പരിശോധനയും DLP കാലയളവിൽ സൗജന്യ കുഴി അടയ്ക്കലും ഉറപ്പാക്കുന്ന നേരിട്ടുള്ള ചുമതല.",
+        officeEmail: dlp?.officeEmail && /(?:gov|nic)\.in$/i.test(dlp.officeEmail) ? dlp.officeEmail : undefined,
+        helpline: "1800-425-7771 (PWD Toll-Free / PWD4U)",
         portalLabel: "Kerala PWD RMMS Citizen",
+        portalLabelMl: "കേരള PWD RMMS പോർട്ടൽ",
         portalUrl: "https://pwdrmms.kerala.gov.in/citizen/",
       },
       {
-        tier: "Tier 2 · Sub-Division & Division",
+        tier: "Level 2 · Sub-Division & Division",
         tierMl: "തലം 2 · സബ്-ഡിവിഷൻ & ഡിവിഷൻ",
         role: "Assistant Executive Engineer (AEE) & Executive Engineer (EE, SPIO)",
         roleMl: "അസിസ്റ്റന്റ് എക്സിക്യൂട്ടീവ് എൻജിനീയർ & എക്സിക്യൂട്ടീവ് എൻജിനീയർ (SPIO)",
@@ -154,21 +277,26 @@ export function resolveAccountabilityChain(
           ? scrubPiiText([dlp?.subDivision, dlp?.division].filter(Boolean).join(" / "))
           : null,
         incumbentNote: "Approves PRICE 3.0 measurements, running bills & contractor blacklisting",
+        incumbentNoteMl: "PRICE 3.0 അളവുകൾ, ബിൽ അനുമതി, കരാറുകാരുടെ നടപടികൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നു",
         duty: "Supervises division road works, verifies bitumen quality tests & responds to State RTI Sec. 6(1) requests.",
         dutyMl: "ഡിവിഷൻ തല റോഡ് ഗുണനിലവാര പരിശോധനയും ബിൽ അനുമതിയും വിവരാവകാശ മറുപടിയും നൽകുന്നു.",
         portalLabel: "PRICE 3.0 PWD Dashboard",
+        portalLabelMl: "PRICE 3.0 ഡാഷ്‌ബോർഡ്",
         portalUrl: "https://price.kerala.gov.in/price3_pmu/inner_dashboard.htm",
       },
       {
-        tier: "Tier 3 · State PWD Chief",
+        tier: "Level 3 · State PWD Chief",
         tierMl: "തലം 3 · സംസ്ഥാന ചീഫ് എൻജിനീയർ",
         role: "Chief Engineer (PWD Roads) & Secretary, Public Works Department",
-        roleMl: "ചീഫ് എൻജിനീയർ (പൊതുമരാമത്ത് നിരത്തുകൾ) & പൊതുമരാമത്ത് സെക്രട്ടറി",
+        roleMl: "ചീഫ് എൻജിനീയർ (PWD റോഡ്സ്) & പൊതുമരാമത്ത് സെക്രട്ടറി",
         incumbent: null,
         incumbentNote: "State headquarters — Museum, Thiruvananthapuram",
+        incumbentNoteMl: "സംസ്ഥാന ആസ്ഥാനം — മ്യൂസിയം, തിരുവനന്തപുരം",
         duty: "Controls statewide ₹7,527 Cr transport/roads budget, statewide maintenance policy & vigilance escalation.",
-        dutyMl: "സംസ്ഥാനത്തെ റോഡ് ബജറ്റും അറ്റകുറ്റപ്പണി നയവും വിജിലൻസ് അന്വേഷണവും നിയന്ത്രിക്കുന്നു.",
+        dutyMl: "സംസ്ഥാനതല റോഡ് ബജറ്റും അറ്റകുറ്റപ്പണി നയവും വിജിലൻസ് പരിശോധനയും നിയന്ത്രിക്കുന്നു.",
+        helpline: "1076 (CMO Grievance)",
         portalLabel: "Kerala PWD Portal",
+        portalLabelMl: "കേരള PWD പോർട്ടൽ",
         portalUrl: "https://pwd.kerala.gov.in/",
       },
     ];
@@ -178,27 +306,32 @@ export function resolveAccountabilityChain(
     const spv = entity.kind === "kiifb-project" ? entity.spv || entity.department : entity.contractor || "KRFB / PWD SPV";
     return [
       {
-        tier: "Tier 1 · Executing SPV",
+        tier: "Level 1 · Executing SPV",
         tierMl: "തലം 1 · നിർവഹണ ഏജൻസി (SPV)",
         role: "Project Director / Executive Engineer (SPV)",
         roleMl: "പ്രോജക്ട് ഡയറക്ടർ / എക്സിക്യൂട്ടീവ് എൻജിനീയർ (SPV)",
         incumbent: spv ? scrubPiiText(spv) : null,
         incumbentNote: "Agency responsible for tendering, land handover & physical construction",
+        incumbentNoteMl: "ടെൻഡർ, ഭൂമി കൈമാറ്റം, നേരിട്ടുള്ള നിർമാണം എന്നിവയുടെ ചുമതലയുള്ള ഏജൻസി",
         duty: "Tenders work, supervises contractor milestones, certifies physical progress & fixes site delays.",
         dutyMl: "ടെൻഡർ, കരാർ മേൽനോട്ടം, നിർമാണ പുരോഗതി പരിശോധന എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
         portalLabel: "KIIFB GIS Tracker",
+        portalLabelMl: "കിഫ്ബി GIS ട്രാക്കർ",
         portalUrl: "https://gis.kiifb.org/",
       },
       {
-        tier: "Tier 2 · Funding & Inspection",
+        tier: "Level 2 · Funding & Inspection",
         tierMl: "തലം 2 · കിഫ്ബി (KIIFB) & പരിശോധന",
         role: "Chief Executive Officer (CEO) & Technical Inspection Wing (TIW), KIIFB",
-        roleMl: "കിഫ്ബി സി.ഇ.ഒ & സാങ്കേതിക പരിശോധന വിഭാഗം",
+        roleMl: "കിഫ്ബി സി.ഇ.ഒ & സാങ്കേതിക പരിശോധനാ വിഭാഗം",
         incumbent: "Kerala Infrastructure Investment Fund Board (KIIFB)",
+        incumbentMl: "കേരള ഇൻഫ്രാസ്ട്രക്ചർ ഇൻവെസ്റ്റ്മെന്റ് ഫണ്ട് ബോർഡ് (കിഫ്ബി)",
         incumbentNote: "Statutory body chaired by Chief Minister & Finance Minister (Vice-Chair)",
+        incumbentNoteMl: "മുഖ്യമന്ത്രി ചെയർമാനും ധനമന്ത്രി വൈസ് ചെയർമാനുമായ നിയമപരമായ ബോർഡ്",
         duty: "Appraises DPRs, releases milestone payments directly to contractors & audits construction quality.",
-        dutyMl: "ഡി.പി.ആർ പരിശോധന, ഓരോ ഘട്ടത്തിലുമുള്ള തുക വിതരണം, ഗുണനിലവാര പരിശോധന എന്നിവ നടത്തുന്നു.",
+        dutyMl: "ഡി.പി.ആർ പരിശോധന, ഘട്ടം ഘട്ടമായുള്ള ഫണ്ട് വിതരണം, ഗുണനിലവാര ഓഡിറ്റ് എന്നിവ നടത്തുന്നു.",
         portalLabel: "KIIFB Official Portal",
+        portalLabelMl: "കിഫ്ബി ഔദ്യോഗിക പോർട്ടൽ",
         portalUrl: "https://kiifb.org/",
       },
       dcNode,
@@ -208,25 +341,30 @@ export function resolveAccountabilityChain(
   if (entity.kind === "dam" && entity.isMullaperiyar) {
     return [
       {
-        tier: "Tier 1 · Inter-State Operation",
+        tier: "Level 1 · Inter-State Operation",
         tierMl: "തലം 1 · അണക്കെട്ട് നടത്തിപ്പ്",
         role: "Executive Engineer (Periyar Dam Special Division, TN WRD) & Kerala Liaison",
         roleMl: "എക്സിക്യൂട്ടീവ് എൻജിനീയർ (പെരിയാർ ഡാം ഡിവിഷൻ) & കേരള നിരീക്ഷണ സംഘം",
         incumbent: "TN Water Resources Dept. & Kerala Irrigation Dept. Joint Monitoring",
+        incumbentMl: "തമിഴ്‌നാട് ജലവിഭവ വകുപ്പും കേരള ജലസേചന വകുപ്പും സംയുക്ത നിരീക്ഷണം",
         duty: "Records hourly water levels (SC cap 142 ft), maintains instrumentation & executes CWC rule-curve gate openings.",
-        dutyMl: "ഓരോ മണിക്കൂറിലും ജലനിരപ്പ് അളന്ന് രേഖപ്പെടുത്തുകയും കേന്ദ്ര ജല കമ്മീഷൻ സുരക്ഷാ പരിധി (Rule Curve) നടപ്പാക്കുകയും ചെയ്യുന്നു.",
+        dutyMl: "മണിക്കൂർ തോറുമുള്ള ജലനിരപ്പ് രേഖപ്പെടുത്തലും സി.ഡബ്ല്യു.സി റൂൾ കർവ് നടപ്പാക്കലും.",
+        helpline: "1070 (KSDMA State) · 1077 (Idukki Control Room)",
         portalLabel: "KSDMA Live Dam Bulletin",
+        portalLabelMl: "KSDMA അണക്കെട്ട് ബുള്ളറ്റിൻ",
         portalUrl: "https://sdma.kerala.gov.in/dam-water-level/",
       },
       {
-        tier: "Tier 2 · Statutory Safety Authority",
+        tier: "Level 2 · Statutory Safety Authority",
         tierMl: "തലം 2 · ദേശീയ അണക്കെട്ട് സുരക്ഷാ അതോറിറ്റി",
         role: "National Dam Safety Authority (NDSA) & Supervisory Committee",
-        roleMl: "ദേശീയ അണക്കെട്ട് സുരക്ഷാ അതോറിറ്റി (NDSA) & മേൽനോട്ട സമിതി",
+        roleMl: "നാഷണൽ ഡാം സേഫ്റ്റി അതോറിറ്റി (NDSA) & മേൽനോട്ട സമിതി",
         incumbent: "Statutory Committee under Dam Safety Act, 2021 (MoJS / CWC)",
+        incumbentMl: "ഡാം സുരക്ഷാ നിയമം 2021 പ്രകാരമുള്ള കേന്ദ്ര മേൽനോട്ട സമിതി",
         duty: "Enforces Supreme Court orders (2014 & 2022), approves safety inspections & resolves TN–KL inter-state disputes.",
-        dutyMl: "2021 ലെ അണക്കെട്ട് സുരക്ഷാ നിയമവും സുപ്രീം കോടതി ഉത്തരവുകളും നടപ്പാക്കുന്ന കേന്ദ്ര സമിതി.",
+        dutyMl: "2021-ലെ ഡാം സുരക്ഷാ നിയമവും സുപ്രീം കോടതി ഉത്തരവുകളും നടപ്പാക്കുന്ന കേന്ദ്ര സമിതി.",
         portalLabel: "Ministry of Jal Shakti",
+        portalLabelMl: "കേന്ദ്ര ജലശക്തി മന്ത്രാലയം",
         portalUrl: "https://jalshakti-dowr.gov.in/",
       },
       dcNode,
@@ -236,19 +374,20 @@ export function resolveAccountabilityChain(
   if (entity.kind === "maritime") {
     return [
       {
-        tier: "Tier 1 · Terminal / Port Office",
+        tier: "Level 1 · Terminal / Port Office",
         tierMl: "തലം 1 · തുറമുഖം / ബോട്ട് ജെട്ടി ഓഫീസ്",
         role: "Port Conservator / Terminal Operations Officer",
-        roleMl: "തുറമുഖ കൺസർവേറ്റർ / ടെർമിനൽ ഓഫീസർ",
+        roleMl: "പോർട്ട് കൺസർവേറ്റർ / ടെർമിനൽ ഓഫീസർ",
         incumbent: scrubPiiText(entity.authority),
         duty: "Manages daily vessel berthing, ferry safety, lifejackets, jetty upkeep & harbour traffic notices.",
-        dutyMl: "ബോട്ട്-കപ്പൽ സുരക്ഷ, ജെട്ടി പരിപാലനം, ദിവസേനയുള്ള സർവീസ് നിയന്ത്രണം.",
+        dutyMl: "ബോട്ട്/കപ്പൽ സുരക്ഷ, ജെട്ടി പരിപാലനം, ദൈനംദിന സർവീസ് നിയന്ത്രണം.",
         portalLabel: "Official Port / Transit Portal",
+        portalLabelMl: "തുറമുഖ / ജലഗതാഗത പോർട്ടൽ",
         portalUrl: entity.sourceUrl,
       },
       {
-        tier: "Tier 2 · Maritime / Transport Authority",
-        tierMl: "തലം 2 · തുറമുഖ വകുപ്പ് / ജലഗതാഗത വകുപ്പ്",
+        tier: "Level 2 · Maritime / Transport Authority",
+        tierMl: "തലം 2 · മാരിടൈം ബോർഡ് / ജലഗതാഗത വകുപ്പ്",
         role:
           entity.subKind === "water-metro"
             ? "Managing Director, Kochi Water Metro Ltd (KMRL)"
@@ -260,12 +399,14 @@ export function resolveAccountabilityChain(
             ? "മാനേജിംഗ് ഡയറക്ടർ, കൊച്ചി വാട്ടർ മെട്രോ (KMRL)"
             : entity.subKind === "jetty"
               ? "ഡയറക്ടർ, സംസ്ഥാന ജലഗതാഗത വകുപ്പ് (SWTD)"
-              : "തുറമുഖ വകുപ്പ് മേധാവി / കൊച്ചിൻ പോർട്ട് അതോറിറ്റി",
+              : "കേരള മാരിടൈം ബോർഡ് / കൊച്ചിൻ പോർട്ട് അതോറിറ്റി",
         incumbent: null,
-        incumbentNote: "Subject to RTI Act 2005 for tariffs, safety audits & dredging contracts",
+        incumbentNote: "Oversees public maritime tariffs, vessel safety audits & coastal navigation",
+        incumbentNoteMl: "ബോട്ട്/കപ്പൽ സുരക്ഷാ ഓഡിറ്റുകളും തുറമുഖ വികസനവും നിയന്ത്രിക്കുന്നു",
         duty: "Oversees public maritime infrastructure, coastal safety alerts (INCOIS / Coast Guard) & ferry procurement.",
-        dutyMl: "തുറമുഖ വികസനം, ആഴം കൂട്ടൽ (Dredging) കരാറുകൾ, തീരദേശ സുരക്ഷാ ഏകോപനം എന്നിവ നിർവഹിക്കുന്നു.",
+        dutyMl: "തുറമുഖ വികസനം, ഡ്രഡ്ജിംഗ് കരാറുകൾ, തീരദേശ സുരക്ഷാ ഏകോപനം എന്നിവ നിർവഹിക്കുന്നു.",
         portalLabel: "Kerala Maritime Board",
+        portalLabelMl: "കേരള മാരിടൈം ബോർഡ്",
         portalUrl: "https://keralamaritimeboard.org/",
       },
       dcNode,
@@ -275,25 +416,29 @@ export function resolveAccountabilityChain(
   if (entity.kind === "airport" || entity.kind === "aircraft") {
     return [
       {
-        tier: "Tier 1 · Airport / ATC Operations",
+        tier: "Level 1 · Airport / ATC Operations",
         tierMl: "തലം 1 · വിമാനത്താവള & ATC നിയന്ത്രണം",
         role: entity.kind === "airport" ? `Airport Director / MD, ${entity.name}` : "Air Traffic Control (ATC — Airports Authority of India)",
-        roleMl: "വിമാനത്താവള ഡയറക്ടർ / വ്യോമഗതാഗത നിയന്ത്രണ വിഭാഗം (ATC - AAI)",
+        roleMl: "എയർപോർട്ട് ഡയറക്ടർ / എയർ ട്രാഫിക് കൺട്രോൾ (AAI)",
         incumbent: entity.kind === "airport" ? scrubPiiText(entity.category) : "Airports Authority of India (Southern Region)",
+        incumbentMl: entity.kind === "airport" ? (entity.nameMl || entity.name) : "എയർപോർട്ട്സ് അതോറിറ്റി ഓഫ് ഇന്ത്യ (AAI)",
         duty: "Manages airspace separation, runway safety, passenger facilities & airport noise/land coordination.",
         dutyMl: "വ്യോമഗതാഗത നിയന്ത്രണം, റൺവേ സുരക്ഷ, യാത്രക്കാരുടെ സൗകര്യങ്ങൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നു.",
         portalLabel: "Airports Authority of India",
+        portalLabelMl: "എയർപോർട്ട് അതോറിറ്റി പോർട്ടൽ",
         portalUrl: entity.kind === "airport" ? entity.sourceUrl : "https://www.aai.aero/",
       },
       {
-        tier: "Tier 2 · Aviation Safety Regulator",
+        tier: "Level 2 · Aviation Safety Regulator",
         tierMl: "തലം 2 · വ്യോമയാന സുരക്ഷാ അതോറിറ്റി",
         role: "Directorate General of Civil Aviation (DGCA) & Ministry of Civil Aviation",
-        roleMl: "വ്യോമയാന മന്ത്രാലയവും സിവിൽ ഏവിയേഷൻ ഡയറക്ടറേറ്റും (DGCA)",
-        incumbent: "Government of India (Central RTI Portal)",
+        roleMl: "ഡയറക്ടറേറ്റ് ജനറൽ ഓഫ് സിവിൽ ഏവിയേഷൻ (DGCA)",
+        incumbent: "Government of India (Civil Aviation)",
+        incumbentMl: "കേന്ദ്ര വ്യോമയാന മന്ത്രാലയം (DGCA / AirSewa)",
         duty: "Enforces civil aviation safety rules, airline passenger rights (AirSewa) & incident investigations.",
         dutyMl: "വ്യോമയാന സുരക്ഷാ മാനദണ്ഡങ്ങളും യാത്രക്കാരുടെ അവകാശങ്ങളും (AirSewa) നിയന്ത്രിക്കുന്നു.",
         portalLabel: "DGCA / AirSewa",
+        portalLabelMl: "DGCA / എയർസേവ",
         portalUrl: "https://www.dgca.gov.in/",
       },
     ];
@@ -302,38 +447,45 @@ export function resolveAccountabilityChain(
   if (entity.kind === "nhai-highway") {
     return [
       {
-        tier: "Tier 1 · NHAI Project Unit (PIU)",
+        tier: "Level 1 · NHAI Project Unit (PIU)",
         tierMl: "തലം 1 · NHAI പ്രോജക്ട് ഡയറക്ടർ (PIU)",
         role: `Project Director (PIU — ${entity.routeCode})`,
         roleMl: `പ്രോജക്ട് ഡയറക്ടർ (NHAI PIU — ${entity.routeCode})`,
         incumbent: scrubPiiText(entity.authority),
         incumbentNote: "24x7 National Highway Emergency & Service Road Helpline: 1033",
+        incumbentNoteMl: "24x7 ദേശീയപാത അടിയന്തര & സർവീസ് റോഡ് ഹെൽപ്‌ലൈൻ: 1033",
         duty: "Supervises 6-lane construction packages, service roads, drainage, underpasses & concessionaire safety.",
         dutyMl: "ആറുവരി പാത നിർമാണം, സർവീസ് റോഡ്, ഓടകൾ, അടിപ്പാത സുരക്ഷ എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
+        helpline: "1033 (24x7 NHAI Toll-Free Helpline)",
         portalLabel: "NHAI Official Portal",
+        portalLabelMl: "NHAI ഔദ്യോഗിക പോർട്ടൽ",
         portalUrl: "https://nhai.gov.in/",
       },
       {
-        tier: "Tier 2 · Regional Office Kerala",
+        tier: "Level 2 · Regional Office Kerala",
         tierMl: "തലം 2 · NHAI റീജിയണൽ ഓഫീസ് കേരള",
         role: "Regional Officer (NHAI Kerala, Thiruvananthapuram) & Land Acquisition Special Deputy Collector",
         roleMl: "NHAI റീജിയണൽ ഓഫീസർ (തിരുവനന്തപുരം) & ഭൂമി ഏറ്റെടുക്കൽ ഡെപ്യൂട്ടി കളക്ടർ",
         incumbent: null,
         incumbentNote: "Coordinates NHAI packages with Kerala's 25% land acquisition share",
+        incumbentNoteMl: "കേരളത്തിന്റെ 25% ഭൂമി ഏറ്റെടുക്കൽ വിഹിതവും NHAI പാക്കേജുകളും ഏകോപിപ്പിക്കുന്നു",
         duty: "Resolves package delays, toll fee notifications & land-acquisition compensation disputes.",
         dutyMl: "നിർമാണ കാലതാമസം, ടോൾ നിരക്ക്, ഭൂമി ഏറ്റെടുക്കൽ നഷ്ടപരിഹാരം എന്നിവ ഏകോപിപ്പിക്കുന്നു.",
         portalLabel: "MoRTH / Central RTI",
+        portalLabelMl: "കേന്ദ്ര RTI പോർട്ടൽ",
         portalUrl: "https://rtionline.gov.in/",
       },
       {
-        tier: "Tier 3 · Union Ministry",
+        tier: "Level 3 · Union Ministry",
         tierMl: "തലം 3 · കേന്ദ്ര ഉപരിതല ഗതാഗത മന്ത്രാലയം",
         role: "Secretary, Ministry of Road Transport & Highways (MoRTH, Govt. of India)",
         roleMl: "സെക്രട്ടറി, കേന്ദ്ര റോഡ് ഗതാഗത & ദേശീയപാത മന്ത്രാലയം (MoRTH)",
         incumbent: "Government of India (Central RTI Sec. 6(1))",
+        incumbentMl: "കേന്ദ്ര സർക്കാർ (MoRTH)",
         duty: "Approves Bharatmala / National Highway capital sanctions, DPR modifications & national highway safety audits.",
         dutyMl: "ദേശീയപാത ബജറ്റ്, ഡി.പി.ആർ ഭേദഗതികൾ, സുരക്ഷാ ഓഡിറ്റുകൾ എന്നിവ അംഗീകരിക്കുന്നു.",
         portalLabel: "MoRTH Portal",
+        portalLabelMl: "MoRTH പോർട്ടൽ",
         portalUrl: "https://morth.nic.in/",
       },
     ];
@@ -342,25 +494,29 @@ export function resolveAccountabilityChain(
   if (entity.kind === "ksrtc") {
     return [
       {
-        tier: "Tier 1 · Depot / Unit Officer",
+        tier: "Level 1 · Depot / Unit Officer",
         tierMl: "തലം 1 · KSRTC ഡിപ്പോ ഓഫീസർ (ATO)",
         role: `Assistant Transport Officer (ATO), ${entity.name}`,
-        roleMl: `അസിസ്റ്റന്റ് ട്രാൻസ്പോർട്ട് ഓഫീസർ (ATO) — ${entity.district}`,
+        roleMl: `അസിസ്റ്റന്റ് ട്രാൻസ്പോർട്ട് ഓഫീസർ (ATO) — ${formatDistrictMl(entity.district)}`,
         incumbent: "KSRTC / KSRTC-SWIFT Unit Office",
+        incumbentMl: "KSRTC / KSRTC-സ്വിഫ്റ്റ് യൂണിറ്റ് ഓഫീസ്",
         duty: "Controls daily trip schedules, bus dispatch, driver rosters, station upkeep & commuter grievances.",
-        dutyMl: "ദിവസേനയുള്ള ബസ് സമയക്രമം, സർവീസ് ക്രമീകരണം, സ്റ്റാൻഡ് പരിപാലനം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
+        dutyMl: "പ്രതിദിന ബസ് ഷെഡ്യൂളുകൾ, സർവീസ് മുടക്കം, സ്റ്റാൻഡ് പരിപാലനം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
         portalLabel: "KSRTC Swift Portal",
+        portalLabelMl: "KSRTC സ്വിഫ്റ്റ് പോർട്ടൽ",
         portalUrl: "https://onlineksrtcswift.com/",
       },
       {
-        tier: "Tier 2 · KSRTC Headquarters",
+        tier: "Level 2 · KSRTC Headquarters",
         tierMl: "തലം 2 · KSRTC ചെയർമാൻ & എം.ഡി",
         role: "Chairman & Managing Director (CMD), KSRTC (Transport Bhavan, TVM)",
         roleMl: "ചെയർമാൻ & മാനേജിംഗ് ഡയറക്ടർ (CMD), KSRTC",
         incumbent: "Kerala State Road Transport Corporation",
+        incumbentMl: "കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപറേഷൻ",
         duty: "Manages statewide fleet procurement, subsidy utilization, Swift operations & depot modernization.",
         dutyMl: "ബസ് വാങ്ങൽ, സർക്കാർ ധനസഹായ വിനിയോഗം, സ്വിഫ്റ്റ് പ്രവർത്തനങ്ങൾ എന്നിവ നിയന്ത്രിക്കുന്നു.",
         portalLabel: "KSRTC Official",
+        portalLabelMl: "KSRTC വെബ്സൈറ്റ്",
         portalUrl: "https://www.keralartc.com/",
       },
       dcNode,
@@ -370,7 +526,7 @@ export function resolveAccountabilityChain(
   if (entity.kind === "public-industry") {
     return [
       {
-        tier: "Tier 1 · Facility / PSU Management",
+        tier: "Level 1 · Facility / PSU Management",
         tierMl: "തലം 1 · സ്ഥാപന / പ്ലാന്റ് മേധാവി",
         role:
           entity.subKind === "waste"
@@ -378,8 +534,8 @@ export function resolveAccountabilityChain(
             : "Managing Director / Park Manager (PSU / KINFRA / KSIDC)",
         roleMl:
           entity.subKind === "waste"
-            ? "ആരോഗ്യ വിഭാഗം ഓഫീസർ / മാലിന്യ പ്ലാന്റ് എൻജിനീയർ"
-            : "മാനേജിംഗ് ഡയറക്ടർ / വ്യവസായ പാർക്ക് മേധാവി",
+            ? "ഹെൽത്ത് ഓഫീസർ / മാലിന്യ പ്ലാന്റ് എൻജിനീയർ"
+            : "മാനേജിംഗ് ഡയറക്ടർ / ഇൻഡസ്ട്രിയൽ പാർക്ക് മാനേജർ",
         incumbent: scrubPiiText(entity.authority),
         duty:
           entity.subKind === "waste"
@@ -387,13 +543,14 @@ export function resolveAccountabilityChain(
             : "Manages public capital assets, factory production, employee welfare & annual statutory audit filings.",
         dutyMl:
           entity.subKind === "waste"
-            ? "മാലിന്യം തരംതിരിക്കൽ, പ്ലാന്റ് സുരക്ഷ, മലിനജല സംസ്കരണം എന്നിവ നിർവഹിക്കുന്നു."
-            : "പൊതുമേഖല സ്ഥാപനത്തിന്റെ പ്രവർത്തനവും വാർഷിക ഓഡിറ്റ് കണക്കുകളും കൈകാര്യം ചെയ്യുന്നു.",
+            ? "മാലിന്യ വേർതിരിക്കൽ, സംസ്കരണ പ്ലാന്റ് സുരക്ഷ, ലീച്ചേറ്റ് നിയന്ത്രണം എന്നിവ നിർവഹിക്കുന്നു."
+            : "പൊതുമേഖലാ സ്ഥാപനത്തിന്റെ പ്രവർത്തനവും വാർഷിക ഓഡിറ്റ് കണക്കുകളും കൈകാര്യം ചെയ്യുന്നു.",
         portalLabel: "Primary Agency Portal",
+        portalLabelMl: "ഔദ്യോഗിക ഏജൻസി പോർട്ടൽ",
         portalUrl: entity.sourceUrl,
       },
       {
-        tier: "Tier 2 · Environmental & Fiscal Oversight",
+        tier: "Level 2 · Environmental & Fiscal Oversight",
         tierMl: "തലം 2 · മലിനീകരണ നിയന്ത്രണ ബോർഡ് & ഓഡിറ്റ്",
         role:
           entity.subKind === "waste"
@@ -402,9 +559,10 @@ export function resolveAccountabilityChain(
         roleMl:
           entity.subKind === "waste"
             ? "ശുചിത്വ മിഷൻ & കേരള മലിനീകരണ നിയന്ത്രണ ബോർഡ് (KSPCB)"
-            : "പൊതുമേഖല പുനഃസംഘടന ബോർഡ് (BPT) & സി.എ.ജി ഓഡിറ്റ്",
+            : "പൊതുമേഖലാ പുനഃസംഘടനാ ബോർഡ് (BPT) & സി.എ.ജി ഓഡിറ്റ്",
         incumbent: null,
         incumbentNote: "Publishes annual PSU profit/loss review & environmental consent status",
+        incumbentNoteMl: "വാർഷിക PSU ലാഭ-നഷ്ട അവലോകനവും മലിനീകരണ നിയന്ത്രണ അനുമതികളും പ്രസിദ്ധീകരിക്കുന്നു",
         duty:
           entity.subKind === "waste"
             ? "Audits municipal solid waste compliance, air/water emissions & Suchitwa Mission grants."
@@ -412,8 +570,9 @@ export function resolveAccountabilityChain(
         dutyMl:
           entity.subKind === "waste"
             ? "മാലിന്യ സംസ്കരണ നിലവാരവും മലിനീകരണ നിയന്ത്രണ അനുമതികളും പരിശോധിക്കുന്നു."
-            : "പൊതുമേഖല ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകളും നികുതിദായക നിക്ഷേപവും ഓഡിറ്റ് ചെയ്യുന്നു.",
+            : "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകളും നികുതിദായക നിക്ഷേപവും ഓഡിറ്റ് ചെയ്യുന്നു.",
         portalLabel: entity.subKind === "waste" ? "Suchitwa Mission" : "SPB Economic Review PSUs",
+        portalLabelMl: entity.subKind === "waste" ? "ശുചിത്വ മിഷൻ" : "സാമ്പത്തിക അവലോകനം",
         portalUrl:
           entity.subKind === "waste"
             ? "https://suchitwamission.org/"
@@ -426,20 +585,22 @@ export function resolveAccountabilityChain(
   if (entity.kind === "festival") {
     return [
       {
-        tier: "Tier 1 · Statutory Board / Committee",
+        tier: "Level 1 · Statutory Board / Committee",
         tierMl: "തലം 1 · ദേവസ്വം ബോർഡ് / സംഘാടക സമിതി",
         role: "Devaswom Commissioner / Secretary (Statutory SPIO)",
         roleMl: "ദേവസ്വം കമ്മീഷണർ / സെക്രട്ടറി (SPIO)",
         incumbent: scrubPiiText(entity.category),
         incumbentNote: "Accounts audited by Kerala State Audit Dept. & Kerala High Court Devaswom Bench",
+        incumbentNoteMl: "സംസ്ഥാന ഓഡിറ്റ് വകുപ്പും കേരള ഹൈക്കോടതി ദേവസ്വം ബെഞ്ചും കണക്കുകൾ ഓഡിറ്റ് ചെയ്യുന്നു",
         duty: "Manages statutory board funds, temple/civic maintenance works, public tenders & crowd amenities.",
         dutyMl: "നിയമപരമായ ദേവസ്വം/പൊതു ഫണ്ടുകളും ടെൻഡറുകളും ഭക്തജന/പൊതു സൗകര്യങ്ങളും നിയന്ത്രിക്കുന്നു.",
         portalLabel: "Official Board Portal",
+        portalLabelMl: "ബോർഡ് വെബ്സൈറ്റ്",
         portalUrl: entity.sourceUrl,
       },
       dcNode,
       {
-        tier: "Tier 4 · Judicial & State Audit",
+        tier: "Level 4 · Judicial & State Audit",
         tierMl: "തലം 4 · ഹൈക്കോടതി ദേവസ്വം ബെഞ്ച് & ഓഡിറ്റ്",
         role: "Kerala State Audit Dept. (KSAD) & High Court Devaswom Ombudsman",
         roleMl: "സംസ്ഥാന ഓഡിറ്റ് വകുപ്പ് & ഹൈക്കോടതി ദേവസ്വം ഓംബുഡ്സ്മാൻ",
@@ -447,12 +608,14 @@ export function resolveAccountabilityChain(
         duty: "Independently audits statutory Devaswom Board receipts, expenditures & gold/asset registers.",
         dutyMl: "ദേവസ്വം ബോർഡ് വരവ്-ചെലവ് കണക്കുകളും ആസ്തി രജിസ്റ്ററുകളും സ്വതന്ത്രമായി ഓഡിറ്റ് ചെയ്യുന്നു.",
         portalLabel: "Kerala High Court",
+        portalLabelMl: "കേരള ഹൈക്കോടതി",
         portalUrl: "https://hckerala.gov.in/",
       },
     ];
   }
 
   // Default chain for Taluk, University, AI Camera, Dam, Ecology, Landslide
+  const distMl = formatDistrictMl(entity.district || "Kerala");
   const firstRole =
     entity.kind === "taluk"
       ? `Tahsildar & Taluk Land Survey Officer, ${entity.name} Taluk`
@@ -468,33 +631,36 @@ export function resolveAccountabilityChain(
 
   const firstRoleMl =
     entity.kind === "taluk"
-      ? `${entity.name} താലൂക്ക് തഹസിൽദാർ & ഭൂസർവേ ഓഫീസർ`
+      ? `തഹസിൽദാർ & താലൂക്ക് ലാൻഡ് സർവേ ഓഫീസർ (${entity.name})`
       : entity.kind === "university"
-        ? `രജിസ്ട്രാർ (SPIO) & വൈസ് ചാൻസലർ, ${entity.nameMl || entity.name}`
+        ? `രജിസ്ട്രാർ (SPIO) & വൈസ് ചാൻസലർ (${entity.nameMl || entity.name})`
         : entity.kind === "ai-camera"
-          ? `റീജിയണൽ ട്രാൻസ്പോർട്ട് ഓഫീസർ (RTO) & മോട്ടോർ വാഹന വകുപ്പ്, ${entity.district || "കേരളം"}`
+          ? `റീജിയണൽ ട്രാൻസ്പോർട്ട് ഓഫീസർ (RTO) & MVD — ${distMl}`
           : entity.kind === "dam"
-            ? `അണക്കെട്ട് സുരക്ഷാ ഓഫീസർ & എക്സിക്യൂട്ടീവ് എൻജിനീയർ (${entity.source ?? "KSEB / ജലസേചന വകുപ്പ്"})`
+            ? `അണക്കെട്ട് സുരക്ഷാ ഓഫീസർ & എക്സിക്യൂട്ടീവ് എൻജിനീയർ (${entity.source ?? "KSEB"})`
             : entity.kind === "ecology"
-              ? `കൃഷി ഓഫീസർ / സോഷ്യൽ ഫോറസ്ട്രി ഓഫീസർ, ${entity.district}`
-              : `ജില്ലാ ജിയോളജിസ്റ്റ് & ദുരന്തനിവാരണ ഓഫീസർ (DDMA), ${entity.district}`;
+              ? `കൃഷി ഓഫീസർ / സോഷ്യൽ ഫോറസ്ട്രി ഓഫീസർ — ${distMl}`
+              : `ജില്ലാ ജിയോളജിസ്റ്റ് & DDMA ദുരന്തനിവാരണ ഓഫീസർ — ${distMl}`;
 
   return [
     {
-      tier: "Tier 1 · Responsible Office",
+      tier: "Level 1 · Responsible Office",
       tierMl: "തലം 1 · ചുമതലയുള്ള ഓഫീസ്",
       role: firstRole,
       roleMl: firstRoleMl,
       incumbent: null,
       incumbentNote: "Designated statutory office & SPIO under RTI Act 2005",
+      incumbentNoteMl: "വിവരാവകാശ നിയമം 2005 പ്രകാരം ചുമതലയുള്ള ഓഫീസും SPIO-യും",
       duty: "Primary frontline public servant accountable for records, field execution, safety & citizen grievances.",
       dutyMl: "രേഖകൾ, പ്രവൃത്തി നിർവഹണം, സുരക്ഷ, പൊതുജന പരാതി പരിഹാരം എന്നിവയുടെ പ്രാഥമിക ചുമതല.",
+      helpline: entity.kind === "dam" || entity.kind === "landslide" ? "1070 (KSDMA) · 1077 (District)" : undefined,
       portalLabel: "Official Portal",
+      portalLabelMl: "ഔദ്യോഗിക പോർട്ടൽ",
       portalUrl: entity.kind === "taluk" ? "https://entebhoomi.kerala.gov.in/" : entity.sourceUrl,
     },
     dcNode,
     {
-      tier: "Tier 4 · Appellate / RTI Oversight",
+      tier: "Level 4 · Appellate / RTI Oversight",
       tierMl: "തലം 4 · സംസ്ഥാന വിവരാവകാശ കമ്മീഷൻ",
       role: "State Department Secretary & Kerala State Information Commission",
       roleMl: "വകുപ്പ് സെക്രട്ടറി & കേരള സംസ്ഥാന വിവരാവകാശ കമ്മീഷൻ",
@@ -502,6 +668,7 @@ export function resolveAccountabilityChain(
       duty: "Handles second-appeal escalations if an SPIO denies public records beyond the 30-day statutory deadline.",
       dutyMl: "30 ദിവസത്തിനുള്ളിൽ വിവരാവകാശ മറുപടി ലഭിച്ചില്ലെങ്കിൽ അപ്പീൽ സമർപ്പിക്കേണ്ട പരമോന്നത അതോറിറ്റി.",
       portalLabel: "Kerala Info Commission",
+      portalLabelMl: "വിവരാവകാശ കമ്മീഷൻ",
       portalUrl: "https://rti.sic.kerala.gov.in/",
     },
   ];
@@ -515,11 +682,23 @@ interface AccountabilityTreeProps {
 }
 
 export function AccountabilityTree({ entity, dlp, summary, lang }: AccountabilityTreeProps) {
-  const [expandedAll, setExpandedAll] = useState(false);
-  const isMl = lang === "ml";
+  // Bottom-up array: index 0 = Frontline / Ward, index length-1 = Highest State/Union Authority
   const nodes = resolveAccountabilityChain(entity, dlp, summary);
-  const visibleNodes = expandedAll ? nodes : nodes.slice(0, 2);
-  const hiddenCount = Math.max(0, nodes.length - visibleNodes.length);
+  const entitySig = entity.kind === "pwd-road" ? `pwd-${entity.sectionId}` : `${entity.kind}-${entity.id}`;
+  const [selectedIdx, setSelectedIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedIdx(0);
+  }, [entitySig]);
+
+  const isMl = lang === "ml";
+  const safeIdx = Math.min(selectedIdx, Math.max(0, nodes.length - 1));
+  const activeNode = nodes[safeIdx]!;
+  const superiorNode = safeIdx < nodes.length - 1 ? nodes[safeIdx + 1] : null;
+  const subordinateNode = safeIdx > 0 ? nodes[safeIdx - 1] : null;
+
+  // Render Top-Down Visual Organigram (Highest Authority at Top -> Frontline Ward/Site at Bottom)
+  const topDownIndices = nodes.map((_, i) => nodes.length - 1 - i);
 
   const entityLabel =
     entity.kind === "ward"
@@ -539,7 +718,7 @@ export function AccountabilityTree({ entity, dlp, summary, lang }: Accountabilit
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
           <GitBranch className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          {isMl ? "ചുമതലയുള്ള പൊതുസേവക ശ്രേണി" : "Who Is Responsible (Accountability Chain)"}
+          {isMl ? "അധികാര ശ്രേണി (ഓർഗനിഗ്രാം) & കോൺടാക്ട്" : "Accountability Organigram & Official Contacts"}
         </span>
         <a
           href={updateUrl}
@@ -547,71 +726,164 @@ export function AccountabilityTree({ entity, dlp, summary, lang }: Accountabilit
           rel="noopener noreferrer"
           className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
         >
-          {isMl ? "മാറ്റം രേഖപ്പെടുത്തുക" : "Report transfer"}
+          {isMl ? "മാറ്റം റിപ്പോർട്ട്" : "Report transfer"}
           <ArrowUpRight className="h-3 w-3" />
         </a>
       </div>
 
-      {/* Architectural Visual Hierarchy Ladder — flat hairline connector rail */}
-      <ol className="relative m-0 list-none space-y-0 p-0 pl-4 before:absolute before:bottom-3 before:left-[5px] before:top-2 before:w-[1.5px] before:bg-[var(--border-strong)]">
-        {visibleNodes.map((node, idx) => (
-          <li key={`${node.tier}-${idx}`} className="relative pb-3 last:pb-0.5">
-            {/* Level Node Marker Dot */}
-            <span
-              aria-hidden="true"
-              className="absolute -left-4 top-1.5 h-[11px] w-[11px] rounded-full border-2 border-[var(--bg-surface)]"
-              style={{
-                backgroundColor:
-                  idx === 0 ? "var(--accent-primary)" : idx === 1 ? "var(--accent-earth-vivid)" : "var(--ink-muted)",
-              }}
-            />
-            <div className="space-y-0.5">
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {isMl ? node.tierMl : node.tier}
-                </span>
-                <a
-                  href={node.portalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                >
-                  <span>{node.portalLabel}</span>
-                  <ArrowUpRight className="h-2.5 w-2.5" />
-                </a>
-              </div>
-              <div className="text-[12.5px] font-semibold leading-snug text-[var(--ink-primary)]">
-                {isMl ? node.roleMl : node.role}
-              </div>
-              {node.incumbent && (
-                <div className="flex items-center gap-1 text-[11.5px] font-semibold text-[var(--accent-primary)]">
-                  <UserCheck className="h-3 w-3 shrink-0" />
-                  <span>{node.incumbent}</span>
+      {/* Interactive Top-Down Visual Organigram Diagram — click any box to inspect who is above & official contacts */}
+      <div
+        role="tree"
+        aria-label={isMl ? "അധികാര ശ്രേണി ഡയഗ്രം" : "Accountability organigram"}
+        className="flex flex-col items-center"
+      >
+        {topDownIndices.map((origIdx, visualPos) => {
+          const node = nodes[origIdx]!;
+          const isSelected = origIdx === safeIdx;
+          const isFrontline = origIdx === 0;
+          const incText = isMl ? (node.incumbentMl ?? node.incumbent) : node.incumbent;
+          return (
+            <div key={`${node.tier}-${origIdx}`} className="flex w-full flex-col items-center">
+              {visualPos > 0 && (
+                <div className="flex flex-col items-center py-0.5" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 16 16" className="text-[var(--border-strong)]">
+                    <line x1="8" y1="15" x2="8" y2="3" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M4.5 6.5 L8 2.5 L11.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </div>
               )}
-              {node.incumbentNote && (
-                <div className="text-[10.5px] text-[var(--ink-muted)]">{node.incumbentNote}</div>
-              )}
-              <p className="m-0 text-[11.5px] leading-snug text-[var(--ink-secondary)]">
-                {isMl ? node.dutyMl : node.duty}
-              </p>
+              <button
+                type="button"
+                role="treeitem"
+                aria-selected={isSelected}
+                onClick={() => setSelectedIdx(origIdx)}
+                className={`w-full rounded-[7px] border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                  isSelected
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[9.5px] font-bold uppercase tracking-wider ${
+                      isSelected ? "text-[var(--accent-primary)]" : "text-[var(--ink-muted)]"
+                    }`}
+                  >
+                    {isMl ? node.tierMl : node.tier}
+                  </span>
+                  {isFrontline && (
+                    <span className="rounded-[3px] bg-[var(--accent-earth-soft)] px-1.5 py-0.2 text-[9.5px] font-bold text-[var(--accent-earth)]">
+                      {isMl ? "നേരിട്ടുള്ള ചുമതല" : "Direct"}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-0.5 text-[11.5px] font-semibold leading-snug text-[var(--ink-primary)]">
+                  {isMl ? node.roleMl : node.role}
+                </div>
+                {incText && (
+                  <div className="mt-0.5 flex items-center gap-1 text-[10.5px] font-semibold text-[var(--accent-primary)]">
+                    <UserCheck className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{incText}</span>
+                  </div>
+                )}
+              </button>
             </div>
-          </li>
-        ))}
-      </ol>
+          );
+        })}
+      </div>
 
-      {hiddenCount > 0 && (
-        <button
-          type="button"
-          onClick={() => setExpandedAll(true)}
-          className="inline-flex items-center gap-1 border-0 bg-transparent p-0 text-[11.5px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
-        >
-          <ChevronDown className="h-3.5 w-3.5" />
-          {isMl
-            ? `ജില്ലാ & സംസ്ഥാന മേൽനോട്ടം കൂടി കാണുക (+${hiddenCount})`
-            : `Show District & State escalation chain (+${hiddenCount})`}
-        </button>
-      )}
+      {/* Selected Organigram Node: Who Is Above + Official Institutional Contacts & Member Directory */}
+      <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/60 p-2.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--border-hairline)] pb-1.5">
+          <span className="text-[11px] font-bold text-[var(--accent-primary)]">
+            {isMl ? activeNode.tierMl : activeNode.tier}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {superiorNode && (
+              <button
+                type="button"
+                onClick={() => setSelectedIdx(safeIdx + 1)}
+                className="inline-flex items-center gap-0.5 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
+              >
+                <ArrowUp className="h-3 w-3 text-[var(--accent-primary)]" />
+                <span>{isMl ? "മുകളിലുള്ള അധികാരി" : "Who is above"}</span>
+              </button>
+            )}
+            {subordinateNode && (
+              <button
+                type="button"
+                onClick={() => setSelectedIdx(safeIdx - 1)}
+                className="inline-flex items-center gap-0.5 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[10.5px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
+              >
+                <ArrowDown className="h-3 w-3 text-[var(--ink-muted)]" />
+                <span>{isMl ? "കീഴിലുള്ള ഓഫീസ്" : "Reports below"}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <p className="m-0 text-[11.5px] leading-snug text-[var(--ink-secondary)]">
+          {isMl ? activeNode.dutyMl : activeNode.duty}
+        </p>
+
+        {(isMl ? activeNode.incumbentNoteMl : activeNode.incumbentNote) && (
+          <div className="text-[10.5px] text-[var(--ink-muted)]">
+            {isMl ? activeNode.incumbentNoteMl : activeNode.incumbentNote}
+          </div>
+        )}
+
+        {/* Official Institutional Contacts (DPDP Act 2023 Compliant — *.gov.in / *.nic.in & Public Helplines Only) */}
+        <div className="space-y-1 text-[11px]">
+          {activeNode.officeEmail && (
+            <div className="flex items-center gap-1.5 text-[var(--ink-primary)]">
+              <Mail className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              <a
+                href={`mailto:${activeNode.officeEmail}`}
+                className="tabular-nums font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+              >
+                {activeNode.officeEmail}
+              </a>
+            </div>
+          )}
+          {activeNode.helpline && (
+            <div className="flex items-center gap-1.5 text-[var(--ink-primary)]">
+              <Phone className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              <span className="tabular-nums font-medium">{activeNode.helpline}</span>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {activeNode.rosterUrl && (
+              <a
+                href={activeNode.rosterUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--accent-primary)] px-2 py-1 text-[11px] font-semibold text-[var(--btn-primary-fg)] no-underline"
+              >
+                <Users className="h-3 w-3" />
+                <span>{isMl ? (activeNode.rosterLabelMl ?? "അംഗങ്ങളുടെ പട്ടിക") : (activeNode.rosterLabel ?? "Elected Members Directory")}</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </a>
+            )}
+            <a
+              href={activeNode.portalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
+              <span>{isMl ? (activeNode.portalLabelMl ?? "ഔദ്യോഗിക പോർട്ടൽ") : activeNode.portalLabel}</span>
+              <ArrowUpRight className="h-3 w-3" />
+            </a>
+          </div>
+          <div className="flex items-center gap-1 pt-0.5 text-[10px] text-[var(--ink-muted)]">
+            <ShieldCheck className="h-3 w-3 shrink-0" />
+            <span>
+              {isMl
+                ? "ഔദ്യോഗിക ഓഫീസ് വിലാസങ്ങളും ഗസറ്റ് പട്ടികയും മാത്രം (വ്യക്തിഗത മൊബൈൽ നമ്പറുകൾ ഒഴിവാക്കി — DPDP 2023)."
+                : "Official public office contacts & gazetted directories only (personal mobiles excluded — DPDP Act 2023)."}
+            </span>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

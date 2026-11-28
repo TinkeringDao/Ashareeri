@@ -62,47 +62,47 @@
 }
 
 [data-theme="tactical"] {
-  --bg-canvas: #090f15;
-  --bg-ground: #0e1721;
-  --bg-surface: #121c27;
-  --bg-surface-elevated: rgba(16, 25, 35, 0.92);
-  --bg-hover: rgba(56, 212, 222, 0.09);
+  --bg-canvas: #050a14;
+  --bg-ground: #0a1220;
+  --bg-surface: #0d1626;
+  --bg-surface-elevated: rgba(7, 13, 24, 0.91);
+  --bg-hover: rgba(34, 211, 238, 0.11);
 
-  --border-hairline: rgba(210, 228, 245, 0.1);
-  --border-subtle: rgba(210, 228, 245, 0.14);
-  --border-strong: rgba(210, 228, 245, 0.25);
+  --border-hairline: rgba(56, 212, 222, 0.16);
+  --border-subtle: rgba(56, 212, 222, 0.28);
+  --border-strong: rgba(56, 212, 222, 0.48);
 
-  --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 38px -8px rgba(0, 0, 0, 0.55);
-  --shadow-sheet: -1px 0 0 rgba(210, 228, 245, 0.1), 0 20px 48px -10px rgba(0, 0, 0, 0.65);
+  --shadow-float: 0 0 0 1px rgba(56, 212, 222, 0.12), 0 16px 38px -8px rgba(0, 0, 0, 0.72);
+  --shadow-sheet: -1px 0 0 rgba(56, 212, 222, 0.22), 0 20px 48px -10px rgba(0, 0, 0, 0.78);
 
-  --ink-primary: #eef4f9;
-  --ink-secondary: #98adbf;
-  --ink-muted: #768ca0;
+  --ink-primary: #f4f8ff;
+  --ink-secondary: #b6c9dd;
+  --ink-muted: #84a0bc;
 
-  --accent-primary: #38d4de;
-  --accent-primary-soft: rgba(56, 212, 222, 0.13);
-  --btn-primary-fg: #090f15;
-  --accent-earth: #ef8362;
-  --accent-earth-vivid: #ef8362;
-  --accent-earth-soft: rgba(239, 131, 98, 0.14);
+  --accent-primary: #22d3ee;
+  --accent-primary-soft: rgba(34, 211, 238, 0.16);
+  --btn-primary-fg: #050a14;
+  --accent-earth: #fb923c;
+  --accent-earth-vivid: #facc15;
+  --accent-earth-soft: rgba(250, 204, 21, 0.14);
 
   /* 8 Okabe-Ito Color-Blind-Safe Civic Status Tokens (Tactical OSINT) */
   --st-dlp-active-fg: #5ee2e8;
-  --st-dlp-active-bg: #0d2c31;
-  --st-dlp-expired-fg: #e6c96e;
-  --st-dlp-expired-bg: #2b2511;
+  --st-dlp-active-bg: #0c2b33;
+  --st-dlp-expired-fg: #fde047;
+  --st-dlp-expired-bg: #2e260c;
   --st-completed-fg: #6ce09c;
   --st-completed-bg: #0f2d1d;
   --st-ongoing-fg: #74b9ff;
   --st-ongoing-bg: #10243c;
-  --st-pending-fg: #f5ae52;
+  --st-pending-fg: #fbbf24;
   --st-pending-bg: #33200b;
-  --st-stalled-fg: #f28466;
+  --st-stalled-fg: #fb923c;
   --st-stalled-bg: #361710;
   --st-stayed-fg: #cfa0f0;
   --st-stayed-bg: #261533;
-  --st-self-fg: #b2c2cc;
-  --st-self-bg: #1d2730;
+  --st-self-fg: #c2d4e4;
+  --st-self-bg: #1a2736;
 
   color-scheme: dark;
 }
@@ -128,8 +128,14 @@ body,
 
 [lang="ml"] {
   font-family: var(--font-ml);
-  line-height: 1.65;
+  line-height: 1.55;
   letter-spacing: 0;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
 }
 
 .tabular-nums {

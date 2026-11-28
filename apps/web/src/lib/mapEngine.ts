@@ -1,6 +1,6 @@
 import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from "maplibre-gl";
 import { normalizeProjectStatus } from "./formatters";
-import { registerCivicMapIcons, registerDistrictLabelSprites } from "./mapIcons";
+import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
 import type { BasemapMode, DistrictMeta, Language, LayerId, SelectedEntity, ThemeMode } from "./types";
 
 export const KERALA_CENTER: [number, number] = [76.2711, 10.45];
@@ -143,6 +143,22 @@ export class AshareeriMapEngine {
   private pulseRaf: number | null = null;
   private radarTimer: number | null = null;
   private flightsTimer: number | null = null;
+  private weatherCanvas: HTMLCanvasElement | null = null;
+  private weatherRaf: number | null = null;
+  private weatherStations: Array<{
+    id: string;
+    name: string;
+    lat: number;
+    lon: number;
+    tempC: number | null;
+    cloudPct: number | null;
+    rainMm: number;
+    rainProbPct?: number;
+    isRaining?: boolean;
+    windKmh: number | null;
+    windDirDeg: number;
+  }> = [];
+  private weatherParticles: Array<{ x: number; y: number; age: number; maxAge: number }> = [];
   private radarFrames: string[] = [];
   private radarFrameIdx = 0;
   private destroyed = false;
@@ -177,6 +193,7 @@ export class AshareeriMapEngine {
     this.map.on("style.load", () => {
       if (this.destroyed) return;
       this.applyProjectionAndTerrain();
+      this.applyTacticalReadabilityPass();
       const iconTheme = this.effectiveIconTheme();
       registerDistrictLabelSprites(this.map, this.districts, iconTheme);
       void registerCivicMapIcons(this.map, iconTheme).then(() => {
@@ -220,6 +237,79 @@ export class AshareeriMapEngine {
   private resolveStyle(): string | StyleSpecification {
     if (this.basemap === "satellite") return HYBRID_SATELLITE_STYLE;
     return this.theme === "tactical" ? OPENFREEMAP_DARK : OPENFREEMAP_STREET_LIGHT;
+  }
+
+  /**
+   * Redesigns OpenFreeMap Dark into a high-contrast obsidian & ice-white OSINT atlas:
+   * deep midnight ocean (#050a14), slate-indigo land (#121928), luminous cyan water labels,
+   * and razor-sharp pure white (#f4f8ff) place/city/town/street names with thick dark halos.
+   */
+  private applyTacticalReadabilityPass() {
+    if (this.theme !== "tactical" || this.basemap !== "vector") return;
+    const style = this.map.getStyle();
+    if (!style?.layers) return;
+
+    for (const layer of style.layers) {
+      const id = layer.id.toLowerCase();
+      try {
+        if (layer.type === "background") {
+          this.map.setPaintProperty(layer.id, "background-color", "#0f1624");
+        } else if (layer.type === "fill") {
+          if (id.includes("water")) {
+            this.map.setPaintProperty(layer.id, "fill-color", "#050a14");
+          } else if (id.includes("park") || id.includes("forest") || id.includes("wood") || id.includes("grass")) {
+            this.map.setPaintProperty(layer.id, "fill-color", "#0f2222");
+            this.map.setPaintProperty(layer.id, "fill-opacity", 0.55);
+          } else if (id.includes("building")) {
+            this.map.setPaintProperty(layer.id, "fill-color", "#1a2438");
+          } else if (id.includes("land")) {
+            this.map.setPaintProperty(layer.id, "fill-color", "#131b2c");
+          }
+        } else if (layer.type === "line") {
+          if (id.includes("water") || id.includes("river") || id.includes("stream")) {
+            this.map.setPaintProperty(layer.id, "line-color", "#0c2d48");
+          } else if (id.includes("boundary") || id.includes("border") || id.includes("admin")) {
+            this.map.setPaintProperty(layer.id, "line-color", "#6e90b3");
+            this.map.setPaintProperty(layer.id, "line-opacity", 0.72);
+          } else if (id.includes("motorway") || id.includes("trunk") || id.includes("primary")) {
+            this.map.setPaintProperty(layer.id, "line-color", "#2c4b6e");
+          } else if (id.includes("road") || id.includes("street") || id.includes("secondary") || id.includes("tertiary") || id.includes("highway")) {
+            this.map.setPaintProperty(layer.id, "line-color", "#1f324a");
+          }
+        } else if (layer.type === "symbol") {
+          const hasText = Boolean(layer.layout && "text-field" in layer.layout);
+          if (!hasText) continue;
+          if (id.includes("water") || id.includes("ocean") || id.includes("sea") || id.includes("river")) {
+            this.map.setPaintProperty(layer.id, "text-color", "#38d4de");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.96)");
+            this.map.setPaintProperty(layer.id, "text-halo-width", 2.0);
+            this.map.setPaintProperty(layer.id, "text-opacity", 0.95);
+          } else if (
+            id.includes("place") ||
+            id.includes("city") ||
+            id.includes("town") ||
+            id.includes("village") ||
+            id.includes("label") ||
+            id.includes("country") ||
+            id.includes("state") ||
+            id.includes("settlement")
+          ) {
+            this.map.setPaintProperty(layer.id, "text-color", "#f4f8ff");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.96)");
+            this.map.setPaintProperty(layer.id, "text-halo-width", 2.2);
+            this.map.setPaintProperty(layer.id, "text-opacity", 1);
+          } else {
+            // Streets, roads, POIs
+            this.map.setPaintProperty(layer.id, "text-color", "#d8e6f5");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.95)");
+            this.map.setPaintProperty(layer.id, "text-halo-width", 1.8);
+            this.map.setPaintProperty(layer.id, "text-opacity", 0.96);
+          }
+        }
+      } catch {
+        // Ignore layers with incompatible paint schemas
+      }
+    }
   }
 
   private applyProjectionAndTerrain() {
@@ -290,6 +380,17 @@ export class AshareeriMapEngine {
         );
       } catch {
         // ignore if style is mid-transition
+      }
+    }
+    if (this.map.getLayer("kerala-weather-pills")) {
+      try {
+        this.map.setLayoutProperty(
+          "kerala-weather-pills",
+          "icon-image",
+          this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
+        );
+      } catch {
+        // ignore
       }
     }
   }
@@ -374,7 +475,7 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.lsgi ? "visible" : "none" },
         paint: {
           "fill-color": isDark ? "#1c3345" : "#0b5d63",
-          "fill-opacity": this.basemap === "satellite" ? 0.05 : isDark ? 0.1 : 0.03,
+          "fill-opacity": this.basemap === "satellite" ? 0.06 : isDark ? 0.12 : 0.055,
         },
       });
     }
@@ -386,7 +487,7 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.nilaavu ? "visible" : "none" },
         paint: {
           "fill-color": this.nilaavuFillExpression(),
-          "fill-opacity": isDark ? 0.36 : 0.3,
+          "fill-opacity": isDark ? 0.38 : 0.34,
         },
       });
     }
@@ -397,10 +498,10 @@ export class AshareeriMapEngine {
         source: "lsgi",
         layout: { visibility: this.visibleLayers.lsgi || this.visibleLayers.nilaavu ? "visible" : "none" },
         paint: {
-          "line-color": isDark ? "#7bc6d4" : "#3f5b5e",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.55, 11, 1.35, 15, 2.0],
-          "line-dasharray": [3, 2],
-          "line-opacity": isDark ? 0.62 : 0.48,
+          "line-color": isDark ? "#5ee2e8" : "#0b5d63",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.9, 11, 1.85, 15, 2.6],
+          "line-dasharray": [4, 2],
+          "line-opacity": isDark ? 0.82 : 0.78,
         },
       });
     }
@@ -435,7 +536,7 @@ export class AshareeriMapEngine {
       });
     }
 
-    // 2. Live Kerala PWD iROADS™ Vector Tiles (8,921 road sections / 31,296 km)
+    // 2. Live Kerala PWD iROADS™ Vector Tiles (8,921 road sections / 31,296 km; real MVT source-layer is "all")
     if (!this.map.getSource("pwd-roads")) {
       this.map.addSource("pwd-roads", {
         type: "vector",
@@ -449,13 +550,13 @@ export class AshareeriMapEngine {
         id: "pwd-roads-glow",
         type: "line",
         source: "pwd-roads",
-        "source-layer": "kstp_network_sections",
+        "source-layer": "all",
         layout: { visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none" },
         paint: {
           "line-color": "#38d4de",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 3.5, 13, 8.0],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 7, 3.8, 13, 8.2],
           "line-blur": 4,
-          "line-opacity": 0.3,
+          "line-opacity": 0.32,
         },
       });
     }
@@ -464,7 +565,7 @@ export class AshareeriMapEngine {
         id: "pwd-roads-line",
         type: "line",
         source: "pwd-roads",
-        "source-layer": "kstp_network_sections",
+        "source-layer": "all",
         layout: {
           visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none",
           "line-cap": "round",
@@ -475,10 +576,10 @@ export class AshareeriMapEngine {
             "case",
             ["!=", ["coalesce", ["get", "dlp_id"], ""], ""],
             isDark ? "#5ee2e8" : "#0b5d63",
-            isDark ? "#8ea8be" : "#4a5c62",
+            isDark ? "#94b4cf" : "#2d4c54",
           ],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.3, 10, 2.5, 14, 4.4],
-          "line-opacity": 0.9,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 10, 2.8, 14, 4.8],
+          "line-opacity": 0.92,
         },
       });
     }
@@ -712,7 +813,61 @@ export class AshareeriMapEngine {
       });
     }
 
-    // 8. WorldView / God's Eye — OpenSeaMap Nautical Seamarks (Buoys, Lighthouses, Channels)
+    // 7b. Kerala Forest Land, Protected Areas, ST/FRA Settlements & Documented Conflicts (21)
+    if (!this.map.getSource("forests")) {
+      this.map.addSource("forests", { type: "geojson", data: "/data/forests-kerala.geojson" });
+    }
+    if (!this.map.getLayer("forests-fill")) {
+      this.map.addLayer({
+        id: "forests-fill",
+        type: "fill",
+        source: "forests",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        layout: { visibility: this.visibleLayers.forests ? "visible" : "none" },
+        paint: {
+          "fill-color": isDark ? "#22c55e" : "#15803d",
+          "fill-opacity": isDark ? 0.14 : 0.12,
+        },
+      });
+    }
+    if (!this.map.getLayer("forests-outline")) {
+      this.map.addLayer({
+        id: "forests-outline",
+        type: "line",
+        source: "forests",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        layout: { visibility: this.visibleLayers.forests ? "visible" : "none" },
+        paint: {
+          "line-color": isDark ? "#4ade80" : "#14532d",
+          "line-width": 1.4,
+          "line-dasharray": [4, 2],
+          "line-opacity": 0.72,
+        },
+      });
+    }
+    if (!this.map.getLayer("forests-symbol")) {
+      this.map.addLayer({
+        id: "forests-symbol",
+        type: "symbol",
+        source: "forests",
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          visibility: this.visibleLayers.forests ? "visible" : "none",
+          "icon-image": [
+            "case",
+            ["==", ["get", "kind_sub"], "st-settlement"],
+            "icon-forest-st",
+            ["in", ["get", "kind_sub"], ["literal", ["encroachment-audit", "conflict-corridor"]]],
+            "icon-forest-conflict",
+            "icon-forest",
+          ],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 11, 0.86],
+          "icon-allow-overlap": true,
+        },
+      });
+    }
+
+    // 8. WorldView / God's Eye — OpenSeaMap Nautical Seamarks + 13 DGLL Kerala Lighthouses & Shipping Corridor
     if (!this.map.getSource("seamarks")) {
       this.map.addSource("seamarks", {
         type: "raster",
@@ -728,7 +883,39 @@ export class AshareeriMapEngine {
         type: "raster",
         source: "seamarks",
         layout: { visibility: this.visibleLayers.seamarks ? "visible" : "none" },
-        paint: { "raster-opacity": 0.9 },
+        paint: { "raster-opacity": 0.92 },
+      });
+    }
+    if (!this.map.getSource("seamarks-kerala")) {
+      this.map.addSource("seamarks-kerala", { type: "geojson", data: "/data/seamarks-kerala.geojson" });
+    }
+    if (!this.map.getLayer("seamarks-lane")) {
+      this.map.addLayer({
+        id: "seamarks-lane",
+        type: "line",
+        source: "seamarks-kerala",
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: { visibility: this.visibleLayers.seamarks ? "visible" : "none" },
+        paint: {
+          "line-color": isDark ? "#38d4de" : "#0e7490",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 3.6],
+          "line-dasharray": [6, 4],
+          "line-opacity": 0.85,
+        },
+      });
+    }
+    if (!this.map.getLayer("seamarks-lighthouses")) {
+      this.map.addLayer({
+        id: "seamarks-lighthouses",
+        type: "symbol",
+        source: "seamarks-kerala",
+        filter: ["==", ["geometry-type"], "Point"],
+        layout: {
+          visibility: this.visibleLayers.seamarks ? "visible" : "none",
+          "icon-image": "icon-lighthouse",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.56, 11, 0.88],
+          "icon-allow-overlap": true,
+        },
       });
     }
 
@@ -931,8 +1118,291 @@ export class AshareeriMapEngine {
     }
   }
 
+  private stopWeatherAnimation() {
+    if (this.weatherRaf !== null) {
+      cancelAnimationFrame(this.weatherRaf);
+      this.weatherRaf = null;
+    }
+    if (this.weatherCanvas) {
+      const ctx = this.weatherCanvas.getContext("2d");
+      if (ctx) ctx.clearRect(0, 0, this.weatherCanvas.width, this.weatherCanvas.height);
+      this.weatherCanvas.style.display = "none";
+    }
+  }
+
+  private startWeatherAnimation() {
+    if (this.destroyed || !this.visibleLayers["rain-radar"] || this.weatherStations.length === 0) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const container = this.map.getContainer();
+    if (!this.weatherCanvas) {
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-hidden", "true");
+      canvas.style.position = "absolute";
+      canvas.style.inset = "0";
+      canvas.style.width = "100%";
+      canvas.style.height = "100%";
+      canvas.style.pointerEvents = "none";
+      canvas.style.zIndex = "2";
+      container.appendChild(canvas);
+      this.weatherCanvas = canvas;
+    }
+    const canvas = this.weatherCanvas;
+    canvas.style.display = "block";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const syncSize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = container.clientWidth || 800;
+      const h = container.clientHeight || 600;
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      return { w, h, dpr };
+    };
+
+    const { w: initW, h: initH } = syncSize();
+    if (this.weatherParticles.length === 0) {
+      for (let i = 0; i < 150; i++) {
+        this.weatherParticles.push({
+          x: Math.random() * initW,
+          y: Math.random() * initH,
+          age: Math.floor(Math.random() * 75),
+          maxAge: 55 + Math.floor(Math.random() * 50),
+        });
+      }
+    }
+
+    if (this.weatherRaf !== null) cancelAnimationFrame(this.weatherRaf);
+    let tickNo = 0;
+
+    const frame = () => {
+      if (this.destroyed || !this.visibleLayers["rain-radar"]) {
+        this.stopWeatherAnimation();
+        return;
+      }
+      tickNo += 1;
+      const { w, h, dpr } = syncSize();
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Smooth trail fade for Windy-style wind streamlines
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.13)";
+      ctx.fillRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "source-over";
+
+      const isDark = this.effectiveIconTheme() === "tactical";
+      // Project 14 live Kerala district stations into current viewport pixels
+      const proj = this.weatherStations.map((st) => {
+        const pt = this.map.project([st.lon, st.lat]);
+        // Meteorological wind direction is "from"; particles flow toward +180 deg
+        const flowRad = (((st.windDirDeg ?? 250) + 180) * Math.PI) / 180;
+        const speedPx = Math.max(0.65, Math.min(2.6, ((st.windKmh ?? 10) / 8) * 1.15));
+        return {
+          x: pt.x,
+          y: pt.y,
+          vx: Math.sin(flowRad) * speedPx,
+          vy: -Math.cos(flowRad) * speedPx,
+          cloudPct: st.cloudPct ?? 0,
+          rainMm: st.rainMm ?? 0,
+          isRaining: Boolean(st.isRaining || (st.rainMm ?? 0) > 0),
+        };
+      });
+
+      // 1. Soft drifting live cloud wisps & true precipitation rain streaks/ripples (never fake rain when dry)
+      if (tickNo % 2 === 0) {
+        const driftPhase = tickNo * 0.015;
+        for (let i = 0; i < proj.length; i++) {
+          const s = proj[i]!;
+          if (s.x < -120 || s.x > w + 120 || s.y < -120 || s.y > h + 120) continue;
+          if (s.cloudPct >= 25) {
+            const alpha = Math.min(0.11, (s.cloudPct / 100) * (isDark ? 0.095 : 0.11));
+            const r = 24 + (s.cloudPct / 100) * 34;
+            const ox = Math.sin(driftPhase + i * 1.3) * 14 + s.vx * 5;
+            const oy = Math.cos(driftPhase * 0.8 + i) * 8 + s.vy * 5;
+            const grad = ctx.createRadialGradient(s.x + ox, s.y + oy, 3, s.x + ox, s.y + oy, r);
+            grad.addColorStop(0, isDark ? `rgba(186, 230, 253, ${alpha})` : `rgba(255, 255, 255, ${alpha * 1.3})`);
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(s.x + ox, s.y + oy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (s.isRaining) {
+            // Live active rain ripple + falling diagonal rain streaks only where real rain/METAR rain is reported
+            const ringProg = (tickNo * 0.024 + i * 0.19) % 1;
+            const rr = 6 + ringProg * 28;
+            ctx.strokeStyle = isDark
+              ? `rgba(56, 189, 248, ${(1 - ringProg) * 0.58})`
+              : `rgba(3, 105, 161, ${(1 - ringProg) * 0.48})`;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, rr, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = isDark ? "rgba(125, 211, 252, 0.55)" : "rgba(2, 132, 199, 0.5)";
+            ctx.lineWidth = 1.2;
+            for (let d = 0; d < 4; d++) {
+              const dropPhase = (tickNo * 0.06 + i * 0.7 + d * 0.25) % 1;
+              const rx = s.x + (d - 1.5) * 14 - dropPhase * 6;
+              const ry = s.y - 24 + dropPhase * 42;
+              ctx.beginPath();
+              ctx.moveTo(rx, ry);
+              ctx.lineTo(rx - 3, ry + 8);
+              ctx.stroke();
+            }
+          }
+        }
+      }
+
+      // 2. Live IDW-interpolated wind streamline particles across Kerala & Arabian Sea
+      ctx.lineWidth = isDark ? 1.55 : 1.45;
+      ctx.lineCap = "round";
+      for (const p of this.weatherParticles) {
+        let sumW = 0;
+        let vx = 0;
+        let vy = 0;
+        for (const s of proj) {
+          const dx = p.x - s.x;
+          const dy = p.y - s.y;
+          const wgt = 1 / (dx * dx + dy * dy + 2400);
+          sumW += wgt;
+          vx += s.vx * wgt;
+          vy += s.vy * wgt;
+        }
+        vx = sumW > 0 ? vx / sumW : 1.0;
+        vy = sumW > 0 ? vy / sumW : 0.35;
+
+        const nx = p.x + vx;
+        const ny = p.y + vy;
+        const lifeFade = Math.sin((p.age / p.maxAge) * Math.PI);
+        const alpha = Math.max(0.08, lifeFade * (isDark ? 0.58 : 0.44));
+        ctx.strokeStyle = isDark ? `rgba(94, 226, 232, ${alpha})` : `rgba(11, 93, 99, ${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+
+        p.x = nx;
+        p.y = ny;
+        p.age += 1;
+        if (p.age >= p.maxAge || p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) {
+          p.x = Math.random() * w;
+          p.y = Math.random() * h;
+          p.age = 0;
+          p.maxAge = 55 + Math.floor(Math.random() * 50);
+        }
+      }
+
+      ctx.restore();
+      this.weatherRaf = requestAnimationFrame(frame);
+    };
+    this.weatherRaf = requestAnimationFrame(frame);
+  }
+
   private async enableRainRadar() {
     this.stopRadarLoop();
+
+    // 1. Live 14-District Weather, Wind Vector & Cloud Cover Pills + Live Wind/Cloud Animation Canvas
+    try {
+      const wxResp = await fetch("/api/kerala-weather");
+      const wxData = (await wxResp.json()) as {
+        available?: boolean;
+        districts?: Array<{
+          id: string;
+          name: string;
+          lat: number;
+          lon: number;
+          tempC: number | null;
+          cloudPct: number | null;
+          rainMm: number;
+          rainProbPct?: number;
+          isRaining?: boolean;
+          windKmh: number | null;
+          windDirDeg?: number;
+        }>;
+      };
+      if (!this.destroyed && this.visibleLayers["rain-radar"] && wxData.available && Array.isArray(wxData.districts) && wxData.districts.length > 0) {
+        this.weatherStations = wxData.districts.map((d) => ({
+          ...d,
+          windDirDeg: typeof d.windDirDeg === "number" ? d.windDirDeg : 250,
+        }));
+        this.startWeatherAnimation();
+        registerWeatherPillSprites(this.map, wxData.districts, this.effectiveIconTheme());
+        const wxFc: GeoJSON.FeatureCollection = {
+          type: "FeatureCollection",
+          features: wxData.districts.map((d) => ({
+            type: "Feature",
+            properties: {
+              id: d.id,
+              name: d.name,
+              temp_c: d.tempC,
+              cloud_pct: d.cloudPct,
+              rain_mm: d.rainMm,
+              rain_prob_pct: d.rainProbPct ?? 0,
+              is_raining: Boolean(d.isRaining),
+              wind_kmh: d.windKmh,
+              wind_dir_deg: d.windDirDeg ?? 250,
+              icon_en: `wx-pill-en-${d.id}`,
+              icon_ml: `wx-pill-ml-${d.id}`,
+            },
+            geometry: { type: "Point", coordinates: [d.lon, d.lat] },
+          })),
+        };
+        const existingWx = this.map.getSource("kerala-weather") as maplibregl.GeoJSONSource | undefined;
+        if (existingWx) {
+          existingWx.setData(wxFc);
+        } else {
+          this.map.addSource("kerala-weather", { type: "geojson", data: wxFc });
+        }
+        if (!this.map.getLayer("kerala-weather-rain-halo")) {
+          this.map.addLayer(
+            {
+              id: "kerala-weather-rain-halo",
+              type: "circle",
+              source: "kerala-weather",
+              minzoom: 6.0,
+              maxzoom: 11.5,
+              filter: ["any", ["==", ["get", "is_raining"], true], [">=", ["get", "rain_prob_pct"], 35]],
+              paint: {
+                "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 34, 9.5, 72],
+                "circle-color": ["case", ["==", ["get", "is_raining"], true], "#0284c7", "#38bdf8"],
+                "circle-opacity": ["case", ["==", ["get", "is_raining"], true], 0.34, 0.16],
+                "circle-blur": 0.9,
+              },
+            },
+            this.map.getLayer("pwd-roads-line") ? "pwd-roads-line" : undefined,
+          );
+        } else {
+          this.map.setLayoutProperty("kerala-weather-rain-halo", "visibility", "visible");
+        }
+        if (!this.map.getLayer("kerala-weather-pills")) {
+          this.map.addLayer({
+            id: "kerala-weather-pills",
+            type: "symbol",
+            source: "kerala-weather",
+            minzoom: 6.2,
+            maxzoom: 11.2,
+            layout: {
+              visibility: "visible",
+              "icon-image": this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
+              "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.72, 9.5, 0.96],
+              "icon-offset": [0, -24],
+              "icon-allow-overlap": false,
+            },
+          });
+        } else {
+          this.map.setLayoutProperty("kerala-weather-pills", "visibility", "visible");
+        }
+      }
+    } catch {
+      // Non-fatal if live weather endpoint temporarily unreachable
+    }
+
+    // 2. Animated RainViewer Precipitation Radar Frames
     if (this.radarFrames.length === 0) {
       try {
         const resp = await fetch("/api/radar");
@@ -961,7 +1431,7 @@ export class AshareeriMapEngine {
             type: "raster",
             source: srcId,
             paint: {
-              "raster-opacity": idx === this.radarFrameIdx ? 0.68 : 0,
+              "raster-opacity": idx === this.radarFrameIdx ? 0.72 : 0,
               "raster-opacity-transition": { duration: 350, delay: 0 },
             },
           },
@@ -969,7 +1439,7 @@ export class AshareeriMapEngine {
         );
       } else {
         this.map.setLayoutProperty(lyrId, "visibility", "visible");
-        this.map.setPaintProperty(lyrId, "raster-opacity", idx === this.radarFrameIdx ? 0.68 : 0);
+        this.map.setPaintProperty(lyrId, "raster-opacity", idx === this.radarFrameIdx ? 0.72 : 0);
       }
     });
 
@@ -981,12 +1451,19 @@ export class AshareeriMapEngine {
       const prevLyr = `rain-radar-layer-${prevIdx}`;
       const nextLyr = `rain-radar-layer-${this.radarFrameIdx}`;
       if (this.map.getLayer(prevLyr)) this.map.setPaintProperty(prevLyr, "raster-opacity", 0);
-      if (this.map.getLayer(nextLyr)) this.map.setPaintProperty(nextLyr, "raster-opacity", 0.68);
+      if (this.map.getLayer(nextLyr)) this.map.setPaintProperty(nextLyr, "raster-opacity", 0.72);
     }, 950);
   }
 
   private disableRainRadar() {
     this.stopRadarLoop();
+    this.stopWeatherAnimation();
+    if (this.map.getLayer("kerala-weather-rain-halo")) {
+      this.map.setLayoutProperty("kerala-weather-rain-halo", "visibility", "none");
+    }
+    if (this.map.getLayer("kerala-weather-pills")) {
+      this.map.setLayoutProperty("kerala-weather-pills", "visibility", "none");
+    }
     this.radarFrames.forEach((_, idx) => {
       const lyrId = `rain-radar-layer-${idx}`;
       if (this.map.getLayer(lyrId)) {
@@ -1079,13 +1556,16 @@ export class AshareeriMapEngine {
 
   private bindInteractions() {
     const interactiveIds = [
+      "kerala-weather-pills",
       "live-flights-symbol",
       "airports-symbol",
       "maritime-symbol",
+      "seamarks-lighthouses",
       "ksrtc-symbol",
       "public-industry-symbol",
       "festivals-symbol",
       "ecology-symbol",
+      "forests-symbol",
       "universities-symbol",
       "ai-cameras-symbol",
       "dams-symbol",
@@ -1101,7 +1581,16 @@ export class AshareeriMapEngine {
 
     this.map.on("click", (ev) => {
       const present = interactiveIds.filter((id) => Boolean(this.map.getLayer(id)));
-      const hits = this.map.queryRenderedFeatures(ev.point, { layers: present });
+      const pad = 7;
+      const hits = this.map
+        .queryRenderedFeatures(
+          [
+            [ev.point.x - pad, ev.point.y - pad],
+            [ev.point.x + pad, ev.point.y + pad],
+          ],
+          { layers: present },
+        )
+        .sort((a, b) => interactiveIds.indexOf(a.layer.id) - interactiveIds.indexOf(b.layer.id));
       const top = hits[0];
       const lon = ev.lngLat.lng;
       const lat = ev.lngLat.lat;
@@ -1121,7 +1610,24 @@ export class AshareeriMapEngine {
 
       const p = (top.properties ?? {}) as Record<string, unknown>;
 
-      if (top.layer.id === "live-flights-symbol") {
+      if (top.layer.id === "kerala-weather-pills") {
+        this.callbacks.onSelect({
+          kind: "weather",
+          id: `wx-${String(p.id ?? "kl")}`,
+          name: String(p.name ?? "Kerala"),
+          district: String(p.name ?? "Kerala"),
+          tempC: p.temp_c !== undefined && p.temp_c !== null ? Number(p.temp_c) : null,
+          cloudPct: p.cloud_pct !== undefined && p.cloud_pct !== null ? Number(p.cloud_pct) : null,
+          rainMm: Number(p.rain_mm ?? 0),
+          rainProbPct: Number(p.rain_prob_pct ?? 0),
+          isRaining: Boolean(p.is_raining),
+          windKmh: p.wind_kmh !== undefined && p.wind_kmh !== null ? Number(p.wind_kmh) : null,
+          windDirDeg: Number(p.wind_dir_deg ?? 250),
+          sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
+          lon,
+          lat,
+        });
+      } else if (top.layer.id === "live-flights-symbol") {
         this.callbacks.onSelect({
           kind: "aircraft",
           id: String(p.id ?? p.hex ?? "ac"),
@@ -1155,7 +1661,7 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
-      } else if (top.layer.id === "maritime-symbol") {
+      } else if (top.layer.id === "maritime-symbol" || top.layer.id === "seamarks-lighthouses") {
         this.callbacks.onSelect({
           kind: "maritime",
           id: String(p.id ?? ""),
@@ -1239,6 +1745,23 @@ export class AshareeriMapEngine {
           district: String(p.district ?? ""),
           notes: String(p.notes ?? ""),
           sourceUrl: String(p.source_url ?? "https://keralasoils.gov.in/"),
+          lon,
+          lat,
+        });
+      } else if (top.layer.id === "forests-symbol") {
+        this.callbacks.onSelect({
+          kind: "forest",
+          id: String(p.id ?? ""),
+          name: String(p.name ?? "Kerala Forest Reserve"),
+          nameMl: String(p.name_ml ?? ""),
+          subKind:
+            (p.kind_sub as "protected-area" | "st-settlement" | "encroachment-audit" | "conflict-corridor") ??
+            "protected-area",
+          category: String(p.category ?? "Forest Reserve"),
+          authority: String(p.authority ?? "Kerala Forest & Wildlife Dept."),
+          district: String(p.district ?? ""),
+          notes: String(p.notes ?? ""),
+          sourceUrl: String(p.source_url ?? "https://forest.kerala.gov.in/"),
           lon,
           lat,
         });
@@ -1342,13 +1865,17 @@ export class AshareeriMapEngine {
           lat,
         });
       } else if (top.layer.id === "pwd-roads-line") {
+        // Kerala PWD RMMS MVT reports measured_length in meters (e.g. 6850 m -> 6.85 km)
+        const rawMeters =
+          p.measured_length !== undefined && p.measured_length !== null ? Number(p.measured_length) : Number.NaN;
+        const measuredLengthKm =
+          Number.isFinite(rawMeters) && rawMeters > 0 ? Math.round((rawMeters / 1000) * 100) / 100 : null;
         this.callbacks.onSelect({
           kind: "pwd-road",
           sectionId: String(p.id ?? ""),
           sectionLabel: String(p.section_label ?? "Kerala PWD Road"),
           roadName: String(p.road_name ?? p.section_label ?? "PWD Network Section"),
-          measuredLengthKm:
-            p.measured_length !== undefined && p.measured_length !== null ? Number(p.measured_length) : null,
+          measuredLengthKm,
           dlpId: p.dlp_id ? String(p.dlp_id) : null,
           lon,
           lat,
@@ -1417,6 +1944,12 @@ export class AshareeriMapEngine {
     this.applyProjectionAndTerrain();
   }
 
+  public setAllLayersVisibility(next: Record<LayerId, boolean>) {
+    for (const key of Object.keys(next) as LayerId[]) {
+      this.setLayerVisibility(key, next[key]);
+    }
+  }
+
   public setLayerVisibility(id: LayerId, visible: boolean) {
     this.visibleLayers[id] = visible;
     if (id === "rain-radar") {
@@ -1432,7 +1965,7 @@ export class AshareeriMapEngine {
     const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights">, string[]> = {
       airports: ["airports-symbol"],
       maritime: ["maritime-symbol"],
-      seamarks: ["seamarks-layer"],
+      seamarks: ["seamarks-layer", "seamarks-lane", "seamarks-lighthouses"],
       ksrtc: ["ksrtc-symbol"],
       lsgi: ["lsgi-fill", "lsgi-outline"],
       taluks: ["taluks-fill", "taluks-outline"],
@@ -1444,6 +1977,7 @@ export class AshareeriMapEngine {
       "public-industry": ["public-industry-symbol"],
       universities: ["universities-symbol"],
       ecology: ["ecology-symbol"],
+      forests: ["forests-fill", "forests-outline", "forests-symbol"],
       festivals: ["festivals-symbol"],
       "ai-cameras": ["ai-cameras-symbol"],
       dams: ["dams-symbol"],
@@ -1488,7 +2022,12 @@ export class AshareeriMapEngine {
     this.destroyed = true;
     this.stopPulse();
     this.stopRadarLoop();
+    this.stopWeatherAnimation();
     this.stopFlightsLoop();
+    if (this.weatherCanvas) {
+      this.weatherCanvas.remove();
+      this.weatherCanvas = null;
+    }
     this.map.remove();
   }
 }

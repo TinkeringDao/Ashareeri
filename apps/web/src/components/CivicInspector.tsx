@@ -24,6 +24,7 @@ import {
   Radar,
   Route,
   SlidersHorizontal,
+  Trees,
   Waves,
   Wind,
   X,
@@ -31,8 +32,12 @@ import {
 import { AccountabilityTree } from "./AccountabilityTree";
 import {
   buildRtiRoute,
+  estimateFlightProgress,
   formatCount,
+  formatDistrictMl,
   formatInrFromCrores,
+  formatLsgTypeMl,
+  isRtiApplicable,
   openPrintableRtiForm,
   STATUS_EXPLAINERS,
 } from "../lib/formatters";
@@ -46,6 +51,7 @@ import {
 import type {
   AirportFlightBoard,
   CivicStatusKey,
+  FlightRouteInfo,
   Language,
   LiveMarineTelemetry,
   LiveTelemetry,
@@ -69,11 +75,14 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const [marine, setMarine] = useState<LiveMarineTelemetry | null>(null);
   const [flightBoard, setFlightBoard] = useState<AirportFlightBoard | null>(null);
   const [loadingBoard, setLoadingBoard] = useState(false);
+  const [flightRoute, setFlightRoute] = useState<FlightRouteInfo | null>(null);
+  const [loadingRoute, setLoadingRoute] = useState(false);
   const [showStatusHelp, setShowStatusHelp] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRtiDraft, setShowRtiDraft] = useState(false);
   const [copied, setCopied] = useState(false);
   const t = COPY[lang];
+  const isMl = lang === "ml";
 
   useEffect(() => {
     setShowStatusHelp(false);
@@ -86,12 +95,12 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
       setTelemetry(null);
       setMarine(null);
       setFlightBoard(null);
+      setFlightRoute(null);
       return;
     }
 
     const ac = new AbortController();
 
-    // Live per-coordinate weather, rain forecast, air quality (AQI/PM2.5/PM10) & topsoil telemetry
     fetch(`/api/telemetry?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
       .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetry>) : { available: false }))
       .then((tel) => {
@@ -101,7 +110,6 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         if (!ac.signal.aborted) setTelemetry(null);
       });
 
-    // Live Arabian Sea wave, swell, SST & ocean current telemetry for maritime ports, harbours & jetties
     if (entity.kind === "maritime") {
       fetch(`/api/marine?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
         .then((r) => (r.ok ? (r.json() as Promise<LiveMarineTelemetry>) : { available: false }))
@@ -115,11 +123,35 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
       setMarine(null);
     }
 
-    // Live 24h Inbound Arrivals & Outbound Departures board for Kerala 4 Intl Airports (VOTV, VOCI, VOCL, VOKN)
+    if (entity.kind === "aircraft" && entity.callsign) {
+      setLoadingRoute(true);
+      fetch(`/api/flight-route?callsign=${encodeURIComponent(entity.callsign)}`, { signal: ac.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<FlightRouteInfo>) : { available: false }))
+        .then((rt) => {
+          if (!ac.signal.aborted) {
+            setFlightRoute(rt);
+            setLoadingRoute(false);
+          }
+        })
+        .catch(() => {
+          if (!ac.signal.aborted) {
+            setFlightRoute(null);
+            setLoadingRoute(false);
+          }
+        });
+    } else {
+      setFlightRoute(null);
+      setLoadingRoute(false);
+    }
+
     if (entity.kind === "airport" && /^(VOTV|VOCI|VOCL|VOKN)$/.test(entity.icao)) {
       setLoadingBoard(true);
       fetch(`/api/airport-flights?icao=${encodeURIComponent(entity.icao)}`, { signal: ac.signal })
-        .then((r) => (r.ok ? (r.json() as Promise<AirportFlightBoard>) : { available: false, icao: entity.icao, arrivals: [], departures: [] }))
+        .then((r) =>
+          r.ok
+            ? (r.json() as Promise<AirportFlightBoard>)
+            : { available: false, icao: entity.icao, arrivals: [], departures: [] },
+        )
         .then((b) => {
           if (!ac.signal.aborted) {
             setFlightBoard(b);
@@ -161,7 +193,8 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
   if (!entity) return null;
 
-  const rti = buildRtiRoute(entity, lang);
+  const showRti = isRtiApplicable(entity);
+  const rti = showRti ? buildRtiRoute(entity, lang) : null;
   const akshaya = summary?.civic_indicators?.akshaya_rti;
 
   let statusKey: CivicStatusKey | null = null;
@@ -183,6 +216,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const brief = buildCitizenBrief(entity, lang, distMeta);
 
   const copyDraft = () => {
+    if (!rti) return;
     void navigator.clipboard.writeText(rti.draftText).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -194,70 +228,125 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
   const title =
     entity.kind === "ward"
-      ? `Ward ${entity.wardNo}, ${entity.wardName}`
+      ? isMl
+        ? `വാർഡ് ${entity.wardNo}, ${normalizeMalayalamChillus(entity.wardNameMl) || entity.wardName}`
+        : `Ward ${entity.wardNo}, ${entity.wardName}`
       : entity.kind === "taluk"
-        ? `${entity.name} Taluk`
-        : entity.kind === "aircraft"
-          ? `Flight ${entity.callsign}`
+        ? isMl
+          ? `${entity.name} താലൂക്ക്`
+          : `${entity.name} Taluk`
+        : entity.kind === "weather"
+          ? isMl
+            ? `${formatDistrictMl(entity.district)} കാലാവസ്ഥ & മഴ`
+            : `${entity.district} Live Weather & Rain`
+          : entity.kind === "aircraft"
+          ? isMl
+            ? `വിമാനം ${entity.callsign}`
+            : `Flight ${entity.callsign}`
           : entity.kind === "pwd-road"
             ? entity.roadName
             : entity.kind === "ai-camera" || entity.kind === "landslide"
               ? entity.location || entity.id
-              : entity.name;
+              : isMl &&
+                  ("nameMl" in entity && entity.nameMl)
+                ? normalizeMalayalamChillus(entity.nameMl)
+                : entity.name;
 
-  const malayalamTitle =
+  const secondaryTitle =
     entity.kind === "ward"
-      ? normalizeMalayalamChillus(entity.wardNameMl)
-      : entity.kind === "lsgi" ||
-          entity.kind === "university" ||
-          entity.kind === "festival" ||
-          entity.kind === "ecology" ||
-          entity.kind === "airport" ||
-          entity.kind === "maritime" ||
-          entity.kind === "ksrtc" ||
-          entity.kind === "public-industry" ||
-          entity.kind === "nhai-highway"
-        ? normalizeMalayalamChillus(entity.nameMl)
+      ? isMl
+        ? `Ward ${entity.wardNo}, ${entity.wardName}`
+        : normalizeMalayalamChillus(entity.wardNameMl)
+      : "nameMl" in entity && entity.nameMl
+        ? isMl
+          ? entity.name
+          : normalizeMalayalamChillus(entity.nameMl)
         : "";
 
   const kindLabel =
     entity.kind === "ward"
-      ? `${entity.lsgiName} ${entity.lsgType}`
+      ? isMl
+        ? `${formatDistrictMl(entity.lsgiName)} (${formatLsgTypeMl(entity.lsgType)})`
+        : `${entity.lsgiName} (${entity.lsgType})`
       : entity.kind === "taluk"
-        ? `Revenue Taluk, ${entity.district}`
-        : entity.kind === "aircraft"
-          ? `Live ADS-B Aircraft (${entity.aircraftType || entity.source})`
+        ? isMl
+          ? `റവന്യൂ താലൂക്ക് · ${formatDistrictMl(entity.district)}`
+          : `Revenue Taluk, ${entity.district}`
+        : entity.kind === "weather"
+          ? isMl
+            ? "തത്സമയ കാലാവസ്ഥ & മഴ നിരീക്ഷണം"
+            : "Live District Weather & Rain Feed"
+          : entity.kind === "aircraft"
+          ? isMl
+            ? `തത്സമയ ADS-B വിമാനം (${entity.aircraftType || entity.source})`
+            : `Live ADS-B Aircraft (${entity.aircraftType || entity.source})`
           : entity.kind === "airport"
-            ? `${entity.iata} · ${entity.category}`
+            ? isMl
+              ? `${entity.iata} · വിമാനത്താവളം`
+              : `${entity.iata} · ${entity.category}`
             : entity.kind === "maritime"
-              ? `${entity.category} · ${entity.authority}`
+              ? isMl
+                ? `തുറമുഖം / ജെട്ടി · ${formatDistrictMl(entity.district)}`
+                : `${entity.category} · ${entity.authority}`
               : entity.kind === "nhai-highway"
-                ? `Central Govt ${entity.routeCode} · ${entity.authority}`
+                ? isMl
+                  ? `കേന്ദ്ര ദേശീയപാത · ${entity.routeCode}`
+                  : `Central Govt ${entity.routeCode} · ${entity.authority}`
                 : entity.kind === "ksrtc"
-                  ? `KSRTC Public Bus Terminal · ${entity.district}`
+                  ? isMl
+                    ? `KSRTC പൊതു ബസ് ടെർമിനൽ · ${formatDistrictMl(entity.district)}`
+                    : `KSRTC Public Bus Terminal · ${entity.district}`
                   : entity.kind === "public-industry"
-                  ? `${entity.category} · ${entity.authority}`
-                  : entity.kind === "university"
-                    ? entity.category
-                    : entity.kind === "festival"
-                      ? `${entity.category} · ${entity.status}`
-                      : entity.kind === "ecology"
-                        ? entity.category
-                        : entity.kind === "place"
-                          ? `Street / Locality (${entity.category})`
-                          : entity.kind === "lsgi"
-                            ? entity.lsgType
-                            : entity.kind === "pwd-road"
-                              ? "Kerala PWD Road"
-                              : entity.kind === "kiifb-project"
-                                ? `KIIFB · ${entity.department || "Public Work"}`
-                                : entity.kind === "kiifb-corridor"
-                                  ? "KIIFB Road Corridor"
-                                  : entity.kind === "ai-camera"
-                                    ? "Safe Kerala AI Camera"
-                                    : entity.kind === "dam"
-                                      ? `Kerala Reservoir (${entity.source ?? "KSDMA"})`
-                                      : "GSI Landslide Record";
+                    ? isMl
+                      ? `പൊതുമേഖലാ സ്ഥാപനം · ${formatDistrictMl(entity.district)}`
+                      : `${entity.category} · ${entity.authority}`
+                    : entity.kind === "university"
+                      ? isMl
+                        ? `പൊതു സർവകലാശാല · ${formatDistrictMl(entity.district)}`
+                        : entity.category
+                      : entity.kind === "festival"
+                        ? isMl
+                          ? `ദേവസ്വം / സർക്കാർ സ്ഥാപനം · ${formatDistrictMl(entity.district)}`
+                          : `${entity.category} · ${entity.status}`
+                        : entity.kind === "ecology"
+                          ? isMl
+                            ? `പരിസ്ഥിതി & കൃഷി കേന്ദ്രം · ${formatDistrictMl(entity.district)}`
+                            : entity.category
+                          : entity.kind === "forest"
+                            ? isMl
+                              ? `വനഭൂമി / ST / സംഘർഷം · ${formatDistrictMl(entity.district)}`
+                              : `${entity.category} · ${entity.district}`
+                            : entity.kind === "place"
+                            ? isMl
+                              ? `തെരുവ് / പ്രദേശം`
+                              : `Street / Locality (${entity.category})`
+                            : entity.kind === "lsgi"
+                              ? isMl
+                                ? formatLsgTypeMl(entity.lsgType)
+                                : entity.lsgType
+                              : entity.kind === "pwd-road"
+                                ? isMl
+                                  ? "കേരള പൊതുമരാമത്ത് (PWD) റോഡ്"
+                                  : "Kerala PWD Road"
+                                : entity.kind === "kiifb-project"
+                                  ? isMl
+                                    ? `കിഫ്ബി · ${entity.department || "പൊതുപ്രവൃത്തി"}`
+                                    : `KIIFB · ${entity.department || "Public Work"}`
+                                  : entity.kind === "kiifb-corridor"
+                                    ? isMl
+                                      ? "കിഫ്ബി റോഡ് ഇടനാഴി"
+                                      : "KIIFB Road Corridor"
+                                    : entity.kind === "ai-camera"
+                                      ? isMl
+                                        ? "സേഫ് കേരള AI ട്രാഫിക് ക്യാമറ"
+                                        : "Safe Kerala AI Camera"
+                                      : entity.kind === "dam"
+                                        ? isMl
+                                          ? `കേരള അണക്കെട്ട് (${entity.source ?? "KSDMA"})`
+                                          : `Kerala Reservoir (${entity.source ?? "KSDMA"})`
+                                        : isMl
+                                          ? "GSI ഉരുൾപൊട്ടൽ ചരിത്രരേഖ"
+                                          : "GSI Landslide Record";
 
   const primaryUrl =
     entity.kind === "lsgi" || entity.kind === "ward"
@@ -287,6 +376,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             {(entity.kind === "lsgi" || entity.kind === "ward" || entity.kind === "taluk" || entity.kind === "festival") && (
               <Landmark className="h-3.5 w-3.5 shrink-0" />
             )}
+            {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime" && <Anchor className="h-3.5 w-3.5 shrink-0" />}
@@ -294,6 +384,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             {entity.kind === "public-industry" && <Factory className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "university" && <GraduationCap className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "ecology" && <Leaf className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "forest" && <Trees className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "place" && <MapPin className="h-3.5 w-3.5 shrink-0" />}
             {(entity.kind === "pwd-road" || entity.kind === "nhai-highway") && <Route className="h-3.5 w-3.5 shrink-0" />}
             {(entity.kind === "kiifb-project" || entity.kind === "kiifb-corridor") && (
@@ -307,9 +398,9 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
           <h2 className="mt-1 mb-0 text-[18px] font-bold leading-tight tracking-[-0.015em] text-[var(--ink-primary)]">
             {title}
           </h2>
-          {malayalamTitle && (
-            <div lang="ml" className="mt-0.5 text-[14.5px] font-medium text-[var(--ink-secondary)]">
-              {malayalamTitle}
+          {secondaryTitle && secondaryTitle !== title && (
+            <div className="mt-0.5 text-[13.5px] font-medium text-[var(--ink-secondary)]">
+              {secondaryTitle}
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -323,7 +414,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 onClick={() => setShowStatusHelp((v) => !v)}
                 className={`status-pill status-${statusKey} border-0 cursor-pointer`}
               >
-                <span>{lang === "ml" ? statusMeta.labelMl : statusMeta.labelEn}</span>
+                <span>{isMl ? statusMeta.labelMl : statusMeta.labelEn}</span>
                 <HelpCircle className="h-3 w-3 opacity-75" />
               </button>
             )}
@@ -332,7 +423,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             <div className="disclosure-inner">
               {statusMeta && (
                 <p className="mt-2 mb-0 border-l-2 border-[var(--border-strong)] pl-2.5 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
-                  {lang === "ml" ? statusMeta.meaningMl : statusMeta.meaningEn}
+                  {isMl ? statusMeta.meaningMl : statusMeta.meaningEn}
                 </p>
               )}
             </div>
@@ -341,7 +432,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close inspector"
+          aria-label={isMl ? "വിവരങ്ങൾ അടയ്ക്കുക" : "Close inspector"}
           className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
         >
           <X className="h-4 w-4" />
@@ -365,41 +456,215 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
           </div>
         </section>
 
-        {/* 1a. VISUAL WARD-TO-STATE PUBLIC-SERVANT ACCOUNTABILITY HIERARCHY TREE */}
-        <AccountabilityTree entity={entity} dlp={dlp} summary={summary} lang={lang} />
+        {/* 1a. VISUAL WARD-TO-STATE PUBLIC-SERVANT ACCOUNTABILITY ORGANIGRAM (omitted on pure weather nodes) */}
+        {entity.kind !== "weather" && <AccountabilityTree entity={entity} dlp={dlp} summary={summary} lang={lang} />}
 
-        {/* 1b. LIVE AIRCRAFT TELEMETRY STRIP (WorldView ADS-B) */}
-        {entity.kind === "aircraft" && (
-          <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
-            <div className="px-3.5 py-2.5">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Altitude</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {entity.onGround ? "Ground" : entity.altitudeFt !== null ? `${formatCount(entity.altitudeFt)} ft` : "—"}
+        {/* 1a-2. DEDICATED LIVE WEATHER METRICS & IMD DOPPLER RADAR LINKS */}
+        {entity.kind === "weather" && (
+          <section className="px-4 py-3 space-y-2.5">
+            <div className="grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-center">
+              <div className="px-1">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "താപനില" : "Temp"}</div>
+                <div className="tabular-nums text-[14px] font-bold">
+                  {entity.tempC !== null ? `${entity.tempC}°C` : "—"}
+                </div>
+              </div>
+              <div className="px-1">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മേഘം" : "Cloud"}</div>
+                <div className="tabular-nums text-[14px] font-bold">
+                  {entity.cloudPct !== null ? `${entity.cloudPct}%` : "—"}
+                </div>
+              </div>
+              <div className="px-1">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മഴ സാധ്യത" : "Rain Prob"}</div>
+                <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
+                  {entity.rainProbPct}%
+                </div>
+              </div>
+              <div className="px-1">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "കാറ്റ്" : "Wind"}</div>
+                <div className="tabular-nums text-[13px] font-bold">
+                  {entity.windKmh !== null ? `${entity.windKmh} km/h` : "—"}
+                </div>
               </div>
             </div>
-            <div className="px-3.5 py-2.5">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Ground Speed</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {entity.speedKts !== null ? `${entity.speedKts} kts` : "—"}
-              </div>
-            </div>
-            <div className="px-3.5 py-2.5">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Heading / Reg</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {entity.heading}° {entity.registration ? `· ${entity.registration}` : ""}
-              </div>
+            <div className="flex flex-wrap gap-2 text-[11.5px]">
+              <a
+                href="https://mausam.imd.gov.in/thiruvananthapuram/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline"
+              >
+                <span>{isMl ? "IMD കേരള ഡോപ്ലർ റഡാർ & മുന്നറിയിപ്പ്" : "IMD Kerala Doppler Radar & Alerts"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href="https://sdma.kerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+              >
+                <span>{isMl ? "KSDMA മഴ അലേർട്ട്" : "KSDMA Rain Alerts"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
             </div>
           </section>
         )}
 
-        {/* 1b-2. LIVE AIRPORT INBOUND ARRIVALS & OUTBOUND DEPARTURES BOARD (OpenSky 24h + Official FIDS) */}
+        {/* 1b. LIVE AIRCRAFT ROUTE (ORIGIN -> DEST, AIRLINE, LIVE ETA) & TELEMETRY STRIP */}
+        {entity.kind === "aircraft" && (() => {
+          const prog = flightRoute?.available
+            ? estimateFlightProgress({
+                originLat: flightRoute.origin?.lat ?? null,
+                originLon: flightRoute.origin?.lon ?? null,
+                destLat: flightRoute.destination?.lat ?? null,
+                destLon: flightRoute.destination?.lon ?? null,
+                currLat: entity.lat,
+                currLon: entity.lon,
+                speedKts: entity.speedKts,
+                onGround: entity.onGround,
+              })
+            : null;
+          return (
+            <>
+              <section className="px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
+                    <Plane className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {flightRoute?.airlineName
+                      ? `${flightRoute.airlineName}${flightRoute.flightIata ? ` · ${flightRoute.flightIata}` : ""}`
+                      : isMl
+                        ? `വിമാന റൂട്ട് (${entity.callsign})`
+                        : `Flight Route (${entity.callsign})`}
+                  </span>
+                  {entity.registration && (
+                    <span className="tabular-nums text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                      {entity.registration}
+                    </span>
+                  )}
+                </div>
+
+                {loadingRoute ? (
+                  <div className="text-[11.5px] text-[var(--ink-secondary)]">
+                    {isMl ? "വിമാനത്തിന്റെ പുറപ്പെടൽ & ലക്ഷ്യസ്ഥാനം പരിശോധിക്കുന്നു..." : "Resolving live origin, destination & ETA..."}
+                  </div>
+                ) : flightRoute?.available && (flightRoute.origin || flightRoute.destination) ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/60 px-2.5 py-2">
+                      <div className="min-w-0">
+                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+                          {flightRoute.origin?.iata || flightRoute.origin?.icao || "—"}
+                        </div>
+                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
+                          {flightRoute.origin?.city || flightRoute.origin?.name || (isMl ? "പുറപ്പെടൽ" : "Origin")}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-center px-1 text-[var(--accent-primary)]">
+                        <Plane className="h-3.5 w-3.5 rotate-90" />
+                        {prog?.remainingKm !== null && prog?.remainingKm !== undefined && (
+                          <span className="tabular-nums mt-0.5 text-[9.5px] font-semibold text-[var(--ink-muted)]">
+                            {formatCount(prog.remainingKm)} km
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+                          {flightRoute.destination?.iata || flightRoute.destination?.icao || "—"}
+                        </div>
+                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
+                          {flightRoute.destination?.city || flightRoute.destination?.name || (isMl ? "ലക്ഷ്യസ്ഥാനം" : "Destination")}
+                        </div>
+                      </div>
+                    </div>
+
+                    {prog?.progressPct !== null && prog?.progressPct !== undefined && (
+                      <div className="space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent-primary)]"
+                            style={{ width: `${prog.progressPct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)]">
+                          <span className="tabular-nums">
+                            {isMl ? `പൂർത്തിയായത്: ${prog.progressPct}%` : `En route: ${prog.progressPct}%`}
+                          </span>
+                          {prog.etaIst && (
+                            <span className="tabular-nums font-semibold text-[var(--accent-primary)]">
+                              {isMl ? `എത്താൻ സാധ്യത: ${prog.etaIst}` : `Est. Arrival: ${prog.etaIst}`}
+                              {prog.etaMinutes !== null ? ` (~${prog.etaMinutes}m)` : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">
+                    {isMl
+                      ? `${entity.callsign} റൂട്ട് ഡാറ്റ പൊതു രജിസ്റ്ററിൽ ലഭ്യമല്ല — താഴെയുള്ള ലൈവ് ഷെഡ്യൂൾ കാണുക.`
+                      : `Public callsign route not published for ${entity.callsign} — check live schedule below.`}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  <a
+                    href={`https://www.flightaware.com/live/flight/${encodeURIComponent(entity.callsign)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--accent-primary-soft)] px-2 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    <span>{isMl ? "ഷെഡ്യൂൾ & ഗേറ്റ് (FlightAware)" : "Scheduled Arrival / Gate (FlightAware)"}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                  <a
+                    href={`https://www.flightradar24.com/${encodeURIComponent(entity.callsign)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+                  >
+                    <span>Flightradar24</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
+                <div className="px-3.5 py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ഉയരം" : "Altitude"}</div>
+                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                    {entity.onGround
+                      ? isMl ? "നിലത്ത്" : "Ground"
+                      : entity.altitudeFt !== null
+                        ? `${formatCount(entity.altitudeFt)} ft`
+                        : "—"}
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "വേഗം" : "Ground Speed"}</div>
+                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                    {entity.speedKts !== null ? `${entity.speedKts} kts` : "—"}
+                  </div>
+                </div>
+                <div className="px-3.5 py-2.5">
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ദിശ / സ്ക്വാക്ക്" : "Heading / Squawk"}</div>
+                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                    {entity.heading}° {entity.squawk ? `· ${entity.squawk}` : ""}
+                  </div>
+                </div>
+              </section>
+            </>
+          );
+        })()}
+
+        {/* 1b-2. LIVE AIRPORT INBOUND ARRIVALS & OUTBOUND DEPARTURES BOARD */}
         {entity.kind === "airport" && (
           <section className="px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
                 <Plane className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                {lang === "ml"
-                  ? `വരുന്നതും പുറപ്പെടുന്നതുമായ വിമാനങ്ങൾ (${entity.iata})`
+                {isMl
+                  ? `ഇൻബൗണ്ട് & ഔട്ട്ബൗണ്ട് വിമാനങ്ങൾ (${entity.iata})`
                   : `Live Inbound & Outbound Flights (${entity.iata} / ${entity.icao})`}
               </span>
               <span className="tabular-nums text-[10.5px] text-[var(--ink-muted)]">24h ADS-B</span>
@@ -407,13 +672,13 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
             {loadingBoard ? (
               <div className="text-[11.5px] text-[var(--ink-secondary)]">
-                {lang === "ml" ? "തത്സമയ വിമാന വിവരങ്ങൾ ശേഖരിക്കുന്നു..." : "Fetching live inbound/outbound flight board..."}
+                {isMl ? "തത്സമയ വിമാന പട്ടിക ശേഖരിക്കുന്നു..." : "Fetching live inbound/outbound flight board..."}
               </div>
             ) : flightBoard?.available ? (
               <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-[11px]">
                 <div className="pr-2 space-y-1">
                   <div className="font-bold text-[var(--accent-primary)]">
-                    {lang === "ml" ? `വരുന്ന വിമാനങ്ങൾ (${flightBoard.arrivals.length})` : `Inbound Arrivals (${flightBoard.arrivals.length})`}
+                    {isMl ? `വരവുകൾ (${flightBoard.arrivals.length})` : `Inbound Arrivals (${flightBoard.arrivals.length})`}
                   </div>
                   {flightBoard.arrivals.slice(0, 6).map((fl, i) => (
                     <div key={`arr-${fl.icao24}-${i}`} className="flex items-center justify-between gap-1 tabular-nums">
@@ -424,7 +689,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 </div>
                 <div className="pl-2 space-y-1">
                   <div className="font-bold text-[var(--accent-earth)]">
-                    {lang === "ml" ? `പുറപ്പെടുന്ന വിമാനങ്ങൾ (${flightBoard.departures.length})` : `Outbound Departures (${flightBoard.departures.length})`}
+                    {isMl ? `പുറപ്പെടലുകൾ (${flightBoard.departures.length})` : `Outbound Departures (${flightBoard.departures.length})`}
                   </div>
                   {flightBoard.departures.slice(0, 6).map((fl, i) => (
                     <div key={`dep-${fl.icao24}-${i}`} className="flex items-center justify-between gap-1 tabular-nums">
@@ -436,8 +701,8 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               </div>
             ) : (
               <div className="text-[11.5px] text-[var(--ink-muted)]">
-                {lang === "ml"
-                  ? "ഇപ്പോഴത്തെ തത്സമയ റഡാർ വിവരം കുറവാണ് — താഴെയുള്ള വിമാന സമയക്രമം തുറക്കുക."
+                {isMl
+                  ? `${entity.icao} തത്സമയ റഡാർ സിഗ്നലുകൾ കുറവാണ് — താഴെയുള്ള പൂർണ ഷെഡ്യൂൾ പരിശോധിക്കുക.`
                   : `Live ground-receiver traffic sparse for ${entity.icao} in current window — open live scheduled FIDS below.`}
               </div>
             )}
@@ -449,7 +714,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary-soft)] px-2.5 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
               >
-                <span>{lang === "ml" ? "വരവ് സമയക്രമം" : "Live Arrivals Schedule"}</span>
+                <span>{isMl ? "തത്സമയ വരവ് പട്ടിക" : "Live Arrivals Schedule"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
               <a
@@ -458,24 +723,24 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
               >
-                <span>{lang === "ml" ? "പുറപ്പെടൽ സമയക്രമം" : "Live Departures"}</span>
+                <span>{isMl ? "തത്സമയ പുറപ്പെടൽ" : "Live Departures"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
           </section>
         )}
 
-        {/* 1c. LIVE ARABIAN SEA STATE & VESSEL AIS RADAR LINKS (Ports, Harbours & Jetties) */}
+        {/* 1c. LIVE ARABIAN SEA STATE & VESSEL AIS RADAR LINKS */}
         {entity.kind === "maritime" && (
           <section className="px-4 py-3 space-y-2">
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
                 <Waves className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                {lang === "ml" ? "തത്സമയ കടൽ & കപ്പൽ നിരീക്ഷണം" : "Live Arabian Sea State & Vessel AIS Radar"}
+                {isMl ? "തത്സമയ കടൽ & കപ്പൽ നിരീക്ഷണം" : "Live Arabian Sea State & Vessel AIS Radar"}
               </span>
               {marine?.seaSurfaceTempC !== null && marine?.seaSurfaceTempC !== undefined && (
                 <span className="tabular-nums font-bold text-[var(--accent-primary)]">
-                  {marine.seaSurfaceTempC.toFixed(1)}°C SST
+                  {marine.seaSurfaceTempC.toFixed(1)}°C
                 </span>
               )}
             </div>
@@ -486,7 +751,9 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               </div>
             ) : (
               <div className="text-[11.5px] text-[var(--ink-muted)]">
-                Backwater / inland waterway node — verify INCOIS coastal alerts & live port AIS traffic below.
+                {isMl
+                  ? "കായൽ / ഉൾനാടൻ ജലപാത — തത്സമയ കപ്പൽ ഗതാഗതവും INCOIS മുന്നറിയിപ്പുകളും താഴെ കാണുക."
+                  : "Backwater / inland waterway node — verify INCOIS coastal alerts & live port AIS traffic below."}
               </div>
             )}
             <div className="flex flex-wrap gap-2 pt-1 text-[11.5px]">
@@ -496,7 +763,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary-soft)] px-2.5 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
               >
-                <span>Live AIS Ships & Arrivals</span>
+                <span>{isMl ? "തത്സമയ AIS കപ്പലുകൾ" : "Live AIS Ships & Arrivals"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
               <a
@@ -505,7 +772,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
               >
-                <span>Port Calls (MarineTraffic)</span>
+                <span>{isMl ? "തുറമുഖ ഷെഡ്യൂൾ" : "Port Calls (MarineTraffic)"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
               <a
@@ -514,7 +781,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
               >
-                <span>INCOIS Sea Alerts</span>
+                <span>{isMl ? "INCOIS കടൽ മുന്നറിയിപ്പ്" : "INCOIS Sea Alerts"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
@@ -527,7 +794,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
                 <CloudRain className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                {lang === "ml" ? "തത്സമയ കാലാവസ്ഥ, വായു & മണ്ണ്" : "Live Weather, Air & Soil Conditions"}
+                {isMl ? "തത്സമയ കാലാവസ്ഥ, വായു & മണ്ണ്" : "Live Weather, Air & Soil Conditions"}
               </span>
               {telemetry.weather?.tempC !== null && telemetry.weather?.tempC !== undefined && (
                 <span className="tabular-nums font-bold text-[var(--ink-primary)]">
@@ -557,7 +824,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
           <section className="grid grid-cols-2 divide-x divide-[var(--border-hairline)]">
             <div className="px-4 py-3">
               <div className="text-[11px] text-[var(--ink-muted)]">
-                {lang === "ml" ? "അനുവദിച്ച ബജറ്റ്" : "Approved budget"}
+                {isMl ? "അനുവദിച്ച ബജറ്റ്" : "Approved budget"}
               </div>
               <div
                 className="tabular-nums mt-0.5 text-[17px] font-bold text-[var(--ink-primary)]"
@@ -568,7 +835,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             </div>
             <div className="px-4 py-3">
               <div className="text-[11px] text-[var(--ink-muted)]">
-                {lang === "ml" ? "ഇതുവരെ ചെലവഴിച്ചത്" : "Spent so far"}
+                {isMl ? "ഇതുവരെ ചെലവഴിച്ചത്" : "Spent so far"}
               </div>
               <div
                 className="tabular-nums mt-0.5 text-[17px] font-bold text-[var(--ink-primary)]"
@@ -583,19 +850,19 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         {entity.kind === "kiifb-corridor" && (
           <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
             <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Budget (AS)</div>
+              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ഭരണാനുമതി" : "Budget (AS)"}</div>
               <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
                 {formatInrFromCrores(entity.asCr).compact}
               </div>
             </div>
             <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Paid</div>
+              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നൽകിയ തുക" : "Paid"}</div>
               <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
                 {formatInrFromCrores(entity.paidCr).compact}
               </div>
             </div>
             <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">Progress</div>
+              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "പുരോഗതി" : "Progress"}</div>
               <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
                 {entity.achievedPct !== null ? `${entity.achievedPct}%` : "—"}
               </div>
@@ -609,7 +876,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               <>
                 <div className="px-4 py-3">
                   <div className="text-[11px] text-[var(--ink-muted)]">
-                    {lang === "ml" ? "സുപ്രീം കോടതി പരിധി / FRL" : "SC Permissible Cap / FRL"}
+                    {isMl ? "സുപ്രീം കോടതി പരിധി / FRL" : "SC Permissible Cap / FRL"}
                   </div>
                   <div className="tabular-nums mt-0.5 text-[17px] font-bold text-[var(--ink-primary)]">
                     142 ft <span className="text-[12px] font-medium text-[var(--ink-muted)]">/ 152 ft</span>
@@ -617,10 +884,10 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 </div>
                 <div className="px-4 py-3">
                   <div className="text-[11px] text-[var(--ink-muted)]">
-                    {lang === "ml" ? "നിർമാണ വർഷം" : "Commissioned"}
+                    {isMl ? "നിർമാണ വർഷം" : "Commissioned"}
                   </div>
                   <div className="tabular-nums mt-0.5 text-[15px] font-bold text-[var(--ink-primary)]">
-                    1895 <span className="text-[12px] font-medium text-[var(--ink-muted)]">(131 yrs)</span>
+                    1895 <span className="text-[12px] font-medium text-[var(--ink-muted)]">({isMl ? "131 വർഷം" : "131 yrs"})</span>
                   </div>
                 </div>
               </>
@@ -628,7 +895,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               <>
                 <div className="px-4 py-3">
                   <div className="text-[11px] text-[var(--ink-muted)]">
-                    {lang === "ml" ? "ജലസംഭരണം" : "Reservoir full"}
+                    {isMl ? "ജലസംഭരണം" : "Reservoir full"}
                   </div>
                   <div className="tabular-nums mt-0.5 text-[18px] font-bold text-[var(--ink-primary)]">
                     {entity.storagePct !== null ? `${entity.storagePct}%` : "—"}
@@ -636,7 +903,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 </div>
                 <div className="px-4 py-3">
                   <div className="text-[11px] text-[var(--ink-muted)]">
-                    {lang === "ml" ? "ജാഗ്രത നില" : "Alert stage"}
+                    {isMl ? "ജാഗ്രത നില" : "Alert stage"}
                   </div>
                   <div className="mt-0.5 text-[15px] font-bold text-[var(--ink-primary)]">{entity.alert}</div>
                 </div>
@@ -649,50 +916,50 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         {entity.kind === "dam" && entity.isMullaperiyar && (
           <section className="px-4 py-3 space-y-2.5">
             <div className="text-[12px] font-bold text-[var(--ink-primary)]">
-              {lang === "ml"
+              {isMl
                 ? "മുല്ലപ്പെരിയാർ — ഔദ്യോഗിക സർക്കാർ രേഖകളും കോടതി വിധികളും"
                 : "Official Government Documents, Statutes & Judgments"}
             </div>
             <div className="divide-y divide-[var(--border-hairline)]">
               {[
                 {
-                  title: "KSDMA Official Dam Water-Level Bulletins",
-                  sub: "Live Kerala State Disaster Management Authority levels & shutter alerts",
+                  title: isMl ? "KSDMA തത്സമയ അണക്കെട്ട് ജലനിരപ്പ് ബുള്ളറ്റിൻ" : "KSDMA Official Dam Water-Level Bulletins",
+                  sub: isMl ? "കേരള ദുരന്തനിവാരണ അതോറിറ്റിയുടെ ഔദ്യോഗിക ജലനിരപ്പും മുന്നറിയിപ്പുകളും" : "Live Kerala State Disaster Management Authority levels & shutter alerts",
                   url: "https://sdma.kerala.gov.in/dam-water-level/",
                 },
                 {
-                  title: "Dam Safety Act, 2021 (Act No. 41 of 2021 — India Code)",
-                  sub: "Statutory law establishing NDSA, interstate dam safety oversight & rule curves (Secs. 8–9)",
+                  title: isMl ? "ഡാം സുരക്ഷാ നിയമം, 2021 (India Code)" : "Dam Safety Act, 2021 (Act No. 41 of 2021 — India Code)",
+                  sub: isMl ? "NDSA രൂപീകരണവും അന്തർസംസ്ഥാന അണക്കെട്ട് സുരക്ഷാ ചട്ടങ്ങളും" : "Statutory law establishing NDSA, interstate dam safety oversight & rule curves (Secs. 8–9)",
                   url: "https://www.indiacode.nic.in/handle/123456789/17238",
                 },
                 {
-                  title: "Supreme Court Constitution Bench (2014) — (2014) 12 SCC 696",
-                  sub: "State of Tamil Nadu v. State of Kerala: fixed 142 ft permissible level & Supervisory Committee",
+                  title: isMl ? "സുപ്രീം കോടതി ഭരണഘടനാ ബെഞ്ച് വിധി (2014)" : "Supreme Court Constitution Bench (2014) — (2014) 12 SCC 696",
+                  sub: isMl ? "142 അടി ജലനിരപ്പ് പരിധിയും മേൽനോട്ട സമിതിയും നിശ്ചയിച്ച വിധി" : "State of Tamil Nadu v. State of Kerala: fixed 142 ft permissible level & Supervisory Committee",
                   url: "https://indiankanoon.org/doc/147228546/",
                 },
                 {
-                  title: "Supreme Court Orders (2022) — Dr. Joe Joseph v. State of TN",
-                  sub: "Directed NDSA statutory takeover & technical strengthening of the Supervisory Committee",
+                  title: isMl ? "സുപ്രീം കോടതി NDSA ഉത്തരവ് (2022)" : "Supreme Court Orders (2022) — Dr. Joe Joseph v. State of TN",
+                  sub: isMl ? "മേൽനോട്ട സമിതി ശക്തിപ്പെടുത്തലും NDSA ചുമതലകളും" : "Directed NDSA statutory takeover & technical strengthening of the Supervisory Committee",
                   url: "https://www.sci.gov.in/",
                 },
                 {
-                  title: "Ministry of Jal Shakti (DoWR, RD & GR) — CWC / NDSA",
-                  sub: "Union Ministry overseeing Central Water Commission rule curves & dam safety reviews",
+                  title: isMl ? "കേന്ദ്ര ജലശക്തി മന്ത്രാലയം — CWC / NDSA" : "Ministry of Jal Shakti (DoWR, RD & GR) — CWC / NDSA",
+                  sub: isMl ? "കേന്ദ്ര ജല കമ്മീഷൻ റൂൾ കർവ് & സുരക്ഷാ പരിശോധനകൾ" : "Union Ministry overseeing Central Water Commission rule curves & dam safety reviews",
                   url: "https://jalshakti-dowr.gov.in/",
                 },
                 {
-                  title: "Kerala Irrigation Design & Research Board (IDRB)",
-                  sub: "Kerala Water Resources Dept. technical wing for hydrology & dam safety assessments",
+                  title: isMl ? "കേരള ഇറിഗേഷൻ ഡിസൈൻ & റിസർച്ച് ബോർഡ് (IDRB)" : "Kerala Irrigation Design & Research Board (IDRB)",
+                  sub: isMl ? "കേരള ജലവിഭവ വകുപ്പിന്റെ സാങ്കേതിക സുരക്ഷാ വിഭാഗം" : "Kerala Water Resources Dept. technical wing for hydrology & dam safety assessments",
                   url: "https://idrb.kerala.gov.in/",
                 },
                 {
-                  title: "Idukki District Administration & Disaster Control (1077)",
-                  sub: "Downstream Periyar emergency advisories (Vallakkadavu → Vandiperiyar → Idukki → Aluva)",
+                  title: isMl ? "ഇടുക്കി ജില്ലാ ഭരണകൂടം & ദുരന്ത കൺട്രോൾ (1077)" : "Idukki District Administration & Disaster Control (1077)",
+                  sub: isMl ? "പെരിയാർ താഴ്‌വരയിലെ അടിയന്തര ജാഗ്രതാ നിർദേശങ്ങൾ" : "Downstream Periyar emergency advisories (Vallakkadavu → Vandiperiyar → Idukki → Aluva)",
                   url: "https://idukki.nic.in/",
                 },
               ].map((doc) => (
                 <a
-                  key={doc.title}
+                  key={doc.url + doc.title}
                   href={doc.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -707,7 +974,10 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               ))}
             </div>
             <div className="border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-relaxed text-[var(--ink-muted)]">
-              <strong className="text-[var(--ink-secondary)]">Statutory timeline:</strong> 1886 Periyar Lake 999-yr Lease → 1895 Masonry Dam Commissioned → 1970 Supplemental Agreements → 2006 SC Judgment (3 SCC 643) → 2014 Constitution Bench (12 SCC 696, 142 ft) → 2021 Dam Safety Act &amp; CWC Rule Curve → 2022 SC NDSA Order.
+              <strong className="text-[var(--ink-secondary)]">{isMl ? "നിയമപരമായ നാൾവഴി:" : "Statutory timeline:"}</strong>{" "}
+              {isMl
+                ? "1886 പാട്ടക്കരാർ → 1895 നിർമാണം → 1970 അനുബന്ധ കരാർ → 2006 & 2014 സുപ്രീം കോടതി വിധികൾ (142 അടി) → 2021 ഡാം സുരക്ഷാ നിയമം → 2022 NDSA ഉത്തരവ്."
+                : "1886 Periyar Lake 999-yr Lease → 1895 Masonry Dam Commissioned → 1970 Supplemental Agreements → 2006 SC Judgment (3 SCC 643) → 2014 Constitution Bench (12 SCC 696, 142 ft) → 2021 Dam Safety Act & CWC Rule Curve → 2022 SC NDSA Order."}
             </div>
           </section>
         )}
@@ -716,7 +986,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
           <section className="px-4 py-3">
             <div className="flex items-baseline justify-between text-[12px]">
               <span className="font-medium text-[var(--ink-secondary)]">
-                {lang === "ml"
+                {isMl
                   ? `${distMeta.name_ml} ജില്ലയിലെ നിലാവ് LED വിളക്കുകൾ`
                   : `${distMeta.name} District Nilaavu LED streetlights`}
               </span>
@@ -729,7 +999,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               />
             </div>
             <div className="tabular-nums mt-1.5 text-[11px] text-[var(--ink-muted)]">
-              {lang === "ml"
+              {isMl
                 ? `ആവശ്യപ്പെട്ട ${formatCount(distMeta.nilaavu_demand)} വിളക്കുകളിൽ ${formatCount(distMeta.nilaavu_done)} എണ്ണം സ്ഥാപിച്ചു`
                 : `${formatCount(distMeta.nilaavu_done)} installed of ${formatCount(distMeta.nilaavu_demand)} requested`}
             </div>
@@ -763,7 +1033,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               className="group flex items-center justify-between px-4 py-2.5 text-[12.5px] font-medium text-[var(--ink-primary)] no-underline transition-colors hover:bg-[var(--bg-hover)]"
             >
               <span>
-                {lang === "ml"
+                {isMl
                   ? "സുലേഖ വാർഡ് പ്രവൃത്തികളും ഫണ്ടുകളും കാണുക"
                   : "Inspect Sulekha ward works & sanction PDFs"}
               </span>
@@ -776,7 +1046,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               className="group flex items-center justify-between px-4 py-2.5 text-[12.5px] font-medium text-[var(--ink-primary)] no-underline transition-colors hover:bg-[var(--bg-hover)]"
             >
               <span>
-                {lang === "ml"
+                {isMl
                   ? "തദ്ദേശ വകുപ്പ് ഉത്തരവുകൾ (31,476+ GOs)"
                   : "Browse LSGD Government Orders (31,476+)"}
               </span>
@@ -810,19 +1080,19 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "ward" && (
                   <dl className="m-0 grid grid-cols-2 gap-y-2 gap-x-3">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Ward number</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വാർഡ് നമ്പർ" : "Ward number"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.wardNo}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">SEC local body code</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "SEC കോഡ്" : "SEC local body code"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.lbCode || "—"}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Local body</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തദ്ദേശ സ്ഥാപനം" : "Local body"}</dt>
                       <dd className="m-0">{entity.lsgiName}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">District</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
                       <dd className="m-0">{entity.district}</dd>
                     </div>
                   </dl>
@@ -831,16 +1101,16 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "place" && (
                   <dl className="m-0 space-y-2">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Full OpenStreetMap address</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പൂർണ വിലാസം (OSM)" : "Full OpenStreetMap address"}</dt>
                       <dd className="m-0 font-medium">{entity.displayName}</dd>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Street</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തെരുവ്" : "Street"}</dt>
                         <dd className="m-0">{entity.street || "—"}</dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">PIN code</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പിൻ കോഡ്" : "PIN code"}</dt>
                         <dd className="tabular-nums m-0">{entity.postcode || "—"}</dd>
                       </div>
                     </div>
@@ -850,11 +1120,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "lsgi" && (
                   <dl className="m-0 grid grid-cols-2 gap-3">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">District</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
                       <dd className="m-0 font-semibold">{entity.district || "—"}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">SEC code</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "SEC കോഡ്" : "SEC code"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.id || "—"}</dd>
                     </div>
                   </dl>
@@ -864,11 +1134,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <div className="space-y-2.5">
                     <dl className="m-0 grid grid-cols-2 gap-3">
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">PWD section code</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "PWD സെക്ഷൻ കോഡ്" : "PWD section code"}</dt>
                         <dd className="tabular-nums m-0 font-semibold break-all">{entity.sectionLabel}</dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Measured length</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "റോഡ് ദൂരം" : "Measured length"}</dt>
                         <dd className="tabular-nums m-0 font-semibold">
                           {entity.measuredLengthKm !== null ? `${entity.measuredLengthKm.toFixed(2)} km` : "—"}
                         </dd>
@@ -876,42 +1146,46 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                     </dl>
                     <div className="border-t border-[var(--border-hairline)] pt-2 space-y-1.5">
                       <div className="text-[11.5px] font-semibold text-[var(--ink-primary)]">
-                        Live PWD DLP Register
+                        {isMl ? "തത്സമയ PWD DLP രജിസ്റ്റർ" : "Live PWD DLP Register"}
                       </div>
                       {loadingDlp ? (
-                        <div className="text-[var(--ink-secondary)]">Querying apipwdrmms.kerala.gov.in...</div>
+                        <div className="text-[var(--ink-secondary)]">
+                          {isMl ? "PWD രേഖകൾ പരിശോധിക്കുന്നു..." : "Querying apipwdrmms.kerala.gov.in..."}
+                        </div>
                       ) : dlp?.available ? (
                         <dl className="m-0 space-y-1.5">
                           <div>
-                            <dt className="text-[11px] text-[var(--ink-muted)]">Contractor</dt>
+                            <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "കരാറുകാരൻ" : "Contractor"}</dt>
                             <dd className="m-0 font-medium">{dlp.contractor ?? "—"}</dd>
                           </div>
                           <div className="grid grid-cols-2 gap-3">
                             <div>
-                              <dt className="text-[11px] text-[var(--ink-muted)]">DLP start</dt>
+                              <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "DLP ആരംഭം" : "DLP start"}</dt>
                               <dd className="tabular-nums m-0">{dlp.dlpStartDate ?? "—"}</dd>
                             </div>
                             <div>
-                              <dt className="text-[11px] text-[var(--ink-muted)]">DLP expiry</dt>
+                              <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "DLP കാലാവധി" : "DLP expiry"}</dt>
                               <dd className="tabular-nums m-0">{dlp.dlpEndDate ?? "—"}</dd>
                             </div>
                           </div>
                           <div>
-                            <dt className="text-[11px] text-[var(--ink-muted)]">Supervising PWD office</dt>
+                            <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "മേൽനോട്ട PWD ഓഫീസ്" : "Supervising PWD office"}</dt>
                             <dd className="m-0">
                               {[dlp.sectionOffice, dlp.subDivision, dlp.division].filter(Boolean).join(" / ") || "—"}
                             </dd>
                           </div>
                           {dlp.workDescription && (
                             <div>
-                              <dt className="text-[11px] text-[var(--ink-muted)]">Scope</dt>
+                              <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പ്രവൃത്തി വിവരണം" : "Scope"}</dt>
                               <dd className="m-0 text-[var(--ink-secondary)]">{dlp.workDescription}</dd>
                             </div>
                           )}
                         </dl>
                       ) : (
                         <div className="text-[var(--ink-secondary)]">
-                          No active DLP contract returned for section #{entity.sectionId}.
+                          {isMl
+                            ? `സെക്ഷൻ #${entity.sectionId} -ൽ സജീവ DLP കരാർ രേഖകളില്ല.`
+                            : `No active DLP contract returned for section #${entity.sectionId}.`}
                         </div>
                       )}
                     </div>
@@ -922,25 +1196,25 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <dl className="m-0 space-y-2">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Project code</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പ്രോജക്ട് കോഡ്" : "Project code"}</dt>
                         <dd className="tabular-nums m-0 font-semibold">{entity.id}</dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Assembly (LAC)</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "നിയോജകമണ്ഡലം" : "Assembly (LAC)"}</dt>
                         <dd className="m-0 font-medium">{entity.lac || "—"}</dd>
                       </div>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Upstream status</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഔദ്യോഗിക അവസ്ഥ" : "Upstream status"}</dt>
                       <dd className="m-0 font-medium">{entity.statusRaw}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Executing agency / SPV</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "നിർവഹണ ഏജൻസി / SPV" : "Executing agency / SPV"}</dt>
                       <dd className="m-0">{[entity.department, entity.spv].filter(Boolean).join(", ") || "—"}</dd>
                     </div>
                     {formatInrFromCrores(entity.amountCr).exact && (
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Exact sanctioned rupees</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "അനുവദിച്ച കൃത്യതുക" : "Exact sanctioned rupees"}</dt>
                         <dd className="tabular-nums m-0">{formatInrFromCrores(entity.amountCr).exact}</dd>
                       </div>
                     )}
@@ -950,15 +1224,15 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "kiifb-corridor" && (
                   <dl className="m-0 space-y-2">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Corridor code</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഇടനാഴി കോഡ്" : "Corridor code"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.id}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Contractor</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "കരാറുകാരൻ" : "Contractor"}</dt>
                       <dd className="m-0">{entity.contractor || "—"}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Status / District</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "അവസ്ഥ / ജില്ല" : "Status / District"}</dt>
                       <dd className="m-0">
                         {entity.statusRaw} ({entity.district || "—"})
                       </dd>
@@ -969,11 +1243,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "ai-camera" && (
                   <dl className="m-0 grid grid-cols-2 gap-3">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">KELTRON / MVD ID</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ക്യാമറ ഐ.ഡി" : "KELTRON / MVD ID"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.id}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">Camera type</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ക്യാമറ വിഭാഗം" : "Camera type"}</dt>
                       <dd className="m-0 font-medium">{entity.camType}</dd>
                     </div>
                   </dl>
@@ -983,19 +1257,19 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <dl className="m-0 space-y-2">
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Level / FRL</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജലനിരപ്പ് / FRL" : "Level / FRL"}</dt>
                         <dd className="tabular-nums m-0 font-medium">
                           {entity.waterLevel ?? "—"} m / {entity.frl ?? "—"} m
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Bulletin date</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തീയതി" : "Bulletin date"}</dt>
                         <dd className="tabular-nums m-0">{entity.date || "—"}</dd>
                       </div>
                     </div>
                     {entity.remarks && (
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Official remarks</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഔദ്യോഗിക കുറിപ്പ്" : "Official remarks"}</dt>
                         <dd className="m-0 text-[var(--ink-secondary)]">{entity.remarks}</dd>
                       </div>
                     )}
@@ -1005,14 +1279,14 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 {entity.kind === "landslide" && (
                   <dl className="m-0 space-y-2">
                     <div>
-                      <dt className="text-[11px] text-[var(--ink-muted)]">District / Year</dt>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല / റഫറൻസ്" : "District / Reference"}</dt>
                       <dd className="m-0 font-medium">
                         {entity.district || "—"} {entity.year ? `(${entity.year})` : ""}
                       </dd>
                     </div>
                     {entity.material && (
                       <div>
-                        <dt className="text-[11px] text-[var(--ink-muted)]">Movement / Material</dt>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വിവരണം" : "Movement / Material"}</dt>
                         <dd className="m-0">{entity.material}</dd>
                       </div>
                     )}
@@ -1028,7 +1302,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] text-[var(--ink-muted)]">Soil Temp</dt>
+                      <dt className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "മണ്ണിന്റെ ചൂട്" : "Soil Temp"}</dt>
                       <dd className="tabular-nums m-0 font-medium">
                         {telemetry.soil?.tempC !== null && telemetry.soil?.tempC !== undefined
                           ? `${telemetry.soil.tempC.toFixed(1)}°C`
@@ -1036,7 +1310,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] text-[var(--ink-muted)]">UV / Wind</dt>
+                      <dt className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "UV / കാറ്റ്" : "UV / Wind"}</dt>
                       <dd className="tabular-nums m-0 font-medium">
                         {telemetry.airQuality?.uvIndex ?? "—"} / {telemetry.weather?.windKmh ?? "—"} km/h
                       </dd>
@@ -1064,96 +1338,104 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
           </div>
         </section>
 
-        {/* 4. FILL, PRINT & FILE KERALA RTI SEC. 6(1) KIT (Online ₹10 / Print A4 / Akshaya e-Centre) */}
-        <section>
-          <button
-            type="button"
-            onClick={() => setShowRtiDraft((v) => !v)}
-            aria-expanded={showRtiDraft}
-            className="flex w-full items-center justify-between px-4 py-3 text-left text-[12.5px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] bg-transparent border-0 cursor-pointer"
-          >
-            <span className="flex items-center gap-2">
-              <FileText className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {t.rtiSectionTitle}
-            </span>
-            <ChevronDown
-              className={`h-4 w-4 text-[var(--ink-muted)] transition-transform duration-200 ${
-                showRtiDraft ? "rotate-180" : ""
-              }`}
-            />
-          </button>
+        {/* 4. FILL, PRINT & FILE KERALA RTI SEC. 6(1) KIT — STRICTLY ON ACCOUNTABLE PUBLIC ENTITIES ONLY */}
+        {showRti && rti && (
+          <section>
+            <button
+              type="button"
+              onClick={() => setShowRtiDraft((v) => !v)}
+              aria-expanded={showRtiDraft}
+              className="flex w-full items-center justify-between px-4 py-3 text-left text-[12.5px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] bg-transparent border-0 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <FileText className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                {t.rtiSectionTitle}
+              </span>
+              <ChevronDown
+                className={`h-4 w-4 text-[var(--ink-muted)] transition-transform duration-200 ${
+                  showRtiDraft ? "rotate-180" : ""
+                }`}
+              />
+            </button>
 
-          <div className="disclosure-grid" data-open={showRtiDraft}>
-            <div className="disclosure-inner">
-              <div className="space-y-2.5 bg-[var(--bg-ground)]/50 px-4 pb-3.5 pt-2">
-                <div className="text-[12px] text-[var(--ink-secondary)]">
-                  Routed authority: <strong className="text-[var(--ink-primary)]">{rti.portalName}</strong>
-                </div>
-                <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[11px] leading-relaxed text-[var(--ink-primary)] font-mono">
-                  {rti.draftText}
-                </pre>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={copyDraft}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-[7px] bg-[var(--accent-primary)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer transition-transform active:scale-[0.98]"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? t.copied : t.copyRti}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openPrintableRtiForm(rti)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
-                  >
-                    <Printer className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    <span>{lang === "ml" ? "A4 അപേക്ഷ അച്ചടിക്കുക (₹10)" : "Print A4 (₹10)"}</span>
-                  </button>
-                </div>
+            <div className="disclosure-grid" data-open={showRtiDraft}>
+              <div className="disclosure-inner">
+                <div className="space-y-2.5 bg-[var(--bg-ground)]/50 px-4 pb-3.5 pt-2">
+                  <div className="text-[12px] text-[var(--ink-secondary)]">
+                    {isMl ? "ബന്ധപ്പെട്ട പോർട്ടൽ: " : "Routed authority: "}
+                    <strong className="text-[var(--ink-primary)]">{rti.portalName}</strong>
+                  </div>
+                  <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[11px] leading-relaxed text-[var(--ink-primary)] font-mono">
+                    {rti.draftText}
+                  </pre>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={copyDraft}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-[7px] bg-[var(--accent-primary)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer transition-transform active:scale-[0.98]"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied ? t.copied : t.copyRti}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPrintableRtiForm(rti)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
+                    >
+                      <Printer className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      <span>{isMl ? "A4 പ്രിന്റ് (₹10)" : "Print A4 (₹10)"}</span>
+                    </button>
+                  </div>
 
-                {/* Transparent Filing Costs & Local Akshaya e-Centre Helper */}
-                <div className="border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-relaxed text-[var(--ink-secondary)] space-y-1">
-                  <div>
-                    <strong className="text-[var(--ink-primary)]">Filing cost:</strong> ₹{akshaya?.statutory_fee_inr ?? 10} statutory fee (<strong>₹0 FREE</strong> for BPL ration cardholders · ₹{akshaya?.copy_fee_per_page_inr ?? 3}/page copy under S.R.O. 790/2021).
-                  </div>
-                  <div>
-                    <strong className="text-[var(--ink-primary)]">Need help filing?</strong> Take this printed draft to any local{" "}
-                    <a
-                      href={akshaya?.akshaya_locator_url ?? "https://akshaya.kerala.gov.in/"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                    >
-                      Akshaya e-Centre ↗
-                    </a>{" "}
-                    (~₹{akshaya?.akshaya_base_service_fee_inr ?? 25} regulated service fee + ₹{akshaya?.akshaya_print_scan_per_page_inr ?? 3}/page · Helpline{" "}
-                    <span className="tabular-nums font-medium">{akshaya?.akshaya_helpline ?? "0471-2525444"}</span>).
-                  </div>
-                  <div className="flex flex-wrap gap-3 pt-0.5">
-                    <a
-                      href={rti.portalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                    >
-                      <span>{t.openPortal}</span>
-                      <ArrowUpRight className="h-3 w-3" />
-                    </a>
-                    <a
-                      href={akshaya?.akshaya_locator_url ?? "https://akshaya.kerala.gov.in/"}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 font-semibold text-[var(--ink-primary)] no-underline hover:underline"
-                    >
-                      <span>{lang === "ml" ? "അടുത്തുള്ള അക്ഷയ കേന്ദ്രം" : "Find Nearest Akshaya"}</span>
-                      <ArrowUpRight className="h-3 w-3" />
-                    </a>
+                  {/* Transparent Filing Costs & Local Akshaya e-Centre Helper */}
+                  <div className="border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-relaxed text-[var(--ink-secondary)] space-y-1">
+                    <div>
+                      <strong className="text-[var(--ink-primary)]">{isMl ? "അപേക്ഷാ ഫീസ്:" : "Filing cost:"}</strong>{" "}
+                      {isMl
+                        ? `₹${akshaya?.statutory_fee_inr ?? 10} സർക്കാർ ഫീസ് (BPL കാർഡ് ഉടമകൾക്ക് സൗജന്യം · പകർപ്പിന് ₹${akshaya?.copy_fee_per_page_inr ?? 3}/പേജ്).`
+                        : `₹${akshaya?.statutory_fee_inr ?? 10} statutory fee (₹0 FREE for BPL ration cardholders · ₹${akshaya?.copy_fee_per_page_inr ?? 3}/page copy under S.R.O. 790/2021).`}
+                    </div>
+                    <div>
+                      <strong className="text-[var(--ink-primary)]">{isMl ? "സഹായത്തിന്:" : "Need help filing?"}</strong>{" "}
+                      {isMl ? "ഈ പ്രിന്റ് അടുത്തുള്ള " : "Take this printed draft to any local "}
+                      <a
+                        href={akshaya?.akshaya_locator_url ?? "https://akshaya.kerala.gov.in/"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                      >
+                        {isMl ? "അക്ഷയ കേന്ദ്രത്തിൽ ↗" : "Akshaya e-Centre ↗"}
+                      </a>{" "}
+                      {isMl
+                        ? `സമർപ്പിക്കാം (~₹${akshaya?.akshaya_base_service_fee_inr ?? 25} സേവന ഫീസ് + ₹${akshaya?.akshaya_print_scan_per_page_inr ?? 3}/പേജ് · ഹെൽപ്‌ലൈൻ ${akshaya?.akshaya_helpline ?? "0471-2525444"}).`
+                        : `(~₹${akshaya?.akshaya_base_service_fee_inr ?? 25} regulated service fee + ₹${akshaya?.akshaya_print_scan_per_page_inr ?? 3}/page · Helpline ${akshaya?.akshaya_helpline ?? "0471-2525444"}).`}
+                    </div>
+                    <div className="flex flex-wrap gap-3 pt-0.5">
+                      <a
+                        href={rti.portalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                      >
+                        <span>{t.openPortal}</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                      <a
+                        href={akshaya?.akshaya_locator_url ?? "https://akshaya.kerala.gov.in/"}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-semibold text-[var(--ink-primary)] no-underline hover:underline"
+                      >
+                        <span>{isMl ? "അടുത്തുള്ള അക്ഷയ കണ്ടെത്തുക" : "Find Nearest Akshaya"}</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
       </div>
 
       {/* Provenance Hairline Footer */}
@@ -1165,7 +1447,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             rel="noopener noreferrer"
             className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
           >
-            {lang === "ml" ? "തെറ്റ് രേഖപ്പെടുത്തുക" : "Fix info"}
+            {isMl ? "തെറ്റ് രേഖപ്പെടുത്തുക" : "Fix info"}
           </a>
           <span aria-hidden="true">·</span>
           <a
@@ -1174,7 +1456,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             rel="noopener noreferrer"
             className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
           >
-            {lang === "ml" ? "പിഴവ് രേഖപ്പെടുത്തുക" : "Report bug"}
+            {isMl ? "പിഴവ് രേഖപ്പെടുത്തുക" : "Report bug"}
           </a>
         </div>
         <a

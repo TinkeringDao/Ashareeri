@@ -29,6 +29,7 @@ export type LayerId =
   | "public-industry"
   | "universities"
   | "ecology"
+  | "forests"
   | "festivals"
   | "ai-cameras"
   | "dams"
@@ -77,6 +78,7 @@ export interface StateSummary {
     dams: number;
     aqi_stations: number;
     landslides: number;
+    forest_sites?: number;
     pwd_road_sections: number;
     pwd_road_km: number;
     price_dlp_works: number;
@@ -153,6 +155,37 @@ export interface StateSummary {
       unemployment_youth_note: string;
       employment_portal_url: string;
       kkem_portal_url: string;
+    };
+    forest_st_conflicts?: {
+      authority: string;
+      as_of: string;
+      recorded_forest_sqkm: number;
+      forest_share_pct: number;
+      national_parks: number;
+      wildlife_sanctuaries: number;
+      tiger_reserves: number;
+      forest_divisions: number;
+      wildlife_helpline: string;
+      state_disaster_note: string;
+      fra_st_note: string;
+      forest_portal_url: string;
+      stdd_portal_url: string;
+    };
+    vital_statistics?: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      crs_portal_url: string;
+      birth_rate_per_1000: number;
+      india_birth_rate_per_1000: number;
+      death_rate_per_1000: number;
+      india_death_rate_per_1000: number;
+      natural_growth_rate: number;
+      imr_per_1000: number;
+      india_imr_per_1000: number;
+      tfr: number;
+      india_tfr: number;
+      note: string;
     };
     speed_limits: {
       authority: string;
@@ -369,6 +402,26 @@ export interface LiveAircraft {
   source: "adsb.lol" | "opensky";
 }
 
+export interface FlightRouteEndpoint {
+  iata: string;
+  icao: string;
+  name: string;
+  city: string;
+  country: string;
+  lat: number | null;
+  lon: number | null;
+}
+
+export interface FlightRouteInfo {
+  available: boolean;
+  callsign?: string;
+  flightIata?: string | null;
+  airlineName?: string | null;
+  airlineCountry?: string | null;
+  origin?: FlightRouteEndpoint | null;
+  destination?: FlightRouteEndpoint | null;
+}
+
 export interface AirportFlightBoard {
   available: boolean;
   icao: string;
@@ -390,6 +443,22 @@ export interface LiveMarineTelemetry {
 }
 
 export type SelectedEntity =
+  | {
+      kind: "weather";
+      id: string;
+      name: string;
+      district: string;
+      tempC: number | null;
+      cloudPct: number | null;
+      rainMm: number;
+      rainProbPct: number;
+      isRaining: boolean;
+      windKmh: number | null;
+      windDirDeg: number;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
   | {
       kind: "aircraft";
       id: string;
@@ -482,6 +551,20 @@ export type SelectedEntity =
       name: string;
       nameMl: string;
       category: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "forest";
+      id: string;
+      name: string;
+      nameMl: string;
+      subKind: "protected-area" | "st-settlement" | "encroachment-audit" | "conflict-corridor";
+      category: string;
+      authority: string;
       district: string;
       notes: string;
       sourceUrl: string;
@@ -645,7 +728,9 @@ export type SelectedEntity =
 export interface SearchHit {
   id: string;
   title: string;
+  titleMl?: string;
   subtitle: string;
+  subtitleMl?: string;
   kind:
     | "district"
     | "taluk"
@@ -659,6 +744,7 @@ export interface SearchHit {
     | "public-industry"
     | "university"
     | "ecology"
+    | "forest"
     | "festival"
     | "kiifb-project"
     | "ai-camera"
