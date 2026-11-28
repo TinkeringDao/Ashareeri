@@ -16,7 +16,9 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
   "marine-api.open-meteo.com",
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
+const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
+const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
 
 function jsonResponse(payload: unknown, statusCode: number, maxAgeSec: number): Response {
   return Response.json(payload, {
@@ -502,6 +504,195 @@ async function handleMarine(url: URL): Promise<Response> {
   );
 }
 
+async function handleKeralaWeather(): Promise<Response> {
+  const pts = [
+    { id: "01", name: "Thiruvananthapuram", lat: 8.5241, lon: 76.9366, metar: "VOTV" },
+    { id: "02", name: "Kollam", lat: 8.8932, lon: 76.6141, metar: "VOTV" },
+    { id: "03", name: "Pathanamthitta", lat: 9.2648, lon: 76.7870, metar: "VOTV" },
+    { id: "04", name: "Alappuzha", lat: 9.4981, lon: 76.3388, metar: "VOCI" },
+    { id: "05", name: "Kottayam", lat: 9.5916, lon: 76.5222, metar: "VOCI" },
+    { id: "06", name: "Idukki", lat: 9.8494, lon: 76.9710, metar: "VOCI" },
+    { id: "07", name: "Ernakulam", lat: 9.9816, lon: 76.2999, metar: "VOCI" },
+    { id: "08", name: "Thrissur", lat: 10.5276, lon: 76.2144, metar: "VOCI" },
+    { id: "09", name: "Palakkad", lat: 10.7867, lon: 76.6548, metar: "VOCI" },
+    { id: "10", name: "Malappuram", lat: 11.0510, lon: 76.0711, metar: "VOCL" },
+    { id: "11", name: "Kozhikode", lat: 11.2588, lon: 75.7804, metar: "VOCL" },
+    { id: "12", name: "Wayanad", lat: 11.6854, lon: 76.1320, metar: "VOCL" },
+    { id: "13", name: "Kannur", lat: 11.8745, lon: 75.3704, metar: "VOKN" },
+    { id: "14", name: "Kasaragod", lat: 12.4996, lon: 74.9869, metar: "VOKN" },
+  ];
+  const lats = pts.map((p) => p.lat).join(",");
+  const lons = pts.map((p) => p.lon).join(",");
+  type OpenMeteoDistrictRow = { current?: Record<string, unknown>; hourly?: Record<string, number[]> };
+
+  const [rawBest, rawGfs, rawIcon, metarRows] = await Promise.all([
+    fetchJsonPinned<OpenMeteoDistrictRow[]>(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&timezone=Asia%2FKolkata`,
+      PINNED_OPEN_METEO_HOSTS,
+      7000,
+    ),
+    fetchJsonPinned<OpenMeteoDistrictRow[]>(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
+      PINNED_OPEN_METEO_HOSTS,
+      7000,
+    ),
+    fetchJsonPinned<OpenMeteoDistrictRow[]>(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
+      PINNED_OPEN_METEO_HOSTS,
+      7000,
+    ),
+    fetchJsonPinned<Array<{ icaoId?: string; rawOb?: string }>>(
+      "https://aviationweather.gov/api/data/metar?ids=VOTV,VOCI,VOCL,VOKN&format=json",
+      PINNED_METAR_HOSTS,
+      5000,
+    ),
+  ]);
+
+  if (!Array.isArray(rawBest) || rawBest.length === 0) {
+    return jsonResponse({ available: false, districts: [] }, 200, 0);
+  }
+
+  const metarByIcao = new Map<string, string>();
+  for (const m of Array.isArray(metarRows) ? metarRows : []) {
+    if (m.icaoId && m.rawOb) metarByIcao.set(m.icaoId.toUpperCase(), m.rawOb);
+  }
+  const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
+
+  const curPrecip = (c: Record<string, unknown>): number =>
+    Math.max(
+      typeof c.precipitation === "number" ? c.precipitation : 0,
+      typeof c.rain === "number" ? c.rain : 0,
+      typeof c.showers === "number" ? c.showers : 0,
+    );
+
+  const districts = pts.map((p, idx) => {
+    const bCur = rawBest[idx]?.current ?? {};
+    const gCur = Array.isArray(rawGfs) ? (rawGfs[idx]?.current ?? {}) : {};
+    const iCur = Array.isArray(rawIcon) ? (rawIcon[idx]?.current ?? {}) : {};
+    const bHr = rawBest[idx]?.hourly ?? {};
+    const gHr = Array.isArray(rawGfs) ? (rawGfs[idx]?.hourly ?? {}) : {};
+    const iHr = Array.isArray(rawIcon) ? (rawIcon[idx]?.hourly ?? {}) : {};
+
+    const hrPrecip = Math.max(
+      bHr.precipitation?.[istHour] ?? 0,
+      gHr.precipitation?.[istHour] ?? 0,
+      iHr.precipitation?.[istHour] ?? 0,
+    );
+    const rainMm = Number(Math.max(curPrecip(bCur), curPrecip(gCur), curPrecip(iCur), hrPrecip).toFixed(1));
+    const rainProbPct = Math.max(
+      bHr.precipitation_probability?.[istHour] ?? 0,
+      gHr.precipitation_probability?.[istHour] ?? 0,
+      iHr.precipitation_probability?.[istHour] ?? 0,
+    );
+    const cloudSamples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover].filter(
+      (v): v is number => typeof v === "number",
+    );
+    const cloudPct =
+      cloudSamples.length > 0 ? Math.round(cloudSamples.reduce((a, b) => a + b, 0) / cloudSamples.length) : null;
+
+    const wmoCode = Math.max(
+      typeof bCur.weather_code === "number" ? bCur.weather_code : 0,
+      typeof gCur.weather_code === "number" ? gCur.weather_code : 0,
+      typeof iCur.weather_code === "number" ? iCur.weather_code : 0,
+    );
+    const rawMetar = metarByIcao.get(p.metar) ?? "";
+    const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|TS)\b/.test(rawMetar);
+    const isRaining = rainMm > 0 || wmoCode >= 51 || metarRain;
+
+    return {
+      id: p.id,
+      name: p.name,
+      lat: p.lat,
+      lon: p.lon,
+      tempC: typeof bCur.temperature_2m === "number" ? Math.round(bCur.temperature_2m) : null,
+      cloudPct,
+      rainMm,
+      rainProbPct: Math.round(rainProbPct),
+      isRaining,
+      windKmh: typeof bCur.wind_speed_10m === "number" ? Math.round(bCur.wind_speed_10m) : null,
+      windDirDeg: typeof bCur.wind_direction_10m === "number" ? Math.round(bCur.wind_direction_10m) : 250,
+    };
+  });
+
+  return jsonResponse({ available: true, fetchedAt: new Date().toISOString(), districts }, 200, 300);
+}
+
+async function handleFlightRoute(url: URL): Promise<Response> {
+  const cs = (url.searchParams.get("callsign") ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+  if (cs.length < 3 || cs.length > 10) {
+    return jsonResponse({ available: false }, 400, 0);
+  }
+  const raw = await fetchJsonPinned<{
+    response?: {
+      flightroute?: {
+        callsign?: string;
+        callsign_iata?: string;
+        airline?: { name?: string; country?: string };
+        origin?: {
+          iata_code?: string;
+          icao_code?: string;
+          name?: string;
+          municipality?: string;
+          country_name?: string;
+          latitude?: number;
+          longitude?: number;
+        };
+        destination?: {
+          iata_code?: string;
+          icao_code?: string;
+          name?: string;
+          municipality?: string;
+          country_name?: string;
+          latitude?: number;
+          longitude?: number;
+        };
+      };
+    };
+  }>(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`, PINNED_FLIGHT_ROUTE_HOSTS, 5000);
+
+  const fr = raw?.response?.flightroute;
+  if (!fr || (!fr.origin && !fr.destination)) {
+    return jsonResponse({ available: false, callsign: cs }, 200, 600);
+  }
+
+  return jsonResponse(
+    {
+      available: true,
+      callsign: fr.callsign ?? cs,
+      flightIata: fr.callsign_iata ?? null,
+      airlineName: fr.airline?.name ?? null,
+      airlineCountry: fr.airline?.country ?? null,
+      origin: fr.origin
+        ? {
+            iata: fr.origin.iata_code ?? "",
+            icao: fr.origin.icao_code ?? "",
+            name: fr.origin.name ?? "",
+            city: fr.origin.municipality ?? "",
+            country: fr.origin.country_name ?? "",
+            lat: typeof fr.origin.latitude === "number" ? fr.origin.latitude : null,
+            lon: typeof fr.origin.longitude === "number" ? fr.origin.longitude : null,
+          }
+        : null,
+      destination: fr.destination
+        ? {
+            iata: fr.destination.iata_code ?? "",
+            icao: fr.destination.icao_code ?? "",
+            name: fr.destination.name ?? "",
+            city: fr.destination.municipality ?? "",
+            country: fr.destination.country_name ?? "",
+            lat: typeof fr.destination.latitude === "number" ? fr.destination.latitude : null,
+            lon: typeof fr.destination.longitude === "number" ? fr.destination.longitude : null,
+          }
+        : null,
+    },
+    200,
+    3600,
+  );
+}
+
 /**
  * Production Cloudflare Pages Function handling all pinned, zero-API-key `/api/*` endpoints
  * with strict DPDP Act 2023 PII scrubbing, SSRF/redirect blocking, HTML-masquerade rejection,
@@ -521,7 +712,9 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   if (pathname === "/api/reverse") return handleReverse(url);
   if (pathname === "/api/telemetry") return handleTelemetry(url);
   if (pathname === "/api/radar") return handleRadar();
+  if (pathname === "/api/kerala-weather") return handleKeralaWeather();
   if (pathname === "/api/flights") return handleFlights();
+  if (pathname === "/api/flight-route") return handleFlightRoute(url);
   if (pathname === "/api/airport-flights") return handleAirportFlights(url);
   if (pathname === "/api/marine") return handleMarine(url);
 

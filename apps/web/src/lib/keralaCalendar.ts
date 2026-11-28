@@ -56,20 +56,22 @@ export function toKollavarsham(date: Date = new Date()): KollavarshamDate {
   return { year: kYear, monthEn: active.en, monthMl: active.ml, day };
 }
 
-export function formatLastRefreshed(isoString: string | undefined): string {
-  if (!isoString) return "Not synced";
+export function formatLastRefreshed(isoString: string | undefined, lang: "en" | "ml" = "en"): string {
+  if (!isoString) return lang === "ml" ? "പുതുക്കിയിട്ടില്ല" : "Not synced";
   const ts = Date.parse(isoString);
   if (Number.isNaN(ts)) return isoString;
   try {
-    return new Intl.DateTimeFormat("en-IN", {
-      timeZone: "Asia/Kolkata",
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    }).format(new Date(ts)) + " IST";
+    return (
+      new Intl.DateTimeFormat(lang === "ml" ? "ml-IN" : "en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      }).format(new Date(ts)) + " IST"
+    );
   } catch {
     return isoString;
   }

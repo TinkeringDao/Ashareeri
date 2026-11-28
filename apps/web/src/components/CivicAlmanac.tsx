@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
   Bug,
@@ -14,12 +15,69 @@ import {
   Megaphone,
   Scale,
   Store,
+  Trees,
   UserCheck,
   X,
 } from "lucide-react";
-import { formatCount } from "../lib/formatters";
+import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
+
+const CHANGELOG_CATEGORY_ML: Record<string, string> = {
+  "Taxpayer Budget": "നികുതിദായക ബജറ്റ്",
+  "Dataset Update": "ഡാറ്റാ പുതുക്കൽ",
+  "Officeholder Change": "ജനപ്രതിനിധി മാറ്റം",
+  "Officeholder Roster": "ജനപ്രതിനിധി പട്ടിക",
+  "IAS Transfer": "ഐ.എ.എസ് സ്ഥലംമാറ്റം",
+  "Statutory Scope": "നിയമപരമായ പരിധി",
+  "Live Sky & Sea": "തത്സമയ ആകാശ & കടൽ ഫീഡ്",
+  "Live Feed": "തത്സമയ ഫീഡ്",
+};
+
+const BUDGET_NOTE_ML: Record<string, string> = {
+  salaries: "നിർബന്ധിത ചെലവ് — റവന്യൂ വരുമാനത്തിന്റെ ~31%",
+  pensions: "വിരമിച്ച സർക്കാർ ജീവനക്കാർ & അധ്യാപകർ (~21%)",
+  interest: "സംസ്ഥാന കടത്തിന്റെ പലിശ തിരിച്ചടവ് (~20%)",
+  education: "സ്കൂളുകൾ, സർവകലാശാലകൾ, ഉന്നതവിദ്യാഭ്യാസം & KITE",
+  welfare: "₹14,500 കോടി സാമൂഹിക ക്ഷേമ പെൻഷനുകൾ & പോഷകാഹാരം",
+  lsgd: "28.5% സംസ്ഥാന പദ്ധതി വിഹിതം (₹10,189 കോടി) + പരിപാലനം",
+  health: "മെഡിക്കൽ കോളേജുകൾ, ജില്ലാ/താലൂക്ക് ആശുപത്രികൾ & പൊതുജനാരോഗ്യം",
+  agri: "കൃഷി പിന്തുണ, മണ്ണ്, ക്ഷീരവികസനം & മത്സ്യബന്ധനം",
+  roads: "₹3,697 കോടി റോഡ്/പാലം മൂലധന ചെലവ് (+ കിഫ്ബി പ്രവൃത്തികൾ)",
+  other: "പോലീസ്, ഊർജം, ജലസേചനം, ദുരന്തനിവാരണം & മറ്റ് വകുപ്പുകൾ",
+};
+
+const CHANGELOG_ENTITY_ML: Record<string, string> = {
+  "Kerala State Budget FY 2026–27": "കേരള സംസ്ഥാന ബജറ്റ് 2026–27",
+  "6 Municipal Corporation Mayors & IAS Collectorates": "6 കോർപറേഷൻ മേയർമാർ & ജില്ലാ കളക്ടറേറ്റുകൾ",
+  "ADS-B Live Flights, Airports, Ports, Water Metro & SWTD Jetties": "തത്സമയ വിമാനങ്ങൾ, തുറമുഖങ്ങൾ & വാട്ടർ മെട്രോ",
+  "Devaswom Boards & Government Civic Institutions": "ദേവസ്വം ബോർഡുകളും സർക്കാർ സ്ഥാപനങ്ങളും",
+};
+
+const SPEED_RULE_ML: Record<number, { road: string; note: string }> = {
+  100: { road: "6-വരി / 4-വരി ദേശീയപാത (കാറുകൾ)", note: "ആറുവരി പാതകളിൽ 110 km/h വരെ" },
+  90: { road: "2-വരി NH, MC റോഡ് & 4-വരി സംസ്ഥാനപാത", note: "ചെറിയ മോട്ടോർ വാഹനങ്ങൾ (M1)" },
+  80: { road: "മറ്റ് സംസ്ഥാനപാതകളും പ്രധാന ജില്ലാ റോഡുകളും", note: "കാറുകളും LMV വാഹനങ്ങളും" },
+  70: { road: "ഗ്രാമീണ & ചെറിയ റോഡുകൾ", note: "കാറുകളും LMV വാഹനങ്ങളും" },
+  60: { road: "ഇരുചക്ര വാഹനങ്ങൾ (സംസ്ഥാന പരിധി)", note: "2023 G.O. പ്രകാരം 70-ൽ നിന്ന് 60 ആക്കി കുറച്ചു" },
+  50: { road: "നഗര / കോർപറേഷൻ / മുനിസിപ്പൽ പരിധി & ഓട്ടോ", note: "സ്കൂൾ ബസുകൾക്കും ബാധകം" },
+  30: { road: "സ്കൂൾ, ആശുപത്രി & നിർമാണ മേഖലകൾ", note: "ക്യാമ്പസുകൾക്ക് സമീപം കർശന സുരക്ഷാ പരിധി" },
+};
+
+const PORTAL_ML: Record<string, { name: string; scope: string }> = {
+  "PWD4U (Road & Pothole Repairs)": { name: "PWD4U (റോഡ് & കുഴി പരാതി)", scope: "PWD റോഡുകളും DLP വാറന്റിയും" },
+  "K-SMART Local Body Services & RTI": { name: "കെ-സ്മാർട്ട് തദ്ദേശ സേവനങ്ങളും RTI-യും", scope: "പഞ്ചായത്ത്/നഗരസഭാ റോഡ്, വിളക്ക്, മാലിന്യം" },
+  "CMO Public Grievance Portal": { name: "മുഖ്യമന്ത്രിയുടെ പൊതുജന പരാതി പരിഹാരം", scope: "സംസ്ഥാനതല പൊതുജന പരാതികൾ" },
+  "Kerala Excise Vimukthi (Narcotics Tip)": { name: "എക്സൈസ് വിമുക്തി (ലഹരി വിരുദ്ധ പരാതി)", scope: "ലഹരിമരുന്ന് കടത്ത്/ഉപയോഗം രഹസ്യമായി അറിയിക്കാം" },
+  "Kerala Police Thuna & Cyber Crime": { name: "കേരള പോലീസ് തുണ & സൈബർ ക്രൈം", scope: "അടിയന്തര സഹായം, ട്രാഫിക്, സൈബർ തട്ടിപ്പ്" },
+  "KSEB Power Outage & Safety": { name: "KSEB വൈദ്യുതി തടസ്സവും സുരക്ഷയും", scope: "വൈദ്യുതി മുടക്കം & അപകടകരമായ ലൈനുകൾ" },
+  "Kerala Water Authority (KWA)": { name: "കേരള വാട്ടർ അതോറിറ്റി (KWA)", scope: "പൈപ്പ് പൊട്ടലും കുടിവെള്ള പരാതികളും" },
+  "KSDMA Disaster & Dam Emergency": { name: "KSDMA ദുരന്തനിവാരണ & അണക്കെട്ട് കൺട്രോൾ", scope: "പ്രളയം, ഉരുൾപൊട്ടൽ, അണക്കെട്ട് ജാഗ്രത" },
+  "Kerala Food Safety Helpline": { name: "ഭക്ഷ്യസുരക്ഷാ ഹെൽപ്‌ലൈൻ", scope: "മായം ചേർക്കലും ഹോട്ടൽ ശുചിത്വ പരാതികളും" },
+  "Kerala State RTI Online (₹10)": { name: "കേരള സംസ്ഥാന RTI ഓൺലൈൻ (₹10)", scope: "വിവരാവകാശ നിയമം സെക്ഷൻ 6(1) അപേക്ഷ" },
+  "Ente Bhoomi Digital Land Resurvey": { name: "എന്റെ ഭൂമി ഡിജിറ്റൽ റീസർവേ", scope: "വില്ലേജ് സർവേ നിലയും അതിർത്തി പരാതികളും" },
+  "Kerala EcoStat & Agmarknet Prices": { name: "കേരള വിപണി വില (EcoStat / Agmarknet)", scope: "പ്രതിദിന ഔദ്യോഗിക വിപണി & കാർഷിക വിലകൾ" },
+};
 
 interface CivicAlmanacProps {
   open: boolean;
@@ -94,13 +152,13 @@ export function CivicAlmanac({
           </div>
           <div className="tabular-nums text-[11px] text-[var(--ink-muted)]">
             {isMl ? "അവസാനം പുതുക്കിയത്: " : "Auto-synced: "}
-            {formatLastRefreshed(summary?.retrieved_at)}
+            {formatLastRefreshed(summary?.retrieved_at, lang)}
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close almanac"
+          aria-label={isMl ? "അടയ്ക്കുക" : "Close almanac"}
           className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
         >
           <X className="h-4 w-4" />
@@ -131,7 +189,7 @@ export function CivicAlmanac({
 
       {/* Tab Body */}
       <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[12.5px]">
-        {/* TAB 1: DEFINITIVE TAXPAYER MONEY DASHBOARD ("WHERE EVERY ₹100 GOES") */}
+        {/* TAB 1: DEFINITIVE TAXPAYER MONEY DASHBOARD */}
         {tab === "budget" && budget && (
           <>
             <section className="px-4 py-3.5 space-y-2.5">
@@ -140,7 +198,9 @@ export function CivicAlmanac({
                   <div className="text-[12.5px] font-bold text-[var(--ink-primary)]">
                     {isMl ? "നികുതിദായകരുടെ ഓരോ ₹100 എവിടെ പോകുന്നു?" : "Where Every ₹100 of Kerala Taxpayer Money Goes"}
                   </div>
-                  <div className="text-[11px] text-[var(--ink-muted)]">{budget.fiscal_year}</div>
+                  <div className="text-[11px] text-[var(--ink-muted)]">
+                    {isMl ? "കേരള സംസ്ഥാന ബജറ്റ് 2026–27 (പുതുക്കിയ എസ്റ്റിമേറ്റ്)" : budget.fiscal_year}
+                  </div>
                 </div>
                 <a
                   href={budget.prs_url}
@@ -148,33 +208,31 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="shrink-0 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                 >
-                  PRS / Budget ↗
+                  {isMl ? "ബജറ്റ് രേഖ ↗" : "PRS / Budget ↗"}
                 </a>
               </div>
 
-              {/* Unboxed Headline Totals */}
               <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
                 <div className="pr-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Net Spending</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ആകെ ചെലവ്" : "Net Spending"}</div>
                   <div className="tabular-nums text-[14px] font-bold text-[var(--ink-primary)]">
-                    ₹{formatCount(budget.total_net_expenditure_cr)} Cr
+                    ₹{formatCount(budget.total_net_expenditure_cr)} {isMl ? "കോടി" : "Cr"}
                   </div>
                 </div>
                 <div className="px-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Committed*</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നിർബന്ധിത ചെലവ്*" : "Committed*"}</div>
                   <div className="tabular-nums text-[14px] font-bold text-[var(--accent-earth)]">
-                    {budget.committed_share_revenue_pct}% of Rev
+                    {budget.committed_share_revenue_pct}% {isMl ? "വരുമാനത്തിന്റെ" : "of Rev"}
                   </div>
                 </div>
                 <div className="pl-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Capital Outlay</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "മൂലധന നിക്ഷേപം" : "Capital Outlay"}</div>
                   <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
-                    ₹{formatCount(budget.capital_outlay_cr)} Cr
+                    ₹{formatCount(budget.capital_outlay_cr)} {isMl ? "കോടി" : "Cr"}
                   </div>
                 </div>
               </div>
 
-              {/* Proportional Visual Stacked Rupee Bar */}
               <div className="space-y-1">
                 <div className="flex h-3.5 w-full overflow-hidden rounded-[4px] bg-[var(--border-hairline)]">
                   {budget.slices.map((s) => {
@@ -182,18 +240,19 @@ export function CivicAlmanac({
                     return (
                       <div
                         key={s.id}
-                        title={`${s.label}: ₹${formatCount(s.amount_cr)} Cr (${pct.toFixed(1)}%)`}
+                        title={`${isMl ? s.label_ml : s.label}: ₹${formatCount(s.amount_cr)} Cr (${pct.toFixed(1)}%)`}
                         style={{ width: `${pct}%`, backgroundColor: s.color }}
                       />
                     );
                   })}
                 </div>
                 <div className="text-[10.5px] text-[var(--ink-muted)]">
-                  *Committed expenditure (Salaries + Pensions + Debt Interest = ₹{formatCount(budget.committed_expenditure_cr)} Cr) absorbs ~{budget.committed_share_revenue_pct}% of estimated state revenue receipts.
+                  {isMl
+                    ? `*ശമ്പളം, പെൻഷൻ, കടപ്പലിശ (₹${formatCount(budget.committed_expenditure_cr)} കോടി) സംസ്ഥാന റവന്യൂ വരുമാനത്തിന്റെ ഏകദേശം ${budget.committed_share_revenue_pct}% വിനിയോഗിക്കുന്നു.`
+                    : `*Committed expenditure (Salaries + Pensions + Debt Interest = ₹${formatCount(budget.committed_expenditure_cr)} Cr) absorbs ~${budget.committed_share_revenue_pct}% of estimated state revenue receipts.`}
                 </div>
               </div>
 
-              {/* Hairline Row-by-Row Breakdown */}
               <div className="divide-y divide-[var(--border-hairline)]">
                 {budget.slices.map((s) => {
                   const rupeesPer100 = (100 * s.amount_cr) / totalBudgetCr;
@@ -211,9 +270,11 @@ export function CivicAlmanac({
                           ₹{rupeesPer100.toFixed(1)} <span className="text-[10.5px] font-normal text-[var(--ink-muted)]">/ ₹100</span>
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
-                        <span className="truncate">{s.note}</span>
-                        <span className="tabular-nums shrink-0 font-medium">₹{formatCount(s.amount_cr)} Cr</span>
+                      <div className="flex items-start justify-between gap-2 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                        <span>{isMl ? (BUDGET_NOTE_ML[s.id] ?? "വികസന & പൊതുസേവന വിഹിതം") : s.note}</span>
+                        <span className="tabular-nums shrink-0 font-medium">
+                          ₹{formatCount(s.amount_cr)} {isMl ? "കോടി" : "Cr"}
+                        </span>
                       </div>
                     </div>
                   );
@@ -221,57 +282,67 @@ export function CivicAlmanac({
               </div>
             </section>
 
-            {/* Public Sector Factories (PSUs), Waste Management & Employment Ledger */}
+            {/* Public Sector Factories (PSUs), Waste Management & Unemployment */}
             {econ && (
               <section className="px-4 py-3.5 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                     <Factory className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {isMl ? "പൊതുമേഖല ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
+                    {isMl ? "പൊതുമേഖലാ ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
                   </span>
-                  <a
-                    href={econ.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                  >
-                    SPB ER2024 ↗
+                  <a href={econ.source_url} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline">
+                    {isMl ? "സാമ്പത്തിക അവലോകനം ↗" : "SPB ER2024 ↗"}
                   </a>
                 </div>
 
-                {/* State PSU Profit/Loss Reality */}
                 <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
                   <div className="pr-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">State PSU Sales</div>
-                    <div className="tabular-nums text-[13px] font-bold">₹{formatCount(Math.round(econ.state_psu_turnover_cr))} Cr</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "സംസ്ഥാന PSU വിറ്റുവരവ്" : "State PSU Sales"}</div>
+                    <div className="tabular-nums text-[13px] font-bold">
+                      ₹{formatCount(Math.round(econ.state_psu_turnover_cr))} {isMl ? "കോടി" : "Cr"}
+                    </div>
                   </div>
                   <div className="px-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">Combined Net Loss</div>
-                    <div className="tabular-nums text-[13px] font-bold text-[var(--accent-earth)]">-₹{formatCount(Math.round(econ.state_psu_net_loss_cr))} Cr</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മൊത്തം നഷ്ടം" : "Combined Net Loss"}</div>
+                    <div className="tabular-nums text-[13px] font-bold text-[var(--accent-earth)]">
+                      -₹{formatCount(Math.round(econ.state_psu_net_loss_cr))} {isMl ? "കോടി" : "Cr"}
+                    </div>
                   </div>
                   <div className="pl-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">Profitable PSUs</div>
-                    <div className="tabular-nums text-[13px] font-bold">{econ.state_psu_profitable_count} units</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ലാഭമുള്ള PSU" : "Profitable PSUs"}</div>
+                    <div className="tabular-nums text-[13px] font-bold">
+                      {econ.state_psu_profitable_count} {isMl ? "എണ്ണം" : "units"}
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-2 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
                   <div>
-                    <strong className="text-[var(--ink-primary)]">Waste Management (Suchitwa / HKS): </strong>
-                    {econ.waste_summary}{" "}
+                    <strong className="text-[var(--ink-primary)]">
+                      {isMl ? "മാലിന്യ സംസ്കരണം (ശുചിത്വ മിഷൻ): " : "Waste Management (Suchitwa / HKS): "}
+                    </strong>
+                    {isMl
+                      ? "സംസ്ഥാനത്ത് 1,233 എം.സി.എഫ് (MCF), 19,112 മിനി എം.സി.എഫ്, 197 ആർ.ആർ.എഫ് (RRF), 1,034 തദ്ദേശ സ്ഥാപനങ്ങളിലായി 37,765 ഹരിതകർമസേന അംഗങ്ങൾ പ്രവർത്തിക്കുന്നു."
+                      : econ.waste_summary}{" "}
                     <a href={econ.waste_portal_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                      Suchitwa ↗
+                      {isMl ? "ശുചിത്വ മിഷൻ ↗" : "Suchitwa ↗"}
                     </a>
                   </div>
                   <div>
-                    <strong className="text-[var(--ink-primary)]">Unemployment & Job Seekers: </strong>
-                    {econ.unemployment_summary} {econ.unemployment_youth_note}{" "}
+                    <strong className="text-[var(--ink-primary)]">
+                      {isMl ? "തൊഴിലില്ലായ്മ & തൊഴിൽ അന്വേഷകർ: " : "Unemployment & Job Seekers: "}
+                    </strong>
+                    {isMl
+                      ? "കേരള എംപ്ലോയ്‌മെന്റ് എക്സ്ചേഞ്ച് ലൈവ് രജിസ്റ്ററിൽ 25.90 ലക്ഷം തൊഴിൽ അന്വേഷകരുണ്ട് (64.0% സ്ത്രീകൾ, 93.9% എസ്.എസ്.എൽ.സിക്ക് മുകളിൽ)."
+                      : `${econ.unemployment_summary} ${econ.unemployment_youth_note}`}{" "}
                     <a href={econ.kkem_portal_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                      KKEM DWMS ↗
+                      {isMl ? "KKEM തൊഴിൽ പോർട്ടൽ ↗" : "KKEM DWMS ↗"}
                     </a>
                   </div>
                   <div className="text-[11px] text-[var(--ink-muted)]">
-                    Central PSUs in Kerala gross block: ₹{formatCount(Math.round(econ.central_psu_gross_block_cr))} Cr · KSIDC parks: {econ.ksidc_units} units ({formatCount(econ.ksidc_employment)} jobs).
+                    {isMl
+                      ? `കേരളത്തിലെ കേന്ദ്ര PSU ആസ്തി: ₹${formatCount(Math.round(econ.central_psu_gross_block_cr))} കോടി · KSIDC പാർക്കുകൾ: ${econ.ksidc_units} യൂണിറ്റുകൾ (${formatCount(econ.ksidc_employment)} തൊഴിലുകൾ).`
+                      : `Central PSUs in Kerala gross block: ₹${formatCount(Math.round(econ.central_psu_gross_block_cr))} Cr · KSIDC parks: ${econ.ksidc_units} units (${formatCount(econ.ksidc_employment)} jobs).`}
                   </div>
                 </div>
               </section>
@@ -293,12 +364,12 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                 >
-                  {isMl ? "മാറ്റം രേഖപ്പെടുത്തുക ↗" : "Report Transfer ↗"}
+                  {isMl ? "മാറ്റം റിപ്പോർട്ട് ↗" : "Report Transfer ↗"}
                 </a>
               </div>
               <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
                 {isMl
-                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലം മാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
+                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലംമാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
                   : "Synced automatically every 6 hours via GitHub Actions with zero manual babysitting. Every officer transfer or dataset change is logged with its primary source URL."}
               </p>
               <div className="divide-y divide-[var(--border-hairline)]">
@@ -306,19 +377,21 @@ export function CivicAlmanac({
                   <div key={`${c.timestamp}-${idx}`} className="py-2 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--accent-primary)]">
-                        {c.category}
+                        {isMl ? (CHANGELOG_CATEGORY_ML[c.category] ?? c.category) : c.category}
                       </span>
                       <span className="tabular-nums text-[10.5px] text-[var(--ink-muted)]">{c.date}</span>
                     </div>
-                    <div className="font-semibold text-[var(--ink-primary)]">{c.entity}</div>
-                    <div className="text-[11.5px] text-[var(--ink-secondary)]">{c.summary}</div>
+                    <div className="font-semibold text-[var(--ink-primary)]">
+                      {isMl ? (CHANGELOG_ENTITY_ML[c.entity] ?? c.entity) : c.entity}
+                    </div>
+                    <div className="text-[11.5px] leading-snug text-[var(--ink-secondary)]">{c.summary}</div>
                     <a
                       href={c.source_url}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                     >
-                      <span>Verify source</span>
+                      <span>{isMl ? "ഔദ്യോഗിക രേഖ കാണുക" : "Verify source"}</span>
                       <ArrowUpRight className="h-3 w-3" />
                     </a>
                   </div>
@@ -326,12 +399,11 @@ export function CivicAlmanac({
               </div>
             </section>
 
-            {/* Verified 6 Municipal Corporation Mayors & Official GAD Directories */}
             {ind?.public_servants && (
               <section className="px-4 py-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                   <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  {isMl ? "6 കോർപ്പറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
+                  {isMl ? "6 കോർപറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {ind.public_servants.corporations.map((c) => (
@@ -343,7 +415,9 @@ export function CivicAlmanac({
                       className="flex items-center justify-between py-1.5 no-underline hover:bg-[var(--bg-hover)]"
                     >
                       <div>
-                        <span className="font-semibold text-[var(--ink-primary)]">{c.name}</span>
+                        <span className="font-semibold text-[var(--ink-primary)]">
+                          {isMl ? formatDistrictMl(c.name) : c.name}
+                        </span>
                         <span className="ml-2 text-[11.5px] text-[var(--ink-secondary)]">{c.mayor}</span>
                       </div>
                       <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
@@ -352,13 +426,13 @@ export function CivicAlmanac({
                 </div>
                 <div className="flex flex-wrap gap-3 pt-1 text-[11.5px]">
                   <a href={ind.public_servants.gad_transfers_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    GAD IAS Transfers ↗
+                    {isMl ? "GAD IAS സ്ഥലംമാറ്റങ്ങൾ ↗" : "GAD IAS Transfers ↗"}
                   </a>
                   <a href={ind.public_servants.sec_members_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    SEC Ward Members ↗
+                    {isMl ? "SEC വാർഡ് അംഗങ്ങൾ ↗" : "SEC Ward Members ↗"}
                   </a>
                   <a href={ind.public_servants.lsg_ombudsman_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    LSG Ombudsman ↗
+                    {isMl ? "LSG ഓംബുഡ്സ്മാൻ ↗" : "LSG Ombudsman ↗"}
                   </a>
                 </div>
               </section>
@@ -375,11 +449,11 @@ export function CivicAlmanac({
                   <span className="text-[13.5px] font-bold text-[var(--ink-primary)]">
                     {isMl ? "മുല്ലപ്പെരിയാർ അണക്കെട്ട് നിരീക്ഷണം" : "Mullaperiyar Dam Focus Watch"}
                   </span>
-                  <span className="status-pill status-bill_pending">SC Cap 142 ft</span>
+                  <span className="status-pill status-bill_pending">{isMl ? "പരിധി 142 അടി" : "SC Cap 142 ft"}</span>
                 </div>
                 <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
                   {isMl
-                    ? "1895 ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
+                    ? "1895-ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
                     : "1895 masonry dam on the Periyar River (FRL 152 ft, Supreme Court permissible cap 142 ft). Downstream Periyar corridor: Vallakkadavu, Vandiperiyar, Idukki Reservoir, Cheruthoni, Neriamangalam, Aluva."}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -393,7 +467,7 @@ export function CivicAlmanac({
                       className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer"
                     >
                       <Droplets className="h-3.5 w-3.5" />
-                      {isMl ? "ഭൂപടത്തിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
+                      {isMl ? "മാപ്പിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
                     </button>
                   )}
                   <a
@@ -402,7 +476,7 @@ export function CivicAlmanac({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                   >
-                    <span>KSDMA Live Bulletin</span>
+                    <span>{isMl ? "KSDMA തത്സമയ ബുള്ളറ്റിൻ" : "KSDMA Live Bulletin"}</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </a>
                 </div>
@@ -425,8 +499,12 @@ export function CivicAlmanac({
                     className="flex w-full items-center justify-between gap-2 py-2 text-left hover:bg-[var(--bg-hover)] bg-transparent border-0 cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--ink-primary)]">{d.title}</div>
-                      <div className="truncate text-[11.5px] text-[var(--ink-secondary)]">{d.subtitle}</div>
+                      <div className="truncate font-semibold text-[var(--ink-primary)]">
+                        {isMl && d.titleMl ? d.titleMl : d.title}
+                      </div>
+                      <div className="truncate text-[11.5px] text-[var(--ink-secondary)]">
+                        {isMl && d.subtitleMl ? d.subtitleMl : d.subtitle}
+                      </div>
                     </div>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                   </button>
@@ -445,7 +523,9 @@ export function CivicAlmanac({
                   <span className="text-[12px] font-bold text-[var(--ink-primary)]">
                     {isMl ? "കേരള സ്വർണവില (22K / 916)" : "Kerala 22K Gold Rate (AKGSMA Reference)"}
                   </span>
-                  <span className="text-[11px] text-[var(--ink-muted)]">{ind.gold_rates.as_of}</span>
+                  <span className="text-[11px] text-[var(--ink-muted)]">
+                    {isMl ? "നവംബർ 2026 സൂചന" : ind.gold_rates.as_of}
+                  </span>
                 </div>
                 <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
                   <div className="pr-3">
@@ -463,14 +543,18 @@ export function CivicAlmanac({
                     </div>
                   </div>
                 </div>
-                <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">{ind.gold_rates.note}</p>
+                <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "പണിക്കൂലിയും 3% ജി.എസ്.ടിയും ഒഴികെയുള്ള 22K (916) സൂചന വില; തത്സമയ വില IBJA / AKGSMA വഴി പരിശോധിക്കുക."
+                    : ind.gold_rates.note}
+                </p>
                 <a
                   href={ind.gold_rates.source_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                 >
-                  <span>Verify live IBJA / AKGSMA bullion rate</span>
+                  <span>{isMl ? "തത്സമയ IBJA സ്വർണവില കാണുക" : "Verify live IBJA / AKGSMA bullion rate"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
               </section>
@@ -482,7 +566,7 @@ export function CivicAlmanac({
                   <span className="text-[12px] font-bold text-[var(--ink-primary)]">
                     {isMl ? "സപ്ലൈകോ സബ്സിഡി അവശ്യസാധന വില" : "Supplyco Subsidized Grocery Prices"}
                   </span>
-                  <span className="text-[11px] text-[var(--ink-muted)]">Ration Card</span>
+                  <span className="text-[11px] text-[var(--ink-muted)]">{isMl ? "റേഷൻ കാർഡ്" : "Ration Card"}</span>
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {ind.grocery_rates.items.map((row) => (
@@ -499,13 +583,13 @@ export function CivicAlmanac({
                 </div>
                 <div className="flex flex-wrap gap-3 pt-1.5 text-[12px]">
                   <a href={ind.grocery_rates.source_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    Supplyco <ArrowUpRight className="h-3 w-3" />
+                    {isMl ? "സപ്ലൈകോ" : "Supplyco"} <ArrowUpRight className="h-3 w-3" />
                   </a>
                   <a href={ind.grocery_rates.market_price_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    Kerala EcoStat <ArrowUpRight className="h-3 w-3" />
+                    {isMl ? "കേരള വിപണി വില" : "Kerala EcoStat"} <ArrowUpRight className="h-3 w-3" />
                   </a>
                   <a href={ind.grocery_rates.agmarknet_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                    Agmarknet <ArrowUpRight className="h-3 w-3" />
+                    {isMl ? "അഗ്മാർക്ക്നെറ്റ്" : "Agmarknet"} <ArrowUpRight className="h-3 w-3" />
                   </a>
                 </div>
               </section>
@@ -513,10 +597,133 @@ export function CivicAlmanac({
           </>
         )}
 
-        {/* TAB 5: CIVIC INDICATORS, STATUTORY DEVASWOM / GOVT BODIES & PUBLIC HOLIDAYS */}
+        {/* TAB 5: CIVIC INDICATORS, VITAL STATS (BIRTH/DEATH), FORESTS/ST, KSRTC & HOLIDAYS */}
         {tab === "stats" && ind && (
           <>
-            {/* MVD Speed Limits */}
+            {/* Vital Statistics: Birth Rate, Death Rate, IMR & TFR (SPB ER2024 / SRS) */}
+            {ind.vital_statistics && (
+              <section className="px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+                    <Activity className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {isMl ? "ജനന-മരണ നിരക്ക് & ജനസംഖ്യാ സൂചികകൾ (SRS)" : "Kerala Birth Rate, Death Rate & Vital Stats (SRS)"}
+                  </span>
+                  <a
+                    href={ind.vital_statistics.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    {isMl ? "SPB ER2024 ↗" : "SPB ER2024 ↗"}
+                  </a>
+                </div>
+                <div className="grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-center">
+                  <div className="px-1">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ജനന നിരക്ക്" : "Birth Rate"}</div>
+                    <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
+                      {ind.vital_statistics.birth_rate_per_1000}
+                    </div>
+                    <div className="tabular-nums text-[9.5px] text-[var(--ink-muted)]">
+                      {isMl ? `ഇന്ത്യ: ${ind.vital_statistics.india_birth_rate_per_1000}` : `IN: ${ind.vital_statistics.india_birth_rate_per_1000}`}
+                    </div>
+                  </div>
+                  <div className="px-1">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മരണ നിരക്ക്" : "Death Rate"}</div>
+                    <div className="tabular-nums text-[14px] font-bold text-[var(--ink-primary)]">
+                      {ind.vital_statistics.death_rate_per_1000.toFixed(1)}
+                    </div>
+                    <div className="tabular-nums text-[9.5px] text-[var(--ink-muted)]">
+                      {isMl ? `ഇന്ത്യ: ${ind.vital_statistics.india_death_rate_per_1000.toFixed(1)}` : `IN: ${ind.vital_statistics.india_death_rate_per_1000.toFixed(1)}`}
+                    </div>
+                  </div>
+                  <div className="px-1">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ശിശുമരണ നിരക്ക്" : "Infant Mort."}</div>
+                    <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
+                      {ind.vital_statistics.imr_per_1000}
+                    </div>
+                    <div className="tabular-nums text-[9.5px] text-[var(--ink-muted)]">
+                      {isMl ? `ഇന്ത്യ: ${ind.vital_statistics.india_imr_per_1000}` : `IN: ${ind.vital_statistics.india_imr_per_1000}`}
+                    </div>
+                  </div>
+                  <div className="px-1">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ഫെർട്ടിലിറ്റി (TFR)" : "Fertility (TFR)"}</div>
+                    <div className="tabular-nums text-[14px] font-bold text-[var(--accent-earth)]">
+                      {ind.vital_statistics.tfr}
+                    </div>
+                    <div className="tabular-nums text-[9.5px] text-[var(--ink-muted)]">
+                      {isMl ? `ഇന്ത്യ: ${ind.vital_statistics.india_tfr.toFixed(1)}` : `IN: ${ind.vital_statistics.india_tfr.toFixed(1)}`}
+                    </div>
+                  </div>
+                </div>
+                <p className="m-0 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "1,000 പേർക്ക് 13.2 ജനനവും 7.0 മരണവുമാണ് കേരളത്തിൽ (സ്വാഭാവിക വളർച്ച: 6.2). ഒറ്റ അക്ക ശിശുമരണ നിരക്കുള്ള (6) ഇന്ത്യയിലെ ഏക വലിയ സംസ്ഥാനം. ഫെർട്ടിലിറ്റി നിരക്ക് (1.5) കുറയുന്നതിനാൽ കേരളം അതിവേഗം വയോജന സമൂഹമാകുന്നു."
+                    : `${ind.vital_statistics.note} (Rates per 1,000 population; Natural Growth Rate: ${ind.vital_statistics.natural_growth_rate}).`}{" "}
+                  <a
+                    href={ind.vital_statistics.crs_portal_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    {isMl ? "സേവന ജനന/മരണ രജിസ്ട്രേഷൻ ↗" : "Sevana Birth/Death CRS ↗"}
+                  </a>
+                </p>
+              </section>
+            )}
+
+            {/* Forest Land, Protected ST Settlements & Human-Wildlife Conflict Summary */}
+            {ind.forest_st_conflicts && (
+              <section className="px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+                    <Trees className="h-3.5 w-3.5 text-[#15803d]" />
+                    {isMl ? "വനഭൂമി, പട്ടികവർഗ (ST) സംരക്ഷണം & വന്യജീവി സംഘർഷം" : "Kerala Forest Land, ST / FRA & Wildlife Conflicts"}
+                  </span>
+                  <a
+                    href={ind.forest_st_conflicts.forest_portal_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    {isMl ? "വനം വകുപ്പ് ↗" : "Forest Dept ↗"}
+                  </a>
+                </div>
+                <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-1.5">
+                  <div className="pr-2">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ആകെ വനഭൂമി" : "Forest Area"}</div>
+                    <div className="tabular-nums text-[13px] font-bold">
+                      {formatCount(ind.forest_st_conflicts.recorded_forest_sqkm)} km²
+                    </div>
+                  </div>
+                  <div className="px-2">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "സംരക്ഷിത മേഖല" : "Protected Areas"}</div>
+                    <div className="tabular-nums text-[13px] font-bold">
+                      {ind.forest_st_conflicts.national_parks} NP · {ind.forest_st_conflicts.wildlife_sanctuaries} WLS
+                    </div>
+                  </div>
+                  <div className="pl-2">
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "വന്യജീവി ഹെൽപ്‌ലൈൻ" : "24x7 Helpline"}</div>
+                    <div className="tabular-nums text-[12px] font-bold text-[var(--accent-earth)]">
+                      {ind.forest_st_conflicts.wildlife_helpline}
+                    </div>
+                  </div>
+                </div>
+                <p className="m-0 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "2024 മാർച്ചിൽ വന്യജീവി-മനുഷ്യ സംഘർഷം സംസ്ഥാന സവിശേഷ ദുരന്തമായി പ്രഖ്യാപിച്ചു. ഇടമലക്കുടി, അട്ടപ്പാടി, അതിരപ്പിള്ളി, നിലമ്പൂർ, ആറളം തുടങ്ങിയ ST/PVTG ഊരുകൾ വനാവകാശ നിയമം 2006 (FRA) പ്രകാരം സംരക്ഷിക്കപ്പെടുന്നു."
+                    : `${ind.forest_st_conflicts.state_disaster_note} ${ind.forest_st_conflicts.fra_st_note}`}{" "}
+                  <a
+                    href={ind.forest_st_conflicts.stdd_portal_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    {isMl ? "STDD കേരള ↗" : "STDD Kerala ↗"}
+                  </a>
+                </p>
+              </section>
+            )}
+
             <section className="px-4 py-3 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
@@ -526,50 +733,59 @@ export function CivicAlmanac({
                 <span className="text-[10.5px] text-[var(--ink-muted)]">G.O. 2023/24</span>
               </div>
               <div className="divide-y divide-[var(--border-hairline)]">
-                {ind.speed_limits.rules.map((r) => (
-                  <div key={r.road} className="flex items-center justify-between gap-2 py-1.5">
-                    <div className="min-w-0">
-                      <div className="text-[12px] font-medium text-[var(--ink-primary)]">{r.road}</div>
-                      <div className="text-[11px] text-[var(--ink-muted)]">{r.note}</div>
+                {ind.speed_limits.rules.map((r) => {
+                  const mlRow = SPEED_RULE_ML[r.limit_kmh];
+                  return (
+                    <div key={r.road} className="flex items-center justify-between gap-2 py-1.5">
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-[var(--ink-primary)]">
+                          {isMl && mlRow ? mlRow.road : r.road}
+                        </div>
+                        <div className="text-[11px] text-[var(--ink-muted)]">
+                          {isMl && mlRow ? mlRow.note : r.note}
+                        </div>
+                      </div>
+                      <span className="tabular-nums shrink-0 rounded-[4px] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[12px] font-bold text-[var(--accent-primary)]">
+                        {r.limit_kmh} km/h
+                      </span>
                     </div>
-                    <span className="tabular-nums shrink-0 rounded-[4px] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[12px] font-bold text-[var(--accent-primary)]">
-                      {r.limit_kmh} km/h
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
 
-            {/* KSRTC Public Transport & Kochi Metro / Water Metro Live Mobility */}
+            {/* KSRTC Public Transport & Kochi Metro / Water Metro */}
             <section className="px-4 py-3 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[var(--ink-primary)]">
                   {isMl ? "കെ.എസ്.ആർ.ടി.സി (KSRTC) & പൊതുഗതാഗത ശൃംഖല" : "KSRTC Public Bus, Kochi Metro & Water Metro"}
                 </span>
                 <a href="https://onlineksrtcswift.com/" target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline">
-                  KSRTC Swift ↗
+                  {isMl ? "സ്വിഫ്റ്റ് ↗" : "KSRTC Swift ↗"}
                 </a>
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] py-1">
                 <div className="pr-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">KSRTC Stops</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "സ്റ്റോപ്പുകൾ" : "KSRTC Stops"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(summary?.counts.ksrtc_live_stops ?? 463)}</div>
                 </div>
                 <div className="px-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">OD Routes</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "റൂട്ടുകൾ" : "OD Routes"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(summary?.counts.ksrtc_live_routes ?? 24944)}</div>
                 </div>
                 <div className="pl-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Water Metro</div>
-                  <div className="tabular-nums text-[13.5px] font-bold">8.1M+ riders</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "വാട്ടർ മെട്രോ" : "Water Metro"}</div>
+                  <div className="tabular-nums text-[13.5px] font-bold">{isMl ? "81 ലക്ഷം+" : "8.1M+ riders"}</div>
                 </div>
               </div>
               <p className="m-0 text-[11px] text-[var(--ink-secondary)]">
-                Auto-synced from KSRTC Swift live network API, Kochi Metro GTFS (25 stations), and Kochi Water Metro (10 terminals).
+                {isMl
+                  ? "KSRTC സ്വിഫ്റ്റ് തത്സമയ ഫീഡ്, കൊച്ചി മെട്രോ (25 സ്റ്റേഷൻ), കൊച്ചി വാട്ടർ മെട്രോ (10 ടെർമിനൽ) എന്നിവ സ്വയം പുതുക്കുന്നു."
+                  : "Auto-synced from KSRTC Swift live network API, Kochi Metro GTFS (25 stations), and Kochi Water Metro (10 terminals)."}
               </p>
             </section>
 
-            {/* BEVCO Official Turnover */}
+            {/* BEVCO */}
             <section className="px-4 py-3 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[var(--ink-primary)]">
@@ -581,21 +797,21 @@ export function CivicAlmanac({
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] py-1">
                 <div className="pr-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">FY 25–26 Sales</div>
-                  <div className="tabular-nums text-[13.5px] font-bold">₹{formatCount(Math.round(ind.bevco.fy2526_turnover_cr))} Cr</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "25–26 വിൽപന" : "FY 25–26 Sales"}</div>
+                  <div className="tabular-nums text-[13.5px] font-bold">₹{formatCount(Math.round(ind.bevco.fy2526_turnover_cr))} {isMl ? "കോടി" : "Cr"}</div>
                 </div>
                 <div className="px-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">State Tax</div>
-                  <div className="tabular-nums text-[13.5px] font-bold">₹{formatCount(Math.round(ind.bevco.fy2526_exchequer_cr))} Cr</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നികുതി വരുമാനം" : "State Tax"}</div>
+                  <div className="tabular-nums text-[13.5px] font-bold">₹{formatCount(Math.round(ind.bevco.fy2526_exchequer_cr))} {isMl ? "കോടി" : "Cr"}</div>
                 </div>
                 <div className="pl-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Outlets</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ശാലകൾ" : "Outlets"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{ind.bevco.retail_outlets}</div>
                 </div>
               </div>
             </section>
 
-            {/* Narcotics / NDPS Cases */}
+            {/* Narcotics / NDPS */}
             <section className="px-4 py-3 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
@@ -608,24 +824,26 @@ export function CivicAlmanac({
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] py-1">
                 <div className="pr-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Police 2025</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "പോലീസ് 2025" : "Police 2025"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(ind.narcotics_ndps.police_cases_2025)}</div>
                 </div>
                 <div className="px-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">2026 (to Jul)</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "2026 (ജൂലൈ)" : "2026 (to Jul)"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(ind.narcotics_ndps.police_cases_2026_jul)}</div>
                 </div>
                 <div className="pl-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Excise 2025*</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "എക്സൈസ് 2025" : "Excise 2025*"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(ind.narcotics_ndps.excise_cases_2025_aug)}</div>
                 </div>
               </div>
               <p className="m-0 text-[11px] text-[var(--ink-secondary)]">
-                Operation D-Hunt peak week: {formatCount(ind.narcotics_ndps.dhunt_peak_week_cases)} cases / {formatCount(ind.narcotics_ndps.dhunt_peak_week_arrests)} arrests. Anonymous Excise tip line: <strong>14405</strong>.
+                {isMl
+                  ? `ഓപ്പറേഷൻ ഡി-ഹണ്ട്: ${formatCount(ind.narcotics_ndps.dhunt_peak_week_cases)} കേസുകൾ / ${formatCount(ind.narcotics_ndps.dhunt_peak_week_arrests)} അറസ്റ്റ്. രഹസ്യ വിമുക്തി ഹെൽപ്‌ലൈൻ: 14405.`
+                  : `Operation D-Hunt peak week: ${formatCount(ind.narcotics_ndps.dhunt_peak_week_cases)} cases / ${formatCount(ind.narcotics_ndps.dhunt_peak_week_arrests)} arrests. Anonymous Excise tip line: 14405.`}
               </p>
             </section>
 
-            {/* Migration & Overseas Students */}
+            {/* Migration */}
             <section className="px-4 py-3 space-y-1.5">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-bold text-[var(--ink-primary)]">
@@ -637,24 +855,28 @@ export function CivicAlmanac({
               </div>
               <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] py-1">
                 <div className="pr-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Emigrants</div>
-                  <div className="tabular-nums text-[13.5px] font-bold">{ind.migration_kms.total_emigrants_m}M</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "പ്രവാസികൾ" : "Emigrants"}</div>
+                  <div className="tabular-nums text-[13.5px] font-bold">
+                    {isMl ? `${Math.round(ind.migration_kms.total_emigrants_m * 10)} ലക്ഷം` : `${ind.migration_kms.total_emigrants_m}M`}
+                  </div>
                 </div>
                 <div className="px-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Students Abroad</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "വിദേശ വിദ്യാർത്ഥികൾ" : "Students Abroad"}</div>
                   <div className="tabular-nums text-[13.5px] font-bold">{formatCount(ind.migration_kms.student_emigrants)}</div>
                 </div>
                 <div className="pl-2">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">Inward Remit</div>
-                  <div className="tabular-nums text-[13.5px] font-bold">₹2.17L Cr</div>
+                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "പ്രവാസി പണം" : "Inward Remit"}</div>
+                  <div className="tabular-nums text-[13.5px] font-bold">{isMl ? "₹2.17 ലക്ഷം കോടി" : "₹2.17L Cr"}</div>
                 </div>
               </div>
               <p className="m-0 text-[11px] text-[var(--ink-secondary)]">
-                Student outflow doubled from {formatCount(ind.migration_kms.student_emigrants_2018)} (2018); outward tuition remittance ₹{formatCount(Math.round(ind.migration_kms.outward_remittances_cr))} Cr.
+                {isMl
+                  ? `വിദേശ പഠനത്തിന് പോകുന്നവർ 2018-ൽ ${formatCount(ind.migration_kms.student_emigrants_2018)} ആയിരുന്നത് ഇരട്ടിച്ചു; വിദേശ ട്യൂഷൻ ചെലവ് ₹${formatCount(Math.round(ind.migration_kms.outward_remittances_cr))} കോടി.`
+                  : `Student outflow doubled from ${formatCount(ind.migration_kms.student_emigrants_2018)} (2018); outward tuition remittance ₹${formatCount(Math.round(ind.migration_kms.outward_remittances_cr))} Cr.`}
               </p>
             </section>
 
-            {/* Statutory Devaswom Boards & Government Civic Bodies (Click to Fly) */}
+            {/* Statutory Devaswom Boards & Government Civic Bodies */}
             <section className="px-4 py-3">
               <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                 <Landmark className="h-3.5 w-3.5 text-[var(--accent-earth-vivid)]" />
@@ -672,8 +894,12 @@ export function CivicAlmanac({
                     className="flex w-full items-center justify-between gap-2 py-2 text-left transition-colors hover:bg-[var(--bg-hover)] bg-transparent border-0 cursor-pointer"
                   >
                     <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--ink-primary)]">{f.title}</div>
-                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">{f.subtitle}</div>
+                      <div className="truncate font-semibold text-[var(--ink-primary)]">
+                        {isMl && f.titleMl ? f.titleMl : f.title}
+                      </div>
+                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">
+                        {isMl && f.subtitleMl ? f.subtitleMl : f.subtitle}
+                      </div>
                     </div>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
                   </button>
@@ -692,12 +918,18 @@ export function CivicAlmanac({
                 </a>
               </div>
               <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
-                Phase 1 completed <strong>{ind.digital_resurvey.phase1_villages_done} villages</strong> ({ind.digital_resurvey.phase1_area_lakh_ha} lakh ha) of {formatCount(ind.digital_resurvey.total_kerala_villages)} villages.
+                {isMl
+                  ? `ആദ്യ ഘട്ടത്തിൽ ${ind.digital_resurvey.phase1_villages_done} വില്ലേജുകൾ (${ind.digital_resurvey.phase1_area_lakh_ha} ലക്ഷം ഹെക്ടർ) പൂർത്തിയായി (ആകെ ${formatCount(ind.digital_resurvey.total_kerala_villages)} വില്ലേജുകൾ).`
+                  : `Phase 1 completed ${ind.digital_resurvey.phase1_villages_done} villages (${ind.digital_resurvey.phase1_area_lakh_ha} lakh ha) of ${formatCount(ind.digital_resurvey.total_kerala_villages)} villages.`}
               </p>
               {ind.agriculture_ecology && (
                 <div className="flex items-start gap-1.5 text-[11.5px] text-[var(--ink-secondary)]">
                   <Leaf className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1a6b3c]" />
-                  <span>{ind.agriculture_ecology.soil_profile}</span>
+                  <span>
+                    {isMl
+                      ? "കേരളത്തിലെ 65% മണ്ണും അമ്ലത്വമുള്ള ചെങ്കൽമണ്ണാണ് (pH 4.5–5.8); കുമ്മായവും ജൈവവളവും മണ്ണിന്റെ ഫലഭൂയിഷ്ഠത മെച്ചപ്പെടുത്തുന്നു."
+                      : ind.agriculture_ecology.soil_profile}
+                  </span>
                 </div>
               )}
               <div className="border-t border-[var(--border-hairline)] pt-2">
@@ -720,7 +952,6 @@ export function CivicAlmanac({
         {/* TAB 6: AKSHAYA RTI FILING COSTS, GITHUB REPORTING & OFFICIAL HELPLINES */}
         {tab === "report" && (
           <>
-            {/* Akshaya e-Centre RTI Filing Guide */}
             {akshaya && (
               <section className="px-4 py-3.5 space-y-2">
                 <div className="flex items-center justify-between">
@@ -730,22 +961,28 @@ export function CivicAlmanac({
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
                   <div className="pr-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">Govt RTI Fee</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "സർക്കാർ RTI ഫീസ്" : "Govt RTI Fee"}</div>
                     <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">₹{akshaya.statutory_fee_inr}</div>
-                    <div className="text-[10px] text-[var(--ink-muted)]">BPL: ₹0 Free</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "BPL: സൗജന്യം" : "BPL: ₹0 Free"}</div>
                   </div>
                   <div className="px-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">Akshaya Service</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "അക്ഷയ സേവന ഫീസ്" : "Akshaya Service"}</div>
                     <div className="tabular-nums text-[14px] font-bold">~₹{akshaya.akshaya_base_service_fee_inr}</div>
-                    <div className="text-[10px] text-[var(--ink-muted)]">+₹{akshaya.akshaya_print_scan_per_page_inr}/pg print</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">
+                      {isMl ? `+₹${akshaya.akshaya_print_scan_per_page_inr}/പേജ് പ്രിന്റ്` : `+₹${akshaya.akshaya_print_scan_per_page_inr}/pg print`}
+                    </div>
                   </div>
                   <div className="pl-2">
-                    <div className="text-[10px] text-[var(--ink-muted)]">Copy Charge</div>
-                    <div className="tabular-nums text-[14px] font-bold">₹{akshaya.copy_fee_per_page_inr}/pg</div>
+                    <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "പകർപ്പ് നിരക്ക്" : "Copy Charge"}</div>
+                    <div className="tabular-nums text-[14px] font-bold">₹{akshaya.copy_fee_per_page_inr}/{isMl ? "പേജ്" : "pg"}</div>
                     <div className="text-[10px] text-[var(--ink-muted)]">S.R.O. 790/21</div>
                   </div>
                 </div>
-                <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">{akshaya.note}</p>
+                <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "സർക്കാർ ഉത്തരവ് പ്രകാരം എല്ലാ അക്ഷയ കേന്ദ്രങ്ങളിലും ഔദ്യോഗിക നിരക്ക് പട്ടിക പ്രദർശിപ്പിക്കണം. BPL റേഷൻ കാർഡ് ഉടമകൾക്ക് RTI സെക്ഷൻ 7(5) പ്രകാരം ഫീസ് സൗജന്യമാണ്."
+                    : akshaya.note}
+                </p>
                 <div className="flex flex-wrap gap-2 pt-0.5 text-[11.5px]">
                   <a
                     href={akshaya.akshaya_locator_url}
@@ -753,7 +990,7 @@ export function CivicAlmanac({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline"
                   >
-                    <span>Locate Nearest Akshaya Centre</span>
+                    <span>{isMl ? "അടുത്തുള്ള അക്ഷയ കണ്ടെത്തുക" : "Locate Nearest Akshaya Centre"}</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </a>
                   <a
@@ -762,12 +999,12 @@ export function CivicAlmanac({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                   >
-                    <span>RTI Kerala Portal</span>
+                    <span>{isMl ? "കേരള RTI പോർട്ടൽ" : "RTI Kerala Portal"}</span>
                     <ArrowUpRight className="h-3.5 w-3.5" />
                   </a>
                 </div>
                 <div className="tabular-nums text-[10.5px] text-[var(--ink-muted)]">
-                  Treasury Head: {akshaya.treasury_head} · Akshaya Helpline: {akshaya.akshaya_helpline} ({akshaya.akshaya_email})
+                  {isMl ? "ട്രഷറി ഹെഡ്:" : "Treasury Head:"} {akshaya.treasury_head} · {isMl ? "അക്ഷയ ഹെൽപ്‌ലൈൻ:" : "Akshaya Helpline:"} {akshaya.akshaya_helpline}
                 </div>
               </section>
             )}
@@ -853,29 +1090,33 @@ export function CivicAlmanac({
               )}
             </section>
 
-            {/* All Official Kerala Citizen Online Reporting Portals */}
             <section className="px-4 py-3">
               <div className="mb-2 text-[12px] font-bold text-[var(--ink-primary)]">
                 {isMl ? "ഔദ്യോഗിക കേരള ഓൺലൈൻ പരാതി പോർട്ടലുകൾ" : "Official Kerala Online Reporting & Helpline Portals"}
               </div>
               <div className="divide-y divide-[var(--border-hairline)]">
-                {(ind?.reporting_portals ?? []).map((p) => (
-                  <a
-                    key={p.name}
-                    href={p.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex items-center justify-between gap-2 py-2 no-underline hover:bg-[var(--bg-hover)]"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--ink-primary)]">{p.name}</div>
-                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">
-                        {p.scope} · <span className="tabular-nums font-medium">{p.contact}</span>
+                {(ind?.reporting_portals ?? []).map((p) => {
+                  const mlP = PORTAL_ML[p.name];
+                  return (
+                    <a
+                      key={p.name}
+                      href={p.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group flex items-center justify-between gap-2 py-2 no-underline hover:bg-[var(--bg-hover)]"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[var(--ink-primary)]">
+                          {isMl && mlP ? mlP.name : p.name}
+                        </div>
+                        <div className="truncate text-[11px] text-[var(--ink-secondary)]">
+                          {isMl && mlP ? mlP.scope : p.scope} · <span className="tabular-nums font-medium">{p.contact}</span>
+                        </div>
                       </div>
-                    </div>
-                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-                  </a>
-                ))}
+                      <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                    </a>
+                  );
+                })}
               </div>
             </section>
           </>

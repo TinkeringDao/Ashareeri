@@ -451,6 +451,142 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
+        // 0d-2. Live 14-District Kerala Weather, Precipitation, Cloud Cover & Ground METAR Consensus (zero API key)
+        if (url === "/api/kerala-weather") {
+          const hit = geocodeCache.get("kerala-weather-14");
+          if (hit && hit.expires > Date.now()) {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.setHeader("Cache-Control", "public, max-age=300");
+            res.end(hit.body);
+            return;
+          }
+          const pts = [
+            { id: "01", name: "Thiruvananthapuram", lat: 8.5241, lon: 76.9366, metar: "VOTV" },
+            { id: "02", name: "Kollam", lat: 8.8932, lon: 76.6141, metar: "VOTV" },
+            { id: "03", name: "Pathanamthitta", lat: 9.2648, lon: 76.7870, metar: "VOTV" },
+            { id: "04", name: "Alappuzha", lat: 9.4981, lon: 76.3388, metar: "VOCI" },
+            { id: "05", name: "Kottayam", lat: 9.5916, lon: 76.5222, metar: "VOCI" },
+            { id: "06", name: "Idukki", lat: 9.8494, lon: 76.9710, metar: "VOCI" },
+            { id: "07", name: "Ernakulam", lat: 9.9816, lon: 76.2999, metar: "VOCI" },
+            { id: "08", name: "Thrissur", lat: 10.5276, lon: 76.2144, metar: "VOCI" },
+            { id: "09", name: "Palakkad", lat: 10.7867, lon: 76.6548, metar: "VOCI" },
+            { id: "10", name: "Malappuram", lat: 11.0510, lon: 76.0711, metar: "VOCL" },
+            { id: "11", name: "Kozhikode", lat: 11.2588, lon: 75.7804, metar: "VOCL" },
+            { id: "12", name: "Wayanad", lat: 11.6854, lon: 76.1320, metar: "VOCL" },
+            { id: "13", name: "Kannur", lat: 11.8745, lon: 75.3704, metar: "VOKN" },
+            { id: "14", name: "Kasaragod", lat: 12.4996, lon: 74.9869, metar: "VOKN" },
+          ];
+          const lats = pts.map((p) => p.lat).join(",");
+          const lons = pts.map((p) => p.lon).join(",");
+          const headers = { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" };
+          try {
+            const [bestResp, gfsResp, iconResp, metarResp] = await Promise.all([
+              fetch(
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&timezone=Asia%2FKolkata`,
+                { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
+              ),
+              fetch(
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
+                { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
+              ).catch(() => null),
+              fetch(
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
+                { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
+              ).catch(() => null),
+              fetch("https://aviationweather.gov/api/data/metar?ids=VOTV,VOCI,VOCL,VOKN&format=json", {
+                headers,
+                redirect: "error",
+                signal: AbortSignal.timeout(5000),
+              }).catch(() => null),
+            ]);
+            if (!bestResp.ok) {
+              res.statusCode = 200;
+              res.setHeader("Content-Type", "application/json");
+              res.end(JSON.stringify({ available: false, districts: [] }));
+              return;
+            }
+            const rawBest = (await bestResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>;
+            const rawGfs = gfsResp && gfsResp.ok ? ((await gfsResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>) : [];
+            const rawIcon = iconResp && iconResp.ok ? ((await iconResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>) : [];
+            const metarRows = metarResp && metarResp.ok ? ((await metarResp.json()) as Array<{ icaoId?: string; rawOb?: string }>) : [];
+            const metarByIcao = new Map<string, string>();
+            for (const m of Array.isArray(metarRows) ? metarRows : []) {
+              if (m.icaoId && m.rawOb) metarByIcao.set(m.icaoId.toUpperCase(), m.rawOb);
+            }
+            const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
+
+            const districts = pts.map((p, idx) => {
+              const bCur = (Array.isArray(rawBest) ? rawBest[idx]?.current : undefined) ?? {};
+              const gCur = (Array.isArray(rawGfs) ? rawGfs[idx]?.current : undefined) ?? {};
+              const iCur = (Array.isArray(rawIcon) ? rawIcon[idx]?.current : undefined) ?? {};
+              const bHr = (Array.isArray(rawBest) ? rawBest[idx]?.hourly : undefined) ?? {};
+              const gHr = (Array.isArray(rawGfs) ? rawGfs[idx]?.hourly : undefined) ?? {};
+              const iHr = (Array.isArray(rawIcon) ? rawIcon[idx]?.hourly : undefined) ?? {};
+
+              const curPrecip = (c: Record<string, unknown>) =>
+                Math.max(
+                  typeof c.precipitation === "number" ? c.precipitation : 0,
+                  typeof c.rain === "number" ? c.rain : 0,
+                  typeof c.showers === "number" ? c.showers : 0,
+                );
+              const hrPrecip = Math.max(
+                bHr.precipitation?.[istHour] ?? 0,
+                gHr.precipitation?.[istHour] ?? 0,
+                iHr.precipitation?.[istHour] ?? 0,
+              );
+              const rainMm = Number(Math.max(curPrecip(bCur), curPrecip(gCur), curPrecip(iCur), hrPrecip).toFixed(1));
+              const rainProbPct = Math.max(
+                bHr.precipitation_probability?.[istHour] ?? 0,
+                gHr.precipitation_probability?.[istHour] ?? 0,
+                iHr.precipitation_probability?.[istHour] ?? 0,
+              );
+              const cloudSamples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover].filter(
+                (v): v is number => typeof v === "number",
+              );
+              const cloudPct =
+                cloudSamples.length > 0
+                  ? Math.round(cloudSamples.reduce((a, b) => a + b, 0) / cloudSamples.length)
+                  : null;
+
+              const wmoCode = Math.max(
+                typeof bCur.weather_code === "number" ? bCur.weather_code : 0,
+                typeof gCur.weather_code === "number" ? gCur.weather_code : 0,
+                typeof iCur.weather_code === "number" ? iCur.weather_code : 0,
+              );
+              const rawMetar = metarByIcao.get(p.metar) ?? "";
+              const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|TS)\b/.test(rawMetar);
+              const isRaining = rainMm > 0 || wmoCode >= 51 || metarRain;
+
+              return {
+                id: p.id,
+                name: p.name,
+                lat: p.lat,
+                lon: p.lon,
+                tempC: typeof bCur.temperature_2m === "number" ? Math.round(bCur.temperature_2m) : null,
+                cloudPct,
+                rainMm,
+                rainProbPct: Math.round(rainProbPct),
+                isRaining,
+                windKmh: typeof bCur.wind_speed_10m === "number" ? Math.round(bCur.wind_speed_10m) : null,
+                windDirDeg: typeof bCur.wind_direction_10m === "number" ? Math.round(bCur.wind_direction_10m) : 250,
+              };
+            });
+            const body = JSON.stringify({ available: true, fetchedAt: new Date().toISOString(), districts });
+            geocodeCache.set("kerala-weather-14", { expires: Date.now() + 300_000, body });
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.setHeader("Cache-Control", "public, max-age=300");
+            res.end(body);
+            return;
+          } catch {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ available: false, districts: [] }));
+            return;
+          }
+        }
+
         // 0e. WorldView / God's Eye Live Kerala & Arabian Sea ADS-B Aircraft Feed (adsb.lol primary + OpenSky fallback, zero API key)
         if (url === "/api/flights") {
           const hit = geocodeCache.get("live-flights");
@@ -571,6 +707,120 @@ function keralaPwdProxyPlugin(): Plugin {
           res.setHeader("Cache-Control", "public, max-age=10");
           res.end(body);
           return;
+        }
+
+        // 0e-1b. Pinned Live Aircraft Flight Route Lookup (origin, destination, airline, IATA flight no. via api.adsbdb.com)
+        if (url.startsWith("/api/flight-route")) {
+          const cs = (new URL(url, "http://127.0.0.1").searchParams.get("callsign") ?? "")
+            .trim()
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "");
+          if (cs.length < 3 || cs.length > 10) {
+            res.statusCode = 400;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ available: false }));
+            return;
+          }
+          const cacheKey = `flroute:${cs}`;
+          const hit = geocodeCache.get(cacheKey);
+          if (hit && hit.expires > Date.now()) {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.setHeader("Cache-Control", "public, max-age=3600");
+            res.end(hit.body);
+            return;
+          }
+          try {
+            const resp = await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`, {
+              headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
+              redirect: "error",
+              signal: AbortSignal.timeout(5000),
+            });
+            if (!resp.ok) {
+              const empty = JSON.stringify({ available: false, callsign: cs });
+              geocodeCache.set(cacheKey, { expires: Date.now() + 600_000, body: empty });
+              res.statusCode = 200;
+              res.setHeader("Content-Type", "application/json");
+              res.end(empty);
+              return;
+            }
+            const raw = (await resp.json()) as {
+              response?: {
+                flightroute?: {
+                  callsign?: string;
+                  callsign_iata?: string;
+                  airline?: { name?: string; iata?: string; icao?: string; country?: string };
+                  origin?: {
+                    iata_code?: string;
+                    icao_code?: string;
+                    name?: string;
+                    municipality?: string;
+                    country_name?: string;
+                    latitude?: number;
+                    longitude?: number;
+                  };
+                  destination?: {
+                    iata_code?: string;
+                    icao_code?: string;
+                    name?: string;
+                    municipality?: string;
+                    country_name?: string;
+                    latitude?: number;
+                    longitude?: number;
+                  };
+                };
+              };
+            };
+            const fr = raw.response?.flightroute;
+            if (!fr || (!fr.origin && !fr.destination)) {
+              const empty = JSON.stringify({ available: false, callsign: cs });
+              geocodeCache.set(cacheKey, { expires: Date.now() + 600_000, body: empty });
+              res.statusCode = 200;
+              res.setHeader("Content-Type", "application/json");
+              res.end(empty);
+              return;
+            }
+            const body = JSON.stringify({
+              available: true,
+              callsign: fr.callsign ?? cs,
+              flightIata: fr.callsign_iata ?? null,
+              airlineName: fr.airline?.name ?? null,
+              airlineCountry: fr.airline?.country ?? null,
+              origin: fr.origin
+                ? {
+                    iata: fr.origin.iata_code ?? "",
+                    icao: fr.origin.icao_code ?? "",
+                    name: fr.origin.name ?? "",
+                    city: fr.origin.municipality ?? "",
+                    country: fr.origin.country_name ?? "",
+                    lat: typeof fr.origin.latitude === "number" ? fr.origin.latitude : null,
+                    lon: typeof fr.origin.longitude === "number" ? fr.origin.longitude : null,
+                  }
+                : null,
+              destination: fr.destination
+                ? {
+                    iata: fr.destination.iata_code ?? "",
+                    icao: fr.destination.icao_code ?? "",
+                    name: fr.destination.name ?? "",
+                    city: fr.destination.municipality ?? "",
+                    country: fr.destination.country_name ?? "",
+                    lat: typeof fr.destination.latitude === "number" ? fr.destination.latitude : null,
+                    lon: typeof fr.destination.longitude === "number" ? fr.destination.longitude : null,
+                  }
+                : null,
+            });
+            geocodeCache.set(cacheKey, { expires: Date.now() + 3_600_000, body });
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.setHeader("Cache-Control", "public, max-age=3600");
+            res.end(body);
+            return;
+          } catch {
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ available: false, callsign: cs }));
+            return;
+          }
         }
 
         // 0e-2. Live Airport Inbound Arrivals & Outbound Departures (OpenSky 24h feed for Kerala 4 Intl Airports: VOTV, VOCI, VOCL, VOKN)

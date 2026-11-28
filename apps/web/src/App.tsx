@@ -3,7 +3,7 @@ import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon
 import { CivicAlmanac } from "./components/CivicAlmanac";
 import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
-import { buildIssueTelemetry, normalizeProjectStatus } from "./lib/formatters";
+import { buildIssueTelemetry, buildLayerPreset, formatDistrictMl, formatLsgTypeMl, normalizeProjectStatus } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { AshareeriMapEngine } from "./lib/mapEngine";
@@ -23,25 +23,27 @@ import type {
   WardIndexRow,
 } from "./lib/types";
 
+// Curated zero-clutter default (5 clean high-signal layers ON; PWD roads, LSGI cobweb & dense point clouds OFF until toggled)
 const INITIAL_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": true,
   airports: true,
-  maritime: true,
+  maritime: false,
   seamarks: false,
-  ksrtc: true,
-  lsgi: true,
+  ksrtc: false,
+  lsgi: false,
   taluks: false,
   nilaavu: false,
-  "pwd-roads": true,
+  "pwd-roads": false,
   "nhai-highways": true,
-  "kiifb-corridors": true,
-  "kiifb-projects": true,
-  "public-industry": true,
-  universities: true,
-  ecology: true,
-  festivals: true,
-  "ai-cameras": true,
+  "kiifb-corridors": false,
+  "kiifb-projects": false,
+  "public-industry": false,
+  universities: false,
+  ecology: false,
+  forests: false,
+  festivals: false,
+  "ai-cameras": false,
   dams: true,
   landslides: false,
 };
@@ -122,20 +124,24 @@ export function App() {
       safeJson<LineFC>("/data/nhai-highways.geojson", { features: [] }),
       safeJson<PointFC>("/data/universities.geojson", { features: [] }),
       safeJson<PointFC>("/data/ecology.geojson", { features: [] }),
+      safeJson<{ features: Array<{ properties: Record<string, unknown>; geometry: { type: string; coordinates: unknown } }> }>(
+        "/data/forests-kerala.geojson",
+        { features: [] },
+      ),
       safeJson<PointFC>("/data/festivals.geojson", { features: [] }),
       safeJson<PointFC>("/data/kiifb-projects.geojson", { features: [] }),
       safeJson<PointFC>("/data/ai-cameras.geojson", { features: [] }),
       safeJson<PointFC>("/data/dams.geojson", { features: [] }),
     ])
-      .then(([sum, changes, lsgis, taluks, wards, airports, maritime, ksrtcHubs, pubInd, nhai, univs, eco, fests, kiifb, cams, dams]) => {
+      .then(([sum, changes, lsgis, taluks, wards, airports, maritime, ksrtcHubs, pubInd, nhai, univs, eco, forests, fests, kiifb, cams, dams]) => {
         if (!active) return;
         setSummary(sum);
         setChangelog(changes);
         const hits: SearchHit[] = [];
 
         const pushHit = (hit: SearchHit) => {
-          hit.searchNorm = normalizeSearchText(`${hit.title} ${hit.subtitle}`);
-          hit.searchPhonetic = keralaPhoneticKey(hit.title);
+          hit.searchNorm = normalizeSearchText(`${hit.title} ${hit.titleMl ?? ""} ${hit.subtitle}`);
+          hit.searchPhonetic = keralaPhoneticKey(`${hit.title} ${hit.titleMl ?? ""}`);
           hits.push(hit);
         };
 
@@ -143,7 +149,9 @@ export function App() {
           pushHit({
             id: `dist-${d.lsgd_id}`,
             title: `${d.name} (${d.name_ml})`,
+            titleMl: d.name_ml,
             subtitle: `District, LGD ${d.lgd_code}, Nilaavu LED ${d.nilaavu_pct}%`,
+            subtitleMl: `ജില്ല · നിലാവ് LED ${d.nilaavu_pct}%`,
             kind: "district",
             lon: d.lon,
             lat: d.lat,
@@ -155,7 +163,9 @@ export function App() {
           pushHit({
             id: tk.id,
             title: `${tk.name} Taluk`,
+            titleMl: `${tk.name} താലൂക്ക്`,
             subtitle: `Revenue Taluk, ${tk.district} District`,
+            subtitleMl: `റവന്യൂ താലൂക്ക് · ${formatDistrictMl(tk.district)}`,
             kind: "taluk",
             lon: tk.lon,
             lat: tk.lat,
@@ -176,7 +186,9 @@ export function App() {
           pushHit({
             id: l.id,
             title: mlClean ? `${l.name} (${mlClean})` : l.name,
+            titleMl: mlClean || l.name,
             subtitle: `${l.lsg_type}, ${l.district}`,
+            subtitleMl: `${formatLsgTypeMl(l.lsg_type)} · ${formatDistrictMl(l.district)}`,
             kind: "lsgi",
             lon: l.lon,
             lat: l.lat,
@@ -200,7 +212,9 @@ export function App() {
           pushHit({
             id: w.id,
             title: mlClean ? `${w.n} (${mlClean})` : w.n,
+            titleMl: mlClean ? `വാർഡ് ${w.w}, ${mlClean}` : `വാർഡ് ${w.w}, ${w.n}`,
             subtitle: `Ward ${w.w}, ${w.l} (${w.t}), ${w.d}`,
+            subtitleMl: `${formatDistrictMl(w.l)} (${formatLsgTypeMl(w.t)}) · ${formatDistrictMl(w.d)}`,
             kind: "ward",
             lon: w.x,
             lat: w.y,
@@ -419,6 +433,41 @@ export function App() {
           });
         }
 
+        for (const f of forests.features) {
+          if (f.geometry.type !== "Point" || !Array.isArray(f.geometry.coordinates)) continue;
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates as [number, number];
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const subKind =
+            (p.kind_sub as "protected-area" | "st-settlement" | "encroachment-audit" | "conflict-corridor") ??
+            "protected-area";
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "Forest")}, ${String(p.district ?? "")}`,
+            subtitleMl: `${subKind === "st-settlement" ? "ST / FRA വനമേഖല" : subKind === "encroachment-audit" ? "കയ്യേറ്റ ഓഡിറ്റ്" : subKind === "conflict-corridor" ? "വന്യജീവി സംഘർഷ മേഖല" : "സംരക്ഷിത വനം"} · ${formatDistrictMl(String(p.district ?? ""))}`,
+            kind: "forest",
+            lon,
+            lat,
+            zoom: 11.4,
+            payload: {
+              kind: "forest",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? ""),
+              nameMl: mlClean,
+              subKind,
+              category: String(p.category ?? "Forest Reserve"),
+              authority: String(p.authority ?? "Kerala Forest & Wildlife Dept."),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://forest.kerala.gov.in/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
         const fList: SearchHit[] = [];
         for (const f of fests.features) {
           const p = f.properties;
@@ -427,7 +476,9 @@ export function App() {
           const fHit: SearchHit = {
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
             subtitle: `${String(p.schedule ?? "")}, ${String(p.district ?? "")}`,
+            subtitleMl: `ദേവസ്വം / സർക്കാർ സ്ഥാപനം · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "festival",
             lon,
             lat,
@@ -517,7 +568,9 @@ export function App() {
           const dHit: SearchHit = {
             id: String(p.id ?? ""),
             title: String(p.name ?? ""),
+            titleMl: Boolean(p.is_mullaperiyar) ? "മുല്ലപ്പെരിയാർ അണക്കെട്ട്" : `${String(p.name ?? "")} അണക്കെട്ട്`,
             subtitle: `${String(p.district ?? "")}${pct !== null ? ` · ${pct}% full` : ""} (${String(p.source ?? "KSDMA")})`,
+            subtitleMl: `${formatDistrictMl(String(p.district ?? ""))}${pct !== null ? ` · ${pct}% ജലനിരപ്പ്` : ""}`,
             kind: "dam",
             lon,
             lat,
@@ -636,26 +689,49 @@ export function App() {
     });
   }, []);
 
+  const handleSetAllLayers = useCallback((mode: "all" | "none" | "default") => {
+    const next = buildLayerPreset(mode, INITIAL_LAYERS);
+    setVisibleLayers(next);
+    engineRef.current?.setAllLayersVisibility(next);
+  }, []);
+
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
       setAlmanacOpen(false);
       setAboutOpen(false);
-      // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure Dams layer is ON
+      // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure target layer is ON
       const resolvedHit =
         !hit.payload && (hit.id === "Mullaperiyar" || hit.id === "mullaperiyar-watch")
           ? damHits.find((d) => d.id === "mullaperiyar-watch") ?? hit
           : hit;
 
-      if (resolvedHit.payload?.kind === "dam" && !visibleLayers.dams) {
-        setVisibleLayers((prev) => ({ ...prev, dams: true }));
-        engineRef.current?.setLayerVisibility("dams", true);
+      const kindToLayer: Partial<Record<SelectedEntity["kind"], LayerId>> = {
+        dam: "dams",
+        forest: "forests",
+        maritime: "maritime",
+        ksrtc: "ksrtc",
+        "public-industry": "public-industry",
+        university: "universities",
+        ecology: "ecology",
+        festival: "festivals",
+        "kiifb-project": "kiifb-projects",
+        "kiifb-corridor": "kiifb-corridors",
+        "ai-camera": "ai-cameras",
+        taluk: "taluks",
+        airport: "airports",
+        "nhai-highway": "nhai-highways",
+      };
+      const targetLayer = resolvedHit.payload ? kindToLayer[resolvedHit.payload.kind] : undefined;
+      if (targetLayer && !visibleLayers[targetLayer]) {
+        setVisibleLayers((prev) => ({ ...prev, [targetLayer]: true }));
+        engineRef.current?.setLayerVisibility(targetLayer, true);
       }
 
       engineRef.current?.setFocusMarker(resolvedHit.lon, resolvedHit.lat, resolvedHit.title);
       engineRef.current?.flyTo(resolvedHit.lon, resolvedHit.lat, resolvedHit.zoom);
       if (resolvedHit.payload) setSelected(resolvedHit.payload);
     },
-    [damHits, visibleLayers.dams],
+    [damHits, visibleLayers],
   );
 
   const handleResetView = useCallback(() => {
@@ -682,13 +758,15 @@ export function App() {
         )}
       </main>
 
-      {/* Top-Left Unified Brand, Universal Search & Collapsible Layers Dock */}
+      {/* Top-Left Pop-Out Brand, Full-Width Search & Grouped Zero-Clutter Layers Dock */}
       <LayerRail
         lang={lang}
         summary={summary}
         searchCorpus={searchCorpus}
         visibleLayers={visibleLayers}
+        defaultLayers={INITIAL_LAYERS}
         onToggleLayer={handleToggleLayer}
+        onSetAllLayers={handleSetAllLayers}
         onSelectHit={handleSelectHit}
         onResetView={handleResetView}
       />
@@ -756,6 +834,8 @@ export function App() {
           type="button"
           onClick={() => setGlobe((g) => !g)}
           aria-pressed={globe}
+          aria-label={globe ? t.flat : t.globe}
+          title={globe ? t.flat : t.globe}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             globe
               ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
@@ -770,6 +850,7 @@ export function App() {
           type="button"
           onClick={() => setTheme((prev) => (prev === "daylight" ? "tactical" : "daylight"))}
           aria-label={theme === "daylight" ? t.tactical : t.daylight}
+          title={theme === "daylight" ? t.tactical : t.daylight}
           className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
         >
           {theme === "daylight" ? (
@@ -783,7 +864,8 @@ export function App() {
         <button
           type="button"
           onClick={() => setLang((l) => (l === "en" ? "ml" : "en"))}
-          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-3 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+          title={lang === "en" ? "Switch to Malayalam" : "ഇംഗ്ലീഷിലേക്ക് മാറുക"}
+          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-3 text-[12px] font-semibold leading-none text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
         >
           <Languages className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
           <span>{lang === "en" ? "മലയാളം" : "EN"}</span>
@@ -941,7 +1023,8 @@ export function App() {
         <span className="tabular-nums text-[var(--ink-muted)]">z{cursor.zoom.toFixed(1)}</span>
         {summary?.retrieved_at && (
           <span className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] sm:inline">
-            Refreshed {formatLastRefreshed(summary.retrieved_at)}
+            {lang === "ml" ? "പുതുക്കിയത് " : "Refreshed "}
+            {formatLastRefreshed(summary.retrieved_at, lang)}
           </span>
         )}
         <a
