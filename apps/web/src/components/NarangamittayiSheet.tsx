@@ -58,7 +58,7 @@ export const NARANGAMITTAYI_MANIFEST: NarangamittayiManifest = {
   lastVerified: "2026-11-28",
   legalDisclaimer: {
     en: "Ashareeri is 100% free and open-source. Instead of tipping us, please donate directly on the official websites of these independent NGOs (UPI / 80G / FCRA). 100% goes directly to the organisation — TinkeringDao Labs is not affiliated with them, never collects, holds, or processes donations, and cannot issue tax receipts.",
-    ml: "Ashareeri പൂർണമായും സൗജന്യവും ഓപ്പൺ സോഴ്സുമാണ്. ഞങ്ങൾക്ക് പണം നൽകുന്നതിന് പകരം ഈ സ്വതന്ത്ര സന്നദ്ധ സംഘടനകളുടെ ഔദ്യോഗിക വെബ്സൈറ്റിലൂടെ നേരിട്ട് സംഭാവന നൽകൂ. 100% തുകയും നേരിട്ട് അവർക്കാണ് ലഭിക്കുന്നത് — TinkeringDao Labs ഇവരുമായി ബന്ധപ്പെട്ടതല്ല; സംഭാവനകൾ ശേഖരിക്കുകയോ കൈകാര്യം ചെയ്യുകയോ നികുതി രസീത് നൽകുകയോ ചെയ്യുന്നില്ല.",
+    ml: "അശരീരി (Ashareeri) പൂർണമായും സൗജന്യവും ഓപ്പൺ സോഴ്സുമാണ്. ഞങ്ങൾക്ക് പണം നൽകുന്നതിന് പകരം ഈ സ്വതന്ത്ര സന്നദ്ധ സംഘടനകളുടെ ഔദ്യോഗിക വെബ്സൈറ്റിലൂടെ നേരിട്ട് സംഭാവന നൽകൂ. 100% തുകയും നേരിട്ട് അവർക്കാണ് ലഭിക്കുന്നത് — TinkeringDao Labs ഇവരുമായി ബന്ധപ്പെട്ടതല്ല; സംഭാവനകൾ ശേഖരിക്കുകയോ കൈകാര്യം ചെയ്യുകയോ നികുതി രസീത് നൽകുകയോ ചെയ്യുന്നില്ല.",
     de: "Direkt auf den offiziellen Websites der unabhängigen Organisationen spenden. 100 % gehen direkt an die jeweilige Organisation. TinkeringDao Labs steht in keiner Verbindung zu den Organisationen, sammelt oder verwaltet keine Spenden und stellt keine Spendenquittungen aus (Hinweis: Spenden an Organisationen außerhalb von EU/EWR sind in Deutschland i. d. R. nicht nach § 10b EStG abzugsfähig).",
   },
   ngos: [
@@ -376,9 +376,10 @@ export function NarangamittayiSheet({ open, lang, onClose }: NarangamittayiSheet
 
   return (
     <aside
+      role="dialog"
       lang={lang}
       aria-label={isMl ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ" : "Gift a Narangamittayi Forward"}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[60px] bottom-12 z-30 flex w-[436px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[436px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Editorial Header with Authentic Kerala Narangamittayi Citrus-Wedge Emblem */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
@@ -405,7 +406,7 @@ export function NarangamittayiSheet({ open, lang, onClose }: NarangamittayiSheet
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[12.5px]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)] text-[12.5px]">
         {/* Mandatory § 5 UWG & Non-Affiliation Disclaimer */}
         <section className="bg-[var(--bg-ground)]/60 px-4 py-3 space-y-2">
           <div className="flex items-start gap-2 border-l-2 border-[var(--accent-earth-vivid)] pl-2.5">
@@ -471,7 +472,7 @@ export function NarangamittayiSheet({ open, lang, onClose }: NarangamittayiSheet
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                   {ngo.registrations.indian80G && (
                     <span className="rounded-[4px] bg-[var(--accent-primary-soft)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-primary)]">
-                      80G (India)
+                      {isMl ? "80G (ഇന്ത്യ)" : "80G (India)"}
                     </span>
                   )}
                   {ngo.registrations.fcra && (

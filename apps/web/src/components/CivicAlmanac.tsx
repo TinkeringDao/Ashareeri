@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -52,6 +52,12 @@ const CHANGELOG_ENTITY_ML: Record<string, string> = {
   "6 Municipal Corporation Mayors & IAS Collectorates": "6 കോർപറേഷൻ മേയർമാർ & ജില്ലാ കളക്ടറേറ്റുകൾ",
   "ADS-B Live Flights, Airports, Ports, Water Metro & SWTD Jetties": "തത്സമയ വിമാനങ്ങൾ, തുറമുഖങ്ങൾ & വാട്ടർ മെട്രോ",
   "Devaswom Boards & Government Civic Institutions": "ദേവസ്വം ബോർഡുകളും സർക്കാർ സ്ഥാപനങ്ങളും",
+  "Statutory Devaswom & Civic Institutions": "നിയമപരമായ ദേവസ്വം ബോർഡുകളും സർക്കാർ സ്ഥാപനങ്ങളും",
+  "KIIFB Geolocated Works": "കിഫ്ബി പൊതുപ്രവൃത്തികൾ",
+  "KIIFB Road Corridors": "കിഫ്ബി റോഡ് ഇടനാഴികൾ",
+  "Monitored Kerala Dams": "കേരളത്തിലെ അണക്കെട്ടുകൾ",
+  "Mapped Aviation Hubs": "കേരള വിമാനത്താവളങ്ങൾ",
+  "Ports, Water Metro & Boat Jetties": "തുറമുഖങ്ങൾ, വാട്ടർ മെട്രോ & ബോട്ട് ജെട്ടികൾ",
 };
 
 const SPEED_RULE_ML: Record<number, { road: string; note: string }> = {
@@ -109,7 +115,18 @@ export function CivicAlmanac({
   onJumpTo,
 }: CivicAlmanacProps) {
   const [tab, setTab] = useState<TabId>("budget");
+  const [showAllDams, setShowAllDams] = useState(false);
   const [copiedTel, setCopiedTel] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   if (!open) return null;
 
   const isMl = lang === "ml";
@@ -133,11 +150,14 @@ export function CivicAlmanac({
   ];
 
   const totalBudgetCr = budget?.total_net_expenditure_cr ?? 227567;
+  const visibleDams = showAllDams ? dams : dams.slice(0, 18);
 
   return (
     <aside
+      role="dialog"
+      aria-label={isMl ? "കേരള നികുതിദായക ബജറ്റ് & പൊതുവിവര പഞ്ചാംഗം" : "Kerala Taxpayer Ledger & Civic Almanac"}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[60px] bottom-12 z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header + Malayalam Kollavarsham Date */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
@@ -166,13 +186,21 @@ export function CivicAlmanac({
       </div>
 
       {/* 6-Tab Hairline Navigation */}
-      <div className="grid grid-cols-6 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60">
+      <div
+        role="tablist"
+        aria-label={isMl ? "പഞ്ചാംഗ വിഭാഗങ്ങൾ" : "Almanac sections"}
+        className="grid grid-cols-6 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+      >
         {tabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
           const active = tab === id;
           return (
             <button
               key={id}
+              id={`almanac-tab-${id}`}
               type="button"
+              role="tab"
+              aria-selected={active}
+              aria-controls={`almanac-panel-${id}`}
               onClick={() => setTab(id)}
               className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[10.5px] font-semibold transition-colors cursor-pointer ${
                 active
@@ -188,7 +216,17 @@ export function CivicAlmanac({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)] text-[12.5px]">
+      <div
+        id={`almanac-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`almanac-tab-${tab}`}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)] text-[12.5px]"
+      >
+        {!summary && (tab === "budget" || tab === "markets" || tab === "stats") && (
+          <section className="px-4 py-6 text-center text-[12px] text-[var(--ink-muted)]">
+            {isMl ? "കേരള പൊതുവിവര രേഖകൾ ശേഖരിക്കുന്നു..." : "Loading verified Kerala public records..."}
+          </section>
+        )}
         {/* TAB 1: DEFINITIVE TAXPAYER MONEY DASHBOARD */}
         {tab === "budget" && budget && (
           <>
@@ -484,11 +522,28 @@ export function CivicAlmanac({
             </section>
 
             <section className="px-4 py-3">
-              <div className="mb-2 text-[12px] font-bold text-[var(--ink-primary)]">
-                {isMl ? `കേരളത്തിലെ അണക്കെട്ടുകൾ (${dams.length})` : `All Mapped Kerala Dams (${dams.length})`}
+              <div className="mb-2 flex items-center justify-between gap-2 text-[12px] font-bold text-[var(--ink-primary)]">
+                <span>
+                  {isMl ? `കേരളത്തിലെ അണക്കെട്ടുകൾ (${dams.length})` : `All Mapped Kerala Dams (${dams.length})`}
+                </span>
+                {dams.length > 18 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDams((v) => !v)}
+                    className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
+                  >
+                    {showAllDams
+                      ? isMl
+                        ? "ചുരുക്കി കാണുക"
+                        : "Show top 18"
+                      : isMl
+                        ? `എല്ലാം കാണുക (${dams.length})`
+                        : `Show all ${dams.length}`}
+                  </button>
+                )}
               </div>
               <div className="divide-y divide-[var(--border-hairline)]">
-                {dams.slice(0, 18).map((d) => (
+                {visibleDams.map((d) => (
                   <button
                     key={d.id}
                     type="button"
@@ -728,7 +783,7 @@ export function CivicAlmanac({
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                   <Gauge className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  {isMl ? "കേരള MVD നിയമപരമായ വേഗപരിധി" : "Kerala MVD Statutory Speed Limits"}
+                  {isMl ? "കേരള MVD നിയമപരമായ വേഗപ്പരിധി" : "Kerala MVD Statutory Speed Limits"}
                 </span>
                 <span className="text-[10.5px] text-[var(--ink-muted)]">G.O. 2023/24</span>
               </div>
@@ -1078,9 +1133,14 @@ export function CivicAlmanac({
                   <button
                     type="button"
                     onClick={() => {
-                      navigator.clipboard?.writeText(issueTelemetry);
-                      setCopiedTel(true);
-                      window.setTimeout(() => setCopiedTel(false), 1800);
+                      navigator.clipboard
+                        ?.writeText(issueTelemetry)
+                        .then(() => {
+                          setCopiedTel(true);
+                          if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+                          copyTimerRef.current = window.setTimeout(() => setCopiedTel(false), 1800);
+                        })
+                        .catch(() => {});
                     }}
                     className="mt-1.5 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
                   >

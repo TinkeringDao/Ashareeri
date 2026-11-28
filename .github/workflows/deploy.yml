@@ -34,13 +34,14 @@ jobs:
           no-cache: true
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Sync Kerala public datasets and enforce DPDP Act 2023 + integrity checks
         run: |
           set -euo pipefail
+          python3 -m unittest discover -s scripts -p "test_*.py" -v
           python3 scripts/sync_phase1_data.py
           python3 - <<'PY'
           import json, pathlib, re, sys
@@ -64,8 +65,10 @@ jobs:
           required_mins = {
               "lsgi_polygons": 900,
               "wards_indexed": 15000,
+              "universities": 45,
               "ai_cameras": 500,
               "dams": 20,
+              "aqi_stations": 5,
               "kiifb_projects": 1000,
               "landslides": 16,
           }
@@ -74,6 +77,12 @@ jobs:
               for k, minimum in required_mins.items()
               if (counts.get(k) or 0) < minimum
           ]
+          for fname, is_fc in (("lsgi-index.json", False), ("kiifb-projects.geojson", True), ("kiifb-corridors.geojson", True)):
+              raw_obj = json.loads((data_dir / fname).read_text(encoding="utf-8"))
+              items = [f["properties"] for f in raw_obj.get("features", [])] if is_fc else raw_obj
+              ids = [str(r.get("id")) for r in items]
+              if len(ids) != len(set(ids)):
+                  failures.append(f"duplicate IDs in {fname}: {len(ids) - len(set(ids))}")
           border = json.loads((data_dir / "kerala-border.geojson").read_text(encoding="utf-8"))
           if not border.get("features"):
               failures.append("kerala-border.geojson is empty")
@@ -83,13 +92,14 @@ jobs:
           print("DPDP Act 2023 zero-PII and dataset integrity checks passed:", {k: counts.get(k) for k in required_mins})
           PY
 
-      - name: Verify @ashareeri/compliance and build @ashareeri/web
+      - name: Verify @ashareeri/compliance, edge functions, and build @ashareeri/web
         run: |
           set -euo pipefail
           npm --prefix packages/compliance ci
           npm --prefix packages/compliance run typecheck
           npm --prefix packages/compliance test
           npm --prefix packages/compliance run verify-ledger
+          ./packages/compliance/node_modules/.bin/tsc --noEmit --target ES2022 --module ESNext --moduleResolution bundler --strict --skipLibCheck functions/api/\[\[route\]\].ts functions/api/pwd/\[\[route\]\].ts
           (
             cd apps/web
             bun install --frozen-lockfile

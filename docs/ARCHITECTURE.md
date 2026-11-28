@@ -64,9 +64,9 @@ Kerala civic datasets use **three conflicting district numbering orders** and **
 - **Canonical 5-Key LSGI Dimension (`dim_lsgi`):** Every Local Self Government Institution joins deterministically across `sec_lsgi_code` (6-char, e.g. `G14009`), `sulekha_lsgi_code` (7-char, e.g. `G140102`), `sulekha_lb_id` (int), `lgd_code` (int, e.g. `221285`), `mgnrega_panchayat_code` (10-char), and `osm_relation_id` (OSM `boundary=local_authority` + `admin_level=8`).
 - **Four Parallel Orthogonal Spatial Stacks:** Because Assembly Constituencies (140 LACs) and Parliamentary Constituencies (20 PCs) cross District borders (e.g., Kothamangalam LAC lies in Ernakulam District but belongs to Idukki PC) and Revenue Villages (`1,533+`) do not nest 1:1 with Grama Panchayats (`941`), any map click `(lat, lon)` runs four independent Point-in-Polygon lookups:
   1. **LSG Governance Stack:** 2025 Ward (`20,999`) → Tier-1 LSGI (`1,034`) → Block (`152`) → District (`14`).
-  2. **Revenue Stack:** Revenue Village (`1,533+`) → Taluk (`77`) → District (`14`).
+  2. **Revenue Stack:** Revenue Village (`1,533+`) → Mapped Taluk (`61` OSM polygons / `78` statutory taluks) → District (`14`).
   3. **Electoral Stack:** Assembly Constituency (`140` LAC → MLA) + Parliamentary Constituency (`20` PC → MP).
-  4. **Infrastructure & Hazard Stack:** River Basin / Nearest KSDMA Dam (`37`) / Nearest KSPCB AQI (`18`) / Nearest Safe Kerala AI Camera (`704+`) / Nearest K-Fi Hotspot (`2,023`).
+  4. **Infrastructure & Hazard Stack:** River Basin / Monitored Dam (`38` incl. Mullaperiyar Watch) / KSPCB CAAQMS AQI (`9`) / Safe Kerala AI Camera (`696`) / Public Universities, Medical & Engineering Campuses (`50`).
 
 ---
 

@@ -13,14 +13,18 @@ import type {
 // Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
 const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
 const PII_MOBILE_GROUPED_RE = /(?<!\d)(?:(?:\+91|0)[\s.-]?)?[6-9]\d{2,3}[\s.-]\d{3}[\s.-]\d{3,4}(?!\d)/g;
-const PII_LANDLINE_RE = /(?<!\d)04\d{2}[\s.-]?\d{6,7}(?!\d)/g;
-const PII_AADHAAR_RE = /(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g;
-const PII_INDIV_PAN_RE = /\b[A-Z]{3}P[A-Z]\d{4}[A-Z]\b/g;
+const PII_LANDLINE_RE = /(?<![A-Za-z0-9])04[6-9]\d{1,2}[\s.-]?\d{5,7}(?!\d)/g;
+const PII_AADHAAR_RE = /(?<![A-Za-z0-9])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![A-Za-z0-9])/g;
+const PII_INDIV_PAN_RE = /\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b/g;
 const ANY_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/gi;
-const OFFICIAL_GOV_DOMAIN_RE = /(?:^|\.)(?:gov|nic)\.in$/i;
+const OFFICIAL_GOV_DOMAIN_RE = /^(?:[a-z0-9-]+\.)*(?:gov|nic)\.in$/i;
 
-const DISALLOWED_ACCUSATORY_RE =
-  /\b(scam|corrupt|corruption|fraud|loot|bribe|kickback|mafia|thief)\b|(?:അഴിമതി|തട്ടിപ്പ്|കള്ളൻ|കൊള്ള|കൈക്കൂലി)/i;
+// BNS Sec. 356 bilingual factual-copy guard — avoids false-positive substring hits on
+// official Kerala ward place names (e.g. കള്ളൻതോട് / കൊള്ളിപ്പറമ്പ് / കൊള്ളിക്കൽ) and official Cyber Fraud helplines.
+const DISALLOWED_ACCUSATORY_EN_RE =
+  /\b(scam|scams|corrupt|corruption|fraudulent|loot|looting|bribe|bribery|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b|(?<!cyber\s)\bfraud\b/i;
+const DISALLOWED_ACCUSATORY_ML_RE =
+  /(?:അഴിമതി|(?<!സൈബർ\s)തട്ടിപ്പ്|കൈക്കൂലി|മാഫിയ|കൊള്ള(?![\u0D3E-\u0D4D\u0D02\u0D03\u0D28\u0D15\u0D2A\u0D2E])|കള്ളൻ(?!തോട്))/;
 
 /**
  * Formats an amount in Crores (INR) using Indian grouping (en-IN Latin digits).
@@ -76,7 +80,7 @@ export function scrubPiiText(input: string): string {
  * Ensures UI badges, tooltips, and generated templates use purely empirical statutory language.
  */
 export function assertFactualCopy(copy: string): boolean {
-  return !DISALLOWED_ACCUSATORY_RE.test(copy);
+  return !DISALLOWED_ACCUSATORY_EN_RE.test(copy) && !DISALLOWED_ACCUSATORY_ML_RE.test(copy);
 }
 
 export interface IssueTelemetryInput {
@@ -220,12 +224,26 @@ const DISTRICT_ML_MAP: Record<string, string> = {
   kannur: "കണ്ണൂർ",
   kasaragod: "കാസർഗോഡ്",
   kerala: "കേരളം",
+  statewide: "സംസ്ഥാനമൊട്ടാകെ",
+  "all kerala": "കേരളം",
 };
 
 export function formatDistrictMl(name: string): string {
   const clean = name.trim();
   if (!clean) return "";
-  return DISTRICT_ML_MAP[clean.toLowerCase()] ?? clean;
+  const lower = clean.toLowerCase();
+  const direct = DISTRICT_ML_MAP[lower];
+  if (direct) return direct;
+  if (lower.startsWith("statewide") && lower.includes("kasaragod") && lower.includes("thiruvananthapuram")) {
+    return "സംസ്ഥാനമൊട്ടാകെ (കാസർഗോഡ് – തിരുവനന്തപുരം)";
+  }
+  if (/[/,&–\-()]/.test(clean)) {
+    return clean.replace(/[A-Za-z]+/g, (tok) => {
+      const mapped = DISTRICT_ML_MAP[tok.toLowerCase()];
+      return mapped ?? tok;
+    });
+  }
+  return clean;
 }
 
 export function formatLsgTypeMl(lsgType: string): string {
@@ -432,10 +450,14 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
     entity.kind === "aircraft" ||
     entity.kind === "nhai-highway" ||
     (entity.kind === "airport" && (entity.category.includes("AAI") || entity.category.includes("Navy"))) ||
-    (entity.kind === "maritime" && entity.authority.includes("Cochin Port")) ||
+    (entity.kind === "maritime" &&
+      (entity.authority.includes("Cochin Port") ||
+        entity.authority.includes("Lighthouses") ||
+        entity.subKind === "lighthouse")) ||
     (entity.kind === "public-industry" && entity.authority.includes("Central PSU")) ||
     (entity.kind === "university" &&
-      /national importance|central|isro/i.test(entity.category));
+      /national importance|central|isro|csir|dbt|autonomous research/i.test(entity.category)) ||
+    (entity.kind === "university" && (entity.id === "u-sctimst" || entity.id === "u-rgcb" || entity.id === "u-niist"));
   const tier: RtiRouteInfo["tier"] = isLsgd ? "lsgd" : isCentral ? "central" : "state";
 
   const portalName =
@@ -561,7 +583,16 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
       ? `വിഷയം: വിവരാവകാശ നിയമം 2005 സെക്ഷൻ 6(1) പ്രകാരമുള്ള അപേക്ഷ — ${subject}`
       : `Subject: Application under Section 6(1) of the Right to Information Act, 2005 — ${subject}`;
 
-  const draftText = `${header}\n\nTo,\nThe State Public Information Officer (SPIO),\n${portalName}\n\nRespected Sir/Madam,\nPlease furnish the following public information regarding ${subject}:\n\n${queries}\n\nFee: ₹10 Court Fee Stamp / Treasury Challan (Head 0070-60-118-99) / Online UPI [Exempt ₹0 if BPL Cardholder under Sec. 7(5)].\n\nApplicant Name: __________________________\nPostal Address: __________________________\nDate & Signature: ________________________\n\n(Generated locally in browser by Ashareeri — zero personal data stored. File online at ${portalUrl}, print & post, or submit at any Kerala Akshaya e-Centre.)`;
+  const officerTitle =
+    tier === "central"
+      ? "The Central Public Information Officer (CPIO)"
+      : "The State Public Information Officer (SPIO)";
+  const feeLine =
+    tier === "central"
+      ? "Fee: ₹10 via rtionline.gov.in (UPI / NetBanking / RuPay) or ₹10 Indian Postal Order (IPO) payable to the Accounts Officer [Exempt ₹0 if BPL Cardholder under Sec. 7(5)]."
+      : "Fee: ₹10 Kerala Court Fee Stamp / Treasury Challan (Head 0070-60-118-99) / Online UPI [Exempt ₹0 if BPL Cardholder under Sec. 7(5)].";
+
+  const draftText = `${header}\n\nTo,\n${officerTitle},\n${portalName}\n\nRespected Sir/Madam,\nPlease furnish the following public information regarding ${subject}:\n\n${queries}\n\n${feeLine}\n\nApplicant Name: __________________________\nPostal Address: __________________________\nDate & Signature: ________________________\n\n(Generated locally in browser by Ashareeri — zero personal data stored. File online at ${portalUrl}, print & post, or submit at any Kerala Akshaya e-Centre.)`;
 
   return { tier, portalName, portalUrl, draftText };
 }
@@ -577,16 +608,27 @@ function escapeHtml(raw: string): string {
 
 /**
  * Builds a clean, zero-tracker, CSP-safe (zero inline script) A4 print-ready
- * Kerala RTI Sec. 6(1) HTML document with ₹10 Court Fee Stamp / BPL exemption box.
+ * RTI Sec. 6(1) HTML document with ₹10 Court Fee Stamp / IPO or BPL exemption box.
  */
 export function buildPrintableRtiHtml(rti: RtiRouteInfo): string {
   const escapedDraft = escapeHtml(rti.draftText);
   const escapedPortalUrl = escapeHtml(rti.portalUrl);
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerala RTI Sec. 6(1) Application — Print Sheet</title><style>
+  const isCentral = rti.tier === "central";
+  const rulesLabel = isCentral
+    ? "Right to Information Act, 2005 — Section 6(1) · Central RTI Rules (GoI)"
+    : "Right to Information Act, 2005 — Section 6(1) · Kerala RTI Rules";
+  const stampLabel = isCentral
+    ? "Enclose ₹10 IPO / DD<br>or File Online via UPI<br>(₹0 if BPL Card Copy Attached)"
+    : "Affix ₹10<br>Kerala Court Fee Stamp<br>(₹0 if BPL Card Copy Attached)";
+  const postRule = isCentral
+    ? "Enclose a ₹10 Indian Postal Order (IPO) payable to the Accounts Officer of the public authority (or attach BPL Ration Card copy for ₹0 fee under Sec. 7(5))"
+    : "Affix a ₹10 Kerala Court Fee Stamp (or attach BPL Ration Card copy for ₹0 fee under Sec. 7(5))";
+
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>RTI Sec. 6(1) Application — A4 Print Sheet</title><style>
     @page { size: A4; margin: 18mm; }
     body { font-family: Georgia, "Times New Roman", serif; color: #111; line-height: 1.55; max-width: 720px; margin: 24px auto; padding: 0 16px; }
     .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #222; padding-bottom: 12px; margin-bottom: 18px; }
-    .stamp { border: 1.5px dashed #444; width: 128px; height: 84px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: #333; padding: 6px; font-family: sans-serif; }
+    .stamp { border: 1.5px dashed #444; width: 138px; height: 84px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: #333; padding: 6px; font-family: sans-serif; }
     pre { white-space: pre-wrap; font-family: Georgia, serif; font-size: 13.5px; margin: 0; }
     .guide { margin-top: 24px; padding-top: 12px; border-top: 1px solid #bbb; font-family: -apple-system, sans-serif; font-size: 11.5px; color: #333; }
     .no-print { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-family: -apple-system, sans-serif; font-size: 12px; color: #444; }
@@ -598,15 +640,15 @@ export function buildPrintableRtiHtml(rti: RtiRouteInfo): string {
       <span>Tip: You can also press Ctrl+P / Cmd+P to print or save as A4 PDF.</span>
     </div>
     <div class="top">
-      <div><strong>FORM OF APPLICATION FOR INFORMATION</strong><br><small>Right to Information Act, 2005 — Section 6(1) · Kerala RTI Rules</small></div>
-      <div class="stamp">Affix ₹10<br>Kerala Court Fee Stamp<br>(₹0 if BPL Card Copy Attached)</div>
+      <div><strong>FORM OF APPLICATION FOR INFORMATION</strong><br><small>${rulesLabel}</small></div>
+      <div class="stamp">${stampLabel}</div>
     </div>
     <pre>${escapedDraft}</pre>
     <div class="guide">
-      <strong>3 Ways to Submit in Kerala:</strong><br>
+      <strong>3 Ways to Submit:</strong><br>
       1. <strong>Self-File Online (₹10 via UPI):</strong> ${escapedPortalUrl}<br>
       2. <strong>Nearest Akshaya e-Centre (~₹25 regulated service fee + ₹3/page scan/print):</strong> Locate via https://akshaya.kerala.gov.in/ (Helpline: 0471-2525444)<br>
-      3. <strong>By Registered Post / In Person:</strong> Affix ₹10 Court Fee Stamp (or attach BPL Ration Card copy for ₹0 fee under Sec. 7(5)); Statutory reply deadline is <strong>30 days</strong> (48 hours for life/liberty).
+      3. <strong>By Registered Post / In Person:</strong> ${postRule}; statutory reply deadline is <strong>30 days</strong> (48 hours for life/liberty).
     </div>
   </body></html>`;
 }

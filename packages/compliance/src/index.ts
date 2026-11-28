@@ -123,18 +123,15 @@ const INDIVIDUAL_PAN_RE = /\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b/g;
 const ANY_EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 const OFFICIAL_GOV_EMAIL_DOMAIN_RE = /^(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in)$/i;
+const OFFICIAL_AUTHORITATIVE_DOMAIN_RE = /^(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in|ac\.in|edu\.in|res\.in)$/i;
 
-// BNS Sec. 356 bilingual factual-copy denylist (English + Malayalam accusatory vocabulary)
+// BNS Sec. 356 bilingual factual-copy denylist (English + Malayalam accusatory vocabulary;
+// permits official statutory portal names like "Cyber Fraud" / "സൈബർ തട്ടിപ്പ്" and real Kerala
+// ward/place toponyms like "കള്ളൻതോട്", "കൊള്ളിക്കൽ", "കൊള്ളിപ്പറമ്പ്", "കൊള്ളന്നൂർ", "കൊള്ളാട്")
 const DISALLOWED_ACCUSATORY_EN_RE =
-  /\b(scam|scams|corrupt|corruption|fraud|fraudulent|loot|looting|bribe|bribery|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b/i;
-const DISALLOWED_ACCUSATORY_ML_TERMS = [
-  "അഴിമതി",
-  "തട്ടിപ്പ്",
-  "കൊള്ള",
-  "കൈക്കൂലി",
-  "കള്ളൻ",
-  "മാഫിയ",
-];
+  /\b(scam|scams|corrupt|corruption|fraudulent|loot|looting|bribe|bribery|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b|(?<!cyber\s)\bfraud\b/i;
+const DISALLOWED_ACCUSATORY_ML_RE =
+  /അഴിമതി|(?<!സൈബർ\s)തട്ടിപ്പ്|കൊള്ള(?![\u0D3E-\u0D4D\u0D02\u0D03\u0D28\u0D15\u0D2A\u0D2E])|കൈക്കൂലി|കള്ളൻ(?!\s*തോട്)|മാഫിയ/;
 
 const UUID_V4_OR_GENERIC_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -197,9 +194,7 @@ export function scrubPiiText(input: string): string {
  */
 export function assertFactualCopy(copy: string): boolean {
   if (DISALLOWED_ACCUSATORY_EN_RE.test(copy)) return false;
-  for (const term of DISALLOWED_ACCUSATORY_ML_TERMS) {
-    if (copy.includes(term)) return false;
-  }
+  if (DISALLOWED_ACCUSATORY_ML_RE.test(copy)) return false;
   return true;
 }
 
@@ -289,7 +284,7 @@ export function assertSafeUpstreamUrl(
  * preventing upstream 403/502 errors from being pinned at Cloudflare's edge.
  */
 export function buildEdgeCacheHeaders(statusCode: number, maxAgeSec: number): Record<string, string> {
-  if (statusCode >= 200 && statusCode < 300) {
+  if (statusCode >= 200 && statusCode < 300 && maxAgeSec > 0) {
     const swr = Math.min(maxAgeSec * 2, 86400);
     return {
       "Cache-Control": `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}, stale-while-revalidate=${swr}`,
@@ -874,7 +869,26 @@ const AUTHORITATIVE_NON_GOV_HOSTS: ReadonlySet<string> = new Set([
   "vfpck.org",
   "www.vfpck.org",
   "keralapcb.glensserver.com",
+  "aai.aero",
+  "www.aai.aero",
+  "cial.aero",
+  "www.cial.aero",
+  "kannurairport.aero",
+  "www.kannurairport.aero",
+  "keralamaritimeboard.org",
+  "www.keralamaritimeboard.org",
+  "suchitwamission.org",
+  "www.suchitwamission.org",
+  "onlineksrtcswift.com",
+  "www.onlineksrtcswift.com",
+  "keralartc.com",
+  "www.keralartc.com",
+  "cmccochin.org",
+  "www.cmccochin.org",
 ]);
+
+const BROKEN_LINK_REPORT_RE =
+  /\b(?:broken\s+link|dead\s+link|404|link\s+not\s+working|site\s+down|url\s+broken)\b|ലിങ്ക്\s+പ്രവർത്തിക്കുന്നില്ല/i;
 
 const SUSPECTED_MEDIA_TAMPER_RE =
   /\b(photoshop|gimp|lightroom|snapseed|picsart|canva|photopea|midjourney|stable[\s_-]*diffusion|dall[\s_-]?e|firefly|comfyui|trainedalgorithmicmedia|compositewithtrainedalgorithmicmedia|faceapp|c2pa)\b/i;
@@ -917,7 +931,7 @@ export function isAuthoritativeSourceUrl(rawUrl: string): boolean {
   } catch {
     return false;
   }
-  if (OFFICIAL_GOV_EMAIL_DOMAIN_RE.test(host)) return true;
+  if (OFFICIAL_AUTHORITATIVE_DOMAIN_RE.test(host)) return true;
   return AUTHORITATIVE_NON_GOV_HOSTS.has(host);
 }
 
@@ -933,7 +947,7 @@ export function evaluatePublicReportIntake(
   const scrubbedBody = scrubPiiText(input.body);
   const scrubbedCombined = scrubPiiText(combined);
   const flags: string[] = [];
-  const requiredQuorum = input.accountAgeDays < 30 ? 3 : 2;
+  let requiredQuorum = input.accountAgeDays < 30 ? 3 : 2;
   if (input.accountAgeDays < 30) {
     flags.push("new_account_strict_quorum");
   }
@@ -969,8 +983,31 @@ export function evaluatePublicReportIntake(
     };
   }
 
-  if (input.kind === "data-correction" || input.kind === "officer-change") {
+  if (input.kind === "officer-change") {
     if (!input.officialUrl || !isAuthoritativeSourceUrl(input.officialUrl)) {
+      return {
+        decision: "reject_untrusted_source",
+        requiredQuorum,
+        reasons: ["untrusted_or_missing_primary_source_url"],
+        flags,
+        scrubbedBody,
+      };
+    }
+  } else if (input.kind === "data-correction") {
+    if (input.officialUrl) {
+      if (!isAuthoritativeSourceUrl(input.officialUrl)) {
+        return {
+          decision: "reject_untrusted_source",
+          requiredQuorum,
+          reasons: ["untrusted_or_missing_primary_source_url"],
+          flags,
+          scrubbedBody,
+        };
+      }
+    } else if (BROKEN_LINK_REPORT_RE.test(combined)) {
+      flags.push("broken_link_manual_source_check");
+      requiredQuorum = 3;
+    } else {
       return {
         decision: "reject_untrusted_source",
         requiredQuorum,

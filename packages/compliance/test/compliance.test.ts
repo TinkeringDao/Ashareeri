@@ -63,15 +63,22 @@ describe("@ashareeri/compliance public seam", () => {
   });
 
   describe("BNS Sec. 356 Bilingual Factual-Copy Guard", () => {
-    it("allows neutral empirical English and Malayalam status descriptions", () => {
+    it("allows neutral empirical English and Malayalam status descriptions and genuine Kerala ward toponyms", () => {
       expect(assertFactualCopy("Final Bill +18.4% vs Agreed PAC · DLP Active until 2028-03-31")).toBe(true);
       expect(assertFactualCopy("ഔദ്യോഗിക സർക്കാർ രേഖ പ്രകാരം പ്രവൃത്തി പൂർത്തിയായി")).toBe(true);
+      expect(assertFactualCopy("Kerala Police Thuna & Cyber Fraud Helpline 1930 (സൈബർ തട്ടിപ്പ് പരാതി)")).toBe(true);
+      // Real Kerala ward & village names must never trigger false-positive BNS Sec. 356 quarantine
+      for (const wardName of ["കള്ളൻതോട്", "കൊള്ളിക്കൽ", "കൊള്ളിപ്പറമ്പ്", "കൊള്ളന്നൂർ", "കൊള്ളാട്"]) {
+        expect(assertFactualCopy(`വാർഡ് 12, ${wardName}`)).toBe(true);
+      }
     });
 
     it("rejects both English and Malayalam defamatory/accusatory terms", () => {
       expect(assertFactualCopy("This contractor is a corrupt cartel scam")).toBe(false);
+      expect(assertFactualCopy("Contractor committed financial fraud on tender")).toBe(false);
       expect(assertFactualCopy("ഇത് വലിയ അഴിമതിയും തട്ടിപ്പും ആണ്")).toBe(false);
       expect(assertFactualCopy("കൈക്കൂലി വാങ്ങി റോഡ് കൊള്ള നടത്തി")).toBe(false);
+      expect(assertFactualCopy("പൊതുമുതൽ കൊള്ളയടിച്ചു കള്ളൻ")).toBe(false);
     });
   });
 
@@ -96,8 +103,9 @@ describe("@ashareeri/compliance public seam", () => {
       expect(normalizeKiifbCrores(12.45, "transport_crores")).toBe(12.45);
     });
 
-    it("caches strictly on 2xx responses and emits no-store on 4xx/5xx", () => {
+    it("caches strictly on 2xx responses with maxAgeSec > 0 and emits no-store on 0s outage fallbacks or 4xx/5xx", () => {
       expect(buildEdgeCacheHeaders(200, 3600)["Cache-Control"]).toContain("s-maxage=3600");
+      expect(buildEdgeCacheHeaders(200, 0)["Cache-Control"]).toBe("no-store");
       expect(buildEdgeCacheHeaders(502, 3600)["Cache-Control"]).toBe("no-store");
       expect(buildEdgeCacheHeaders(404, 3600)["Cache-Control"]).toBe("no-store");
     });
@@ -418,6 +426,9 @@ describe("@ashareeri/compliance public seam", () => {
     it("enforces authoritative primary source URLs and rejects lookalike spoof domains", () => {
       expect(isAuthoritativeSourceUrl("https://gad.kerala.gov.in/orders/go-123.pdf")).toBe(true);
       expect(isAuthoritativeSourceUrl("https://kollam.nic.in/whos-who/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://nitc.ac.in/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://ktu.edu.in/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://www.cial.aero/")).toBe(true);
       expect(isAuthoritativeSourceUrl("https://gis.kiifb.org/")).toBe(true);
       expect(isAuthoritativeSourceUrl("https://niyamasabha.org/codes/16kla/")).toBe(true);
       expect(isAuthoritativeSourceUrl("https://www.openstreetmap.org/relation/2018151")).toBe(true);
@@ -482,6 +493,18 @@ describe("@ashareeri/compliance public seam", () => {
       expect(freshAccount.decision).toBe("pass_to_machine_proof");
       expect(freshAccount.requiredQuorum).toBe(3);
       expect(freshAccount.flags).toContain("new_account_strict_quorum");
+
+      // Broken-link data-correction reports without replacement URL pass with 3-verifier manual check
+      const brokenLink = evaluatePublicReportIntake({
+        kind: "data-correction",
+        title: "[Data]: Broken link on Cochin Medical College",
+        body: "The official portal returns a 404 broken link error.",
+        accountAgeDays: 180,
+        openReportsLast24h: 0,
+      });
+      expect(brokenLink.decision).toBe("pass_to_machine_proof");
+      expect(brokenLink.requiredQuorum).toBe(3);
+      expect(brokenLink.flags).toContain("broken_link_manual_source_check");
     });
 
     it("verifies live Panoramax STAC server-side GPS/blur/freshness, flags edited/synthetic tags, and strips Exif.Image.Artist", () => {

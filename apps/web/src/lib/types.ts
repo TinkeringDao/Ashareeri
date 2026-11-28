@@ -64,6 +64,7 @@ export interface StateSummary {
     taluks?: number;
     wards_indexed?: number;
     universities?: number;
+    ecology_sites?: number;
     festivals?: number;
     airports?: number;
     maritime_nodes?: number;
@@ -78,6 +79,7 @@ export interface StateSummary {
     dams: number;
     aqi_stations: number;
     landslides: number;
+    lighthouses?: number;
     forest_sites?: number;
     pwd_road_sections: number;
     pwd_road_km: number;
@@ -502,7 +504,7 @@ export type SelectedEntity =
       id: string;
       name: string;
       nameMl: string;
-      subKind: "port" | "harbour" | "water-metro" | "jetty";
+      subKind: "port" | "harbour" | "water-metro" | "jetty" | "lighthouse";
       category: string;
       authority: string;
       district: string;
@@ -764,8 +766,10 @@ export interface SearchHit {
     | "forest"
     | "festival"
     | "kiifb-project"
+    | "kiifb-corridor"
     | "ai-camera"
-    | "dam";
+    | "dam"
+    | "landslide";
   lon: number;
   lat: number;
   zoom: number;

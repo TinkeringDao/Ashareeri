@@ -38,20 +38,24 @@ AADHAAR_RE = re.compile(r"(?<![A-Za-z0-9])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![A-
 INDIVIDUAL_PAN_RE = re.compile(r"\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b")
 ANY_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 OFFICIAL_GOV_DOMAIN_RE = re.compile(r"^(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in)$", re.I)
+OFFICIAL_AUTHORITATIVE_DOMAIN_RE = re.compile(
+    r"^(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in|ac\.in|edu\.in|res\.in)$", re.I
+)
 
-# BNS Sec. 356 bilingual factual-copy denylist
+# BNS Sec. 356 bilingual factual-copy denylist (permits statutory "Cyber Fraud" / "സൈബർ തട്ടിപ്പ്"
+# and genuine Kerala ward toponyms like കള്ളൻതോട്, കൊള്ളിക്കൽ, കൊള്ളിപ്പറമ്പ്, കൊള്ളന്നൂർ, കൊള്ളാട്)
 DISALLOWED_ACCUSATORY_EN_RE = re.compile(
-    r"\b(scam|scams|corrupt|corruption|fraud|fraudulent|loot|looting|bribe|bribery"
-    r"|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b",
+    r"\b(scam|scams|corrupt|corruption|fraudulent|loot|looting|bribe|bribery"
+    r"|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b"
+    r"|(?<!cyber\s)\bfraud\b",
     re.I,
 )
-DISALLOWED_ACCUSATORY_ML_TERMS = (
-    "അഴിമതി",
-    "തട്ടിപ്പ്",
-    "കൊള്ള",
-    "കൈക്കൂലി",
-    "കള്ളൻ",
-    "മാഫിയ",
+DISALLOWED_ACCUSATORY_ML_RE = re.compile(
+    r"അഴിമതി|(?<!സൈബർ\s)തട്ടിപ്പ്|കൊള്ള(?![\u0D3E-\u0D4D\u0D02\u0D03\u0D28\u0D15\u0D2A\u0D2E])|കൈക്കൂലി|കള്ളൻ(?!\s*തോട്)|മാഫിയ"
+)
+BROKEN_LINK_REPORT_RE = re.compile(
+    r"\b(?:broken\s+link|dead\s+link|404|link\s+not\s+working|site\s+down|url\s+broken)\b|ലിങ്ക്\s+പ്രവർത്തിക്കുന്നില്ല",
+    re.I,
 )
 
 HIJACKED_OR_DENYLISTED_HOSTS = frozenset(
@@ -110,6 +114,22 @@ AUTHORITATIVE_NON_GOV_HOSTS = frozenset(
         "vfpck.org",
         "www.vfpck.org",
         "keralapcb.glensserver.com",
+        "aai.aero",
+        "www.aai.aero",
+        "cial.aero",
+        "www.cial.aero",
+        "kannurairport.aero",
+        "www.kannurairport.aero",
+        "keralamaritimeboard.org",
+        "www.keralamaritimeboard.org",
+        "suchitwamission.org",
+        "www.suchitwamission.org",
+        "onlineksrtcswift.com",
+        "www.onlineksrtcswift.com",
+        "keralartc.com",
+        "www.keralartc.com",
+        "cmccochin.org",
+        "www.cmccochin.org",
     }
 )
 
@@ -152,9 +172,8 @@ def scrub_pii_text(text: str) -> str:
 def assert_factual_copy(text: str) -> bool:
     if DISALLOWED_ACCUSATORY_EN_RE.search(text):
         return False
-    for term in DISALLOWED_ACCUSATORY_ML_TERMS:
-        if term in text:
-            return False
+    if DISALLOWED_ACCUSATORY_ML_RE.search(text):
+        return False
     return True
 
 
@@ -179,7 +198,7 @@ def is_authoritative_source_url(raw_url: str) -> bool:
     for bad in HIJACKED_OR_DENYLISTED_HOSTS:
         if host == bad or host.endswith(f".{bad}"):
             return False
-    if OFFICIAL_GOV_DOMAIN_RE.match(host):
+    if OFFICIAL_AUTHORITATIVE_DOMAIN_RE.match(host):
         return True
     return host in AUTHORITATIVE_NON_GOV_HOSTS
 
@@ -286,8 +305,33 @@ def evaluate_intake(
                     official_url = candidate
                     break
 
-    if kind in ("data-correction", "officer-change"):
+    if kind == "officer-change":
         if not official_url or not is_authoritative_source_url(official_url):
+            return {
+                "decision": "reject_untrusted_source",
+                "required_quorum": required_quorum,
+                "reasons": ["untrusted_or_missing_primary_source_url"],
+                "flags": flags,
+                "scrubbed_body": scrubbed_body,
+                "fields": fields,
+                "official_url": official_url,
+            }
+    elif kind == "data-correction":
+        if official_url:
+            if not is_authoritative_source_url(official_url):
+                return {
+                    "decision": "reject_untrusted_source",
+                    "required_quorum": required_quorum,
+                    "reasons": ["untrusted_or_missing_primary_source_url"],
+                    "flags": flags,
+                    "scrubbed_body": scrubbed_body,
+                    "fields": fields,
+                    "official_url": official_url,
+                }
+        elif BROKEN_LINK_REPORT_RE.search(combined):
+            flags.append("broken_link_manual_source_check")
+            required_quorum = 3
+        else:
             return {
                 "decision": "reject_untrusted_source",
                 "required_quorum": required_quorum,

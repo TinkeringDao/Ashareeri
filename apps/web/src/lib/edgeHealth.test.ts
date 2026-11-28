@@ -1,13 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
-import { classifyApiRouteBucket, onRequest } from "../../../../functions/api/[[route]]";
+import { buildCanonicalCacheKey, classifyApiRouteBucket, onRequest } from "../../../../functions/api/[[route]]";
+import { onRequest as pwdOnRequest } from "../../../../functions/api/pwd/[[route]]";
 
 describe("Cloudflare Pages edge observability & /api/health seam", () => {
-  it("normalizes /api/* routes into low-cardinality buckets and strips dynamic IDs", () => {
+  it("normalizes /api/* routes into low-cardinality buckets and canonicalizes edge cache keys", () => {
     expect(classifyApiRouteBucket("/api/health")).toBe("/api/health");
     expect(classifyApiRouteBucket("/api/geocode")).toBe("/api/geocode");
     expect(classifyApiRouteBucket("/api/pwd/dlp/98765")).toBe("/api/pwd/dlp");
     expect(classifyApiRouteBucket("/api/pwd/mvt/14/11642/7645.pbf")).toBe("/api/pwd/mvt");
     expect(classifyApiRouteBucket("/api/unknown-probe/123")).toBe("/api/not_found");
+    expect(pwdOnRequest).toBe(onRequest);
+
+    // Canonical cache keys ignore cache-busting junk params and quantize coordinates
+    const k1 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/kerala-weather?cb=12345&foo=bar"),
+    );
+    const k2 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/kerala-weather?cb=99999"),
+    );
+    expect(k1.url).toBe("https://ashareeri.tinkeringdao.dev/api/kerala-weather");
+    expect(k1.url).toBe(k2.url);
+
+    const g1 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/geocode?q=%20Cochin%20Medical%20&utm=xyz"),
+    );
+    expect(g1.url).toBe("https://ashareeri.tinkeringdao.dev/api/geocode?q=cochin+medical");
   });
 
   it("serves /api/health with dataset freshness, no-store caching, Server-Timing, and zero-PII structured logs", async () => {
