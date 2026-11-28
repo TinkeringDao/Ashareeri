@@ -422,6 +422,53 @@ async function handleFlights(): Promise<Response> {
   );
 }
 
+async function handleAirportFlights(url: URL): Promise<Response> {
+  const icao = (url.searchParams.get("icao") ?? "").trim().toUpperCase();
+  if (!/^(VOTV|VOCI|VOCL|VOKN)$/.test(icao)) {
+    return jsonResponse({ available: false, icao, arrivals: [], departures: [] }, 400, 0);
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  const beginSec = nowSec - 24 * 3600;
+  interface AirportFlightRow {
+    callsign: string;
+    icao24: string;
+    fromIcao: string | null;
+    toIcao: string | null;
+    seenAt: number;
+  }
+  const fetchBoard = async (kind: "arrival" | "departure"): Promise<AirportFlightRow[]> => {
+    const raw = await fetchJsonPinned<Array<Record<string, unknown>>>(
+      `https://opensky-network.org/api/flights/${kind}?airport=${icao}&begin=${beginSec}&end=${nowSec}`,
+      PINNED_FLIGHT_HOSTS,
+      7000,
+    );
+    if (!raw) return [];
+    return raw
+      .map((r) => ({
+        callsign: String(r.callsign ?? r.icao24 ?? "FLIGHT").trim(),
+        icao24: String(r.icao24 ?? "").toUpperCase(),
+        fromIcao: typeof r.estDepartureAirport === "string" ? r.estDepartureAirport : null,
+        toIcao: typeof r.estArrivalAirport === "string" ? r.estArrivalAirport : null,
+        seenAt: Number(kind === "arrival" ? (r.lastSeen ?? r.firstSeen ?? 0) : (r.firstSeen ?? r.lastSeen ?? 0)),
+      }))
+      .sort((a, b) => b.seenAt - a.seenAt)
+      .slice(0, 14);
+  };
+  const [arrivals, departures] = await Promise.all([fetchBoard("arrival"), fetchBoard("departure")]);
+  const available = arrivals.length > 0 || departures.length > 0;
+  return jsonResponse(
+    {
+      available,
+      icao,
+      arrivals,
+      departures,
+      fetchedAt: new Date().toISOString(),
+    },
+    200,
+    available ? 300 : 0,
+  );
+}
+
 async function handleMarine(url: URL): Promise<Response> {
   const lat = Number(url.searchParams.get("lat"));
   const lon = Number(url.searchParams.get("lon"));
@@ -475,6 +522,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   if (pathname === "/api/telemetry") return handleTelemetry(url);
   if (pathname === "/api/radar") return handleRadar();
   if (pathname === "/api/flights") return handleFlights();
+  if (pathname === "/api/airport-flights") return handleAirportFlights(url);
   if (pathname === "/api/marine") return handleMarine(url);
 
   if (pathname.startsWith("/api/pwd/")) {

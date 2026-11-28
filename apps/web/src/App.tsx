@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Globe, IndianRupee, Languages, Map as MapIcon, Moon, Mountain, Satellite, Sun } from "lucide-react";
+import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
 import { CivicAlmanac } from "./components/CivicAlmanac";
 import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
-import { normalizeProjectStatus } from "./lib/formatters";
+import { buildIssueTelemetry, normalizeProjectStatus } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { AshareeriMapEngine } from "./lib/mapEngine";
@@ -64,6 +64,7 @@ export function App() {
   const [terrain, setTerrain] = useState(false);
   const [lang, setLang] = useState<Language>("en");
   const [almanacOpen, setAlmanacOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(INITIAL_LAYERS);
 
   const [summary, setSummary] = useState<StateSummary | null>(null);
@@ -76,6 +77,25 @@ export function App() {
 
   const t = COPY[lang];
   const kollavarsham = useMemo(() => toKollavarsham(new Date()), []);
+  const issueTelemetry = useMemo(() => {
+    const allKeys = Object.keys(visibleLayers) as LayerId[];
+    const active = allKeys.filter((k) => visibleLayers[k]);
+    const selectedLabel = selected
+      ? `${selected.kind}:${selected.kind === "pwd-road" ? selected.sectionId : selected.id}`
+      : null;
+    return buildIssueTelemetry({
+      theme,
+      basemap,
+      lang,
+      terrain,
+      globe,
+      cursor,
+      activeLayers: active,
+      totalLayers: allKeys.length,
+      selectedLabel,
+      dataAsOf: summary?.as_of_date ?? null,
+    });
+  }, [theme, basemap, lang, terrain, globe, cursor, visibleLayers, selected, summary?.as_of_date]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
@@ -619,6 +639,7 @@ export function App() {
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
       setAlmanacOpen(false);
+      setAboutOpen(false);
       // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure Dams layer is ON
       const resolvedHit =
         !hit.payload && (hit.id === "Mullaperiyar" || hit.id === "mullaperiyar-watch")
@@ -681,6 +702,7 @@ export function App() {
         <button
           type="button"
           onClick={() => {
+            setAboutOpen(false);
             setAlmanacOpen((v) => !v);
             if (!almanacOpen) setSelected(null);
           }}
@@ -766,7 +788,122 @@ export function App() {
           <Languages className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
           <span>{lang === "en" ? "മലയാളം" : "EN"}</span>
         </button>
+
+        {/* About the Developer & TinkeringDao Labs Sheet */}
+        <button
+          type="button"
+          onClick={() => {
+            setAlmanacOpen(false);
+            setAboutOpen((v) => !v);
+            if (!aboutOpen) setSelected(null);
+          }}
+          aria-pressed={aboutOpen}
+          aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            aboutOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Info className="h-3.5 w-3.5 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
+          <span className="hidden lg:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
+        </button>
       </nav>
+
+      {/* About Ashareeri, TinkeringDao Labs & Open Prior-Art Sheet */}
+      {aboutOpen && (
+        <aside
+          lang={lang}
+          className="atlas-sheet animate-sheet-right fixed right-3 top-[60px] z-30 flex w-[416px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-108px)] flex-col overflow-hidden rounded-[10px]"
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
+            <div>
+              <div className="text-[11px] font-semibold text-[var(--accent-primary)]">
+                {lang === "ml" ? "സ്വതന്ത്ര പൊതുവിവര ഗവേഷണ സംരംഭം" : "Independent Open-Source Civic Lab"}
+              </div>
+              <h2 className="mt-0.5 mb-0 text-[16.5px] font-bold leading-snug text-[var(--ink-primary)]">
+                {lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAboutOpen(false)}
+              aria-label="Close about panel"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="overflow-y-auto divide-y divide-[var(--border-hairline)] text-[12.5px]">
+            <section className="px-4 py-3.5 space-y-2.5 leading-relaxed text-[var(--ink-secondary)]">
+              <p className="m-0">
+                {lang === "ml"
+                  ? "കേരളത്തിലെ പൊതുബജറ്റ്, റോഡ് പരിപാലന കാലാവധി, ഉദ്യോഗസ്ഥ ചുമതലകൾ എന്നിവ ഏതൊരു സാധാരണക്കാരനും വിദ്യാർത്ഥിക്കും പരസ്യങ്ങളോ കുക്കികളോ ഇല്ലാതെ ലളിതമായ മലയാളത്തിലും ഇംഗ്ലീഷിലും പരിശോധിക്കാൻ TinkeringDao Labs നിർമിച്ച സ്വതന്ത്ര പൊതുസേവന ഭൂപടമാണ് അശരീരി."
+                  : "Ashareeri is an independent, non-commercial, non-partisan civic map built by TinkeringDao Labs so every resident, student, and journalist can inspect Kerala's public budgets, road warranties, and official accountability chains in plain English and Malayalam — with zero ads, zero cookies, and zero tracking."}
+              </p>
+              <a
+                href="https://tinkeringdao.dev"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-[7px] bg-[var(--accent-primary)] px-3 py-2.5 text-[12.5px] font-semibold text-[var(--btn-primary-fg)] no-underline"
+              >
+                <span>
+                  {lang === "ml"
+                    ? "TinkeringDao Labs വെബ്സൈറ്റ് (tinkeringdao.dev)"
+                    : "Built by TinkeringDao Labs (tinkeringdao.dev)"}
+                </span>
+                <ArrowUpRight className="h-4 w-4 shrink-0" />
+              </a>
+            </section>
+
+            <section className="px-4 py-3.5 space-y-2">
+              <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                {lang === "ml"
+                  ? "പൊതു പേറ്റന്റ് സംരക്ഷണവും ഓപ്പൺ സോഴ്സും"
+                  : "Open Patent Shield & Defensive Prior Art"}
+              </div>
+              <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+                {lang === "ml"
+                  ? "ഈ സാങ്കേതികവിദ്യ എന്നും പൊതുജനങ്ങൾക്കായി സ്വതന്ത്രമായി തുടരാൻ Apache-2.0 ലൈസൻസിലും CERN Zenodo പൊതു ഗവേഷണ രേഖയായും (RFC 3161 സമയമുദ്രയോടെ) സംരക്ഷിച്ചിരിക്കുന്നു."
+                  : "Licensed under Apache-2.0 (Section 3 royalty-free patent grant & defensive litigation shield) and permanently archived as public prior art on CERN Zenodo with DigiCert RFC 3161 SHA-512 timestamping so no private vendor can enclose this civic infrastructure."}
+              </p>
+              <div className="divide-y divide-[var(--border-hairline)] pt-0.5 text-[12px]">
+                <a
+                  href="https://github.com/TinkeringDao/Ashareeri"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
+                >
+                  <span>
+                    {lang === "ml" ? "ഗിറ്റ്ഹബ് സോഴ്സ് കോഡ് & വിദ്യാർത്ഥി കൈപ്പുസ്തകം" : "GitHub Source & Student Guide"}
+                  </span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                </a>
+                <a
+                  href="https://doi.org/10.5281/zenodo.24615300"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
+                >
+                  <span>CERN Zenodo Monograph (10.5281/zenodo.24615300)</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                </a>
+                <a
+                  href="https://doi.org/10.5281/zenodo.24615302"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
+                >
+                  <span>CERN Zenodo Software Archive (10.5281/zenodo.24615302)</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                </a>
+              </div>
+            </section>
+          </div>
+        </aside>
+      )}
 
       {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
       <CivicAlmanac
@@ -777,16 +914,18 @@ export function App() {
         festivals={festivalHits}
         dams={damHits}
         cursor={cursor}
+        issueTelemetry={issueTelemetry}
         onClose={() => setAlmanacOpen(false)}
         onJumpTo={handleSelectHit}
       />
 
       {/* Right Contextual Editorial Dossier */}
-      {!almanacOpen && (
+      {!almanacOpen && !aboutOpen && (
         <CivicInspector
           entity={selected}
           summary={summary}
           lang={lang}
+          issueTelemetry={issueTelemetry}
           onClose={() => {
             setSelected(null);
             engineRef.current?.clearFocusMarker();
@@ -794,7 +933,7 @@ export function App() {
         />
       )}
 
-      {/* Quiet Bottom-Left Coordinate & Last-Refreshed Whisper Pill */}
+      {/* Quiet Bottom-Left Coordinate, Attribution & Last-Refreshed Whisper Pill */}
       <div className="atlas-float fixed bottom-3 left-3 z-20 flex h-[26px] items-center gap-2.5 rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
         <span className="tabular-nums font-medium text-[var(--ink-primary)]">
           {cursor.lat.toFixed(4)}°N {cursor.lon.toFixed(4)}°E
@@ -805,6 +944,14 @@ export function App() {
             Refreshed {formatLastRefreshed(summary.retrieved_at)}
           </span>
         )}
+        <a
+          href="https://tinkeringdao.dev"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hidden border-l border-[var(--border-hairline)] pl-2.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline"
+        >
+          TinkeringDao Labs ↗
+        </a>
       </div>
     </div>
   );

@@ -1,0 +1,54 @@
+cff-version: "1.2.0"
+title: "Ashareeri: Open Civic, Public-Expenditure, and Statutory Accountability Geospatial Ledger for Kerala, India"
+message: "If you use Ashareeri or reference its five-key administrative reconciliation, statutory PII scrubbing, bilingual neutrality guard, or two-of-N district verifier quorum architecture in academic work, coursework, or civic research, please cite this software using the metadata below."
+type: software
+version: "0.1.0"
+doi: "10.5281/zenodo.24615302"
+date-released: "2026-11-28"
+license: Apache-2.0
+repository-code: "https://github.com/TinkeringDao/Ashareeri"
+url: "https://github.com/TinkeringDao/Ashareeri"
+abstract: >-
+  Open-source, zero-tracker bilingual (English and Malayalam) geospatial civic
+  ledger for Kerala, India. Unites deterministic DPDP Act 2023 and GDPR
+  allowlist-first PII scrubbing, BNS Section 356 bilingual factual-copy
+  verification, five-key sub-state administrative reconciliation (LGD, SEC,
+  LSGD, Election, Wikidata) across 20,999 electoral wards and 1,034 local
+  bodies, Manglish and atomic Malayalam chillu phonetic search, pinned
+  streaming edge proxies with HTML-masquerade rejection, four-tier public
+  servant accountability chains, client-side RTI Act Section 6(1) routing, and
+  a two-of-N District Verifier Quorum with polyline proximity and RPA 1951
+  Section 126 election-silence freeze.
+authors:
+  - family-names: "Arackal Sanu"
+    given-names: "Vaisakhan"
+    affiliation: "TinkeringDao Labs"
+    orcid: "https://orcid.org/0009-0000-9750-8713"
+contact:
+  - name: "TinkeringDao Labs"
+    email: "hello@tinkeringdao.dev"
+    website: "https://tinkeringdao.dev"
+keywords:
+  - civic-technology
+  - open-government-data
+  - kerala
+  - geospatial-ledger
+  - maplibre
+  - right-to-information
+  - privacy-engineering
+  - dpdp-act-2023
+  - malayalam-computing
+  - public-expenditure
+references:
+  - type: report
+    title: "Ashareeri: Deterministic Statutory PII Scrubbing, Five-Key Sub-State Administrative Reconciliation, Bilingual Neutrality Verification, and Two-of-N District Verifier Quorum Architecture for Open Civic Ledgers"
+    authors:
+      - family-names: "Arackal Sanu"
+        given-names: "Vaisakhan"
+        orcid: "https://orcid.org/0009-0000-9750-8713"
+    institution:
+      name: "TinkeringDao Labs"
+    year: 2026
+    date-released: "2026-11-28"
+    doi: "10.5281/zenodo.24615300"
+    url: "https://doi.org/10.5281/zenodo.24615300"

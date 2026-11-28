@@ -103,11 +103,11 @@ export function resolveAccountabilityChain(
         tier: "Tier 2 · Local Body",
         tierMl: "തലം 2 · തദ്ദേശ സ്ഥാപനം",
         role: isCorp ? `Mayor & Corporation Secretary (SPIO), ${corp?.name ?? bodyName}` : `President / Chairperson & Secretary (SPIO), ${bodyName}`,
-        roleMl: isCorp ? `മേയർ & കോർപറേഷൻ സെക്രട്ടറി (SPIO)` : `പ്രസിഡന്റ് / ചെയർപേഴ്സൺ & സെക്രട്ടറി (SPIO)`,
+        roleMl: isCorp ? `മേയർ & കോർപ്പറേഷൻ സെക്രട്ടറി (SPIO)` : `പ്രസിഡന്റ് / ചെയർപേഴ്സൺ & സെക്രട്ടറി (SPIO)`,
         incumbent: corp?.mayor ? `Mayor: ${scrubPiiText(corp.mayor)}` : null,
         incumbentNote: corp ? `Verified ${corp.as_of} Mayor · Secretary is statutory SPIO for RTI` : "Secretary is the statutory SPIO & disbursing officer for Sulekha funds",
         duty: "Sanctions annual Sulekha plan funds, approves contractor bills, issues building permits & answers K-SMART RTIs.",
-        dutyMl: "സുലേഖ ഫണ്ട് അനുവദിക്കലും, കരാർ ബിൽ പാസാക്കലും, കെ-സ്മാർട്ട് വിവരാവകാശ മറുപടിയും നൽകുന്ന അധികാരി.",
+        dutyMl: "വാർഷിക സുലേഖ പദ്ധതി ഫണ്ടുകൾ അനുവദിക്കുകയും കരാർ തുക നൽകുകയും കെ-സ്മാർട്ട് വിവരാവകാശ മറുപടി നൽകുകയും ചെയ്യുന്ന അധികാരി.",
         portalLabel: corp ? `${corp.name} Official Portal` : "LSGD Sulekha / K-SMART",
         portalUrl: corp?.portal ?? "https://ksmart.lsgkerala.gov.in/",
       },
@@ -120,7 +120,7 @@ export function resolveAccountabilityChain(
         incumbent: null,
         incumbentNote: "Statutory appellate oversight for maladministration or audit objections",
         duty: "Oversees ₹17,741 Cr LSGD devolution grants, KSAD Local Fund Audit & statutory citizen complaints against local bodies.",
-        dutyMl: "തദ്ദേശ ഫണ്ട് വിഹിതവും ലോക്കൽ ഫണ്ട് ഓഡിറ്റും തദ്ദേശ സ്ഥാപനങ്ങൾക്കെതിരായ നിയമപരമായ പരാതികളും പരിശോധിക്കുന്നു.",
+        dutyMl: "തദ്ദേശ ഫണ്ട് വിഹിതവും പ്രാദേശിക ഫണ്ട് പരിശോധനയും (ഓഡിറ്റ്) തദ്ദേശ സ്ഥാപനങ്ങളെക്കുറിച്ചുള്ള നിയമപരമായ പരാതികളും പരിശോധിക്കുന്നു.",
         portalLabel: "Ombudsman for LSGIs",
         portalUrl: "https://ombudsman.lsgkerala.gov.in/",
       },
@@ -163,11 +163,11 @@ export function resolveAccountabilityChain(
         tier: "Tier 3 · State PWD Chief",
         tierMl: "തലം 3 · സംസ്ഥാന ചീഫ് എൻജിനീയർ",
         role: "Chief Engineer (PWD Roads) & Secretary, Public Works Department",
-        roleMl: "ചീഫ് എൻജിനീയർ (PWD റോഡ്സ്) & പൊതുമരാമത്ത് സെക്രട്ടറി",
+        roleMl: "ചീഫ് എൻജിനീയർ (പൊതുമരാമത്ത് നിരത്തുകൾ) & പൊതുമരാമത്ത് സെക്രട്ടറി",
         incumbent: null,
         incumbentNote: "State headquarters — Museum, Thiruvananthapuram",
         duty: "Controls statewide ₹7,527 Cr transport/roads budget, statewide maintenance policy & vigilance escalation.",
-        dutyMl: "സംസ്ഥാനതല റോഡ് ബജറ്റും അറ്റകുറ്റപ്പണി നയവും വിജിലൻസ് പരിശോധനയും നിയന്ത്രിക്കുന്നു.",
+        dutyMl: "സംസ്ഥാനത്തെ റോഡ് ബജറ്റും അറ്റകുറ്റപ്പണി നയവും വിജിലൻസ് അന്വേഷണവും നിയന്ത്രിക്കുന്നു.",
         portalLabel: "Kerala PWD Portal",
         portalUrl: "https://pwd.kerala.gov.in/",
       },
@@ -193,11 +193,11 @@ export function resolveAccountabilityChain(
         tier: "Tier 2 · Funding & Inspection",
         tierMl: "തലം 2 · കിഫ്ബി (KIIFB) & പരിശോധന",
         role: "Chief Executive Officer (CEO) & Technical Inspection Wing (TIW), KIIFB",
-        roleMl: "കിഫ്ബി സി.ഇ.ഒ & സാങ്കേതിക പരിശോധനാ വിഭാഗം",
+        roleMl: "കിഫ്ബി സി.ഇ.ഒ & സാങ്കേതിക പരിശോധന വിഭാഗം",
         incumbent: "Kerala Infrastructure Investment Fund Board (KIIFB)",
         incumbentNote: "Statutory body chaired by Chief Minister & Finance Minister (Vice-Chair)",
         duty: "Appraises DPRs, releases milestone payments directly to contractors & audits construction quality.",
-        dutyMl: "ഡി.പി.ആർ പരിശോധന, ഘട്ടം ഘട്ടമായുള്ള ഫണ്ട് വിതരണം, ഗുണനിലവാര ഓഡിറ്റ് എന്നിവ നടത്തുന്നു.",
+        dutyMl: "ഡി.പി.ആർ പരിശോധന, ഓരോ ഘട്ടത്തിലുമുള്ള തുക വിതരണം, ഗുണനിലവാര പരിശോധന എന്നിവ നടത്തുന്നു.",
         portalLabel: "KIIFB Official Portal",
         portalUrl: "https://kiifb.org/",
       },
@@ -214,7 +214,7 @@ export function resolveAccountabilityChain(
         roleMl: "എക്സിക്യൂട്ടീവ് എൻജിനീയർ (പെരിയാർ ഡാം ഡിവിഷൻ) & കേരള നിരീക്ഷണ സംഘം",
         incumbent: "TN Water Resources Dept. & Kerala Irrigation Dept. Joint Monitoring",
         duty: "Records hourly water levels (SC cap 142 ft), maintains instrumentation & executes CWC rule-curve gate openings.",
-        dutyMl: "മണിക്കൂർ തോറുമുള്ള ജലനിരപ്പ് രേഖപ്പെടുത്തലും സി.ഡബ്ല്യു.സി റൂൾ കർവ് നടപ്പാക്കലും.",
+        dutyMl: "ഓരോ മണിക്കൂറിലും ജലനിരപ്പ് അളന്ന് രേഖപ്പെടുത്തുകയും കേന്ദ്ര ജല കമ്മീഷൻ സുരക്ഷാ പരിധി (Rule Curve) നടപ്പാക്കുകയും ചെയ്യുന്നു.",
         portalLabel: "KSDMA Live Dam Bulletin",
         portalUrl: "https://sdma.kerala.gov.in/dam-water-level/",
       },
@@ -222,10 +222,10 @@ export function resolveAccountabilityChain(
         tier: "Tier 2 · Statutory Safety Authority",
         tierMl: "തലം 2 · ദേശീയ അണക്കെട്ട് സുരക്ഷാ അതോറിറ്റി",
         role: "National Dam Safety Authority (NDSA) & Supervisory Committee",
-        roleMl: "നാഷണൽ ഡാം സേഫ്റ്റി അതോറിറ്റി (NDSA) & മേൽനോട്ട സമിതി",
+        roleMl: "ദേശീയ അണക്കെട്ട് സുരക്ഷാ അതോറിറ്റി (NDSA) & മേൽനോട്ട സമിതി",
         incumbent: "Statutory Committee under Dam Safety Act, 2021 (MoJS / CWC)",
         duty: "Enforces Supreme Court orders (2014 & 2022), approves safety inspections & resolves TN–KL inter-state disputes.",
-        dutyMl: "2021-ലെ ഡാം സുരക്ഷാ നിയമവും സുപ്രീം കോടതി ഉത്തരവുകളും നടപ്പാക്കുന്ന കേന്ദ്ര സമിതി.",
+        dutyMl: "2021 ലെ അണക്കെട്ട് സുരക്ഷാ നിയമവും സുപ്രീം കോടതി ഉത്തരവുകളും നടപ്പാക്കുന്ന കേന്ദ്ര സമിതി.",
         portalLabel: "Ministry of Jal Shakti",
         portalUrl: "https://jalshakti-dowr.gov.in/",
       },
@@ -239,16 +239,16 @@ export function resolveAccountabilityChain(
         tier: "Tier 1 · Terminal / Port Office",
         tierMl: "തലം 1 · തുറമുഖം / ബോട്ട് ജെട്ടി ഓഫീസ്",
         role: "Port Conservator / Terminal Operations Officer",
-        roleMl: "പോർട്ട് കൺസർവേറ്റർ / ടെർമിനൽ ഓഫീസർ",
+        roleMl: "തുറമുഖ കൺസർവേറ്റർ / ടെർമിനൽ ഓഫീസർ",
         incumbent: scrubPiiText(entity.authority),
         duty: "Manages daily vessel berthing, ferry safety, lifejackets, jetty upkeep & harbour traffic notices.",
-        dutyMl: "ബോട്ട്/കപ്പൽ സുരക്ഷ, ജെട്ടി പരിപാലനം, ദൈനംദിന സർവീസ് നിയന്ത്രണം.",
+        dutyMl: "ബോട്ട്-കപ്പൽ സുരക്ഷ, ജെട്ടി പരിപാലനം, ദിവസേനയുള്ള സർവീസ് നിയന്ത്രണം.",
         portalLabel: "Official Port / Transit Portal",
         portalUrl: entity.sourceUrl,
       },
       {
         tier: "Tier 2 · Maritime / Transport Authority",
-        tierMl: "തലം 2 · മാരിടൈം ബോർഡ് / ജലഗതാഗത വകുപ്പ്",
+        tierMl: "തലം 2 · തുറമുഖ വകുപ്പ് / ജലഗതാഗത വകുപ്പ്",
         role:
           entity.subKind === "water-metro"
             ? "Managing Director, Kochi Water Metro Ltd (KMRL)"
@@ -260,11 +260,11 @@ export function resolveAccountabilityChain(
             ? "മാനേജിംഗ് ഡയറക്ടർ, കൊച്ചി വാട്ടർ മെട്രോ (KMRL)"
             : entity.subKind === "jetty"
               ? "ഡയറക്ടർ, സംസ്ഥാന ജലഗതാഗത വകുപ്പ് (SWTD)"
-              : "കേരള മാരിടൈം ബോർഡ് / കൊച്ചിൻ പോർട്ട് അതോറിറ്റി",
+              : "തുറമുഖ വകുപ്പ് മേധാവി / കൊച്ചിൻ പോർട്ട് അതോറിറ്റി",
         incumbent: null,
         incumbentNote: "Subject to RTI Act 2005 for tariffs, safety audits & dredging contracts",
         duty: "Oversees public maritime infrastructure, coastal safety alerts (INCOIS / Coast Guard) & ferry procurement.",
-        dutyMl: "തുറമുഖ വികസനം, ഡ്രഡ്ജിംഗ് കരാറുകൾ, തീരദേശ സുരക്ഷാ ഏകോപനം എന്നിവ നിർവഹിക്കുന്നു.",
+        dutyMl: "തുറമുഖ വികസനം, ആഴം കൂട്ടൽ (Dredging) കരാറുകൾ, തീരദേശ സുരക്ഷാ ഏകോപനം എന്നിവ നിർവഹിക്കുന്നു.",
         portalLabel: "Kerala Maritime Board",
         portalUrl: "https://keralamaritimeboard.org/",
       },
@@ -278,7 +278,7 @@ export function resolveAccountabilityChain(
         tier: "Tier 1 · Airport / ATC Operations",
         tierMl: "തലം 1 · വിമാനത്താവള & ATC നിയന്ത്രണം",
         role: entity.kind === "airport" ? `Airport Director / MD, ${entity.name}` : "Air Traffic Control (ATC — Airports Authority of India)",
-        roleMl: "എയർപോർട്ട് ഡയറക്ടർ / എയർ ട്രാഫിക് കൺട്രോൾ (AAI)",
+        roleMl: "വിമാനത്താവള ഡയറക്ടർ / വ്യോമഗതാഗത നിയന്ത്രണ വിഭാഗം (ATC - AAI)",
         incumbent: entity.kind === "airport" ? scrubPiiText(entity.category) : "Airports Authority of India (Southern Region)",
         duty: "Manages airspace separation, runway safety, passenger facilities & airport noise/land coordination.",
         dutyMl: "വ്യോമഗതാഗത നിയന്ത്രണം, റൺവേ സുരക്ഷ, യാത്രക്കാരുടെ സൗകര്യങ്ങൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നു.",
@@ -289,7 +289,7 @@ export function resolveAccountabilityChain(
         tier: "Tier 2 · Aviation Safety Regulator",
         tierMl: "തലം 2 · വ്യോമയാന സുരക്ഷാ അതോറിറ്റി",
         role: "Directorate General of Civil Aviation (DGCA) & Ministry of Civil Aviation",
-        roleMl: "ഡയറക്ടറേറ്റ് ജനറൽ ഓഫ് സിവിൽ ഏവിയേഷൻ (DGCA)",
+        roleMl: "വ്യോമയാന മന്ത്രാലയവും സിവിൽ ഏവിയേഷൻ ഡയറക്ടറേറ്റും (DGCA)",
         incumbent: "Government of India (Central RTI Portal)",
         duty: "Enforces civil aviation safety rules, airline passenger rights (AirSewa) & incident investigations.",
         dutyMl: "വ്യോമയാന സുരക്ഷാ മാനദണ്ഡങ്ങളും യാത്രക്കാരുടെ അവകാശങ്ങളും (AirSewa) നിയന്ത്രിക്കുന്നു.",
@@ -348,7 +348,7 @@ export function resolveAccountabilityChain(
         roleMl: `അസിസ്റ്റന്റ് ട്രാൻസ്പോർട്ട് ഓഫീസർ (ATO) — ${entity.district}`,
         incumbent: "KSRTC / KSRTC-SWIFT Unit Office",
         duty: "Controls daily trip schedules, bus dispatch, driver rosters, station upkeep & commuter grievances.",
-        dutyMl: "പ്രതിദിന ബസ് ഷെഡ്യൂളുകൾ, സർവീസ് മുടക്കം, സ്റ്റാൻഡ് പരിപാലനം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
+        dutyMl: "ദിവസേനയുള്ള ബസ് സമയക്രമം, സർവീസ് ക്രമീകരണം, സ്റ്റാൻഡ് പരിപാലനം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല.",
         portalLabel: "KSRTC Swift Portal",
         portalUrl: "https://onlineksrtcswift.com/",
       },
@@ -378,8 +378,8 @@ export function resolveAccountabilityChain(
             : "Managing Director / Park Manager (PSU / KINFRA / KSIDC)",
         roleMl:
           entity.subKind === "waste"
-            ? "ഹെൽത്ത് ഓഫീസർ / മാലിന്യ പ്ലാന്റ് എൻജിനീയർ"
-            : "മാനേജിംഗ് ഡയറക്ടർ / ഇൻഡസ്ട്രിയൽ പാർക്ക് മാനേജർ",
+            ? "ആരോഗ്യ വിഭാഗം ഓഫീസർ / മാലിന്യ പ്ലാന്റ് എൻജിനീയർ"
+            : "മാനേജിംഗ് ഡയറക്ടർ / വ്യവസായ പാർക്ക് മേധാവി",
         incumbent: scrubPiiText(entity.authority),
         duty:
           entity.subKind === "waste"
@@ -387,8 +387,8 @@ export function resolveAccountabilityChain(
             : "Manages public capital assets, factory production, employee welfare & annual statutory audit filings.",
         dutyMl:
           entity.subKind === "waste"
-            ? "മാലിന്യ വേർതിരിക്കൽ, സംസ്കരണ പ്ലാന്റ് സുരക്ഷ, ലീച്ചേറ്റ് നിയന്ത്രണം എന്നിവ നിർവഹിക്കുന്നു."
-            : "പൊതുമേഖലാ സ്ഥാപനത്തിന്റെ പ്രവർത്തനവും വാർഷിക ഓഡിറ്റ് കണക്കുകളും കൈകാര്യം ചെയ്യുന്നു.",
+            ? "മാലിന്യം തരംതിരിക്കൽ, പ്ലാന്റ് സുരക്ഷ, മലിനജല സംസ്കരണം എന്നിവ നിർവഹിക്കുന്നു."
+            : "പൊതുമേഖല സ്ഥാപനത്തിന്റെ പ്രവർത്തനവും വാർഷിക ഓഡിറ്റ് കണക്കുകളും കൈകാര്യം ചെയ്യുന്നു.",
         portalLabel: "Primary Agency Portal",
         portalUrl: entity.sourceUrl,
       },
@@ -402,7 +402,7 @@ export function resolveAccountabilityChain(
         roleMl:
           entity.subKind === "waste"
             ? "ശുചിത്വ മിഷൻ & കേരള മലിനീകരണ നിയന്ത്രണ ബോർഡ് (KSPCB)"
-            : "പൊതുമേഖലാ പുനഃസംഘടനാ ബോർഡ് (BPT) & സി.എ.ജി ഓഡിറ്റ്",
+            : "പൊതുമേഖല പുനഃസംഘടന ബോർഡ് (BPT) & സി.എ.ജി ഓഡിറ്റ്",
         incumbent: null,
         incumbentNote: "Publishes annual PSU profit/loss review & environmental consent status",
         duty:
@@ -412,7 +412,7 @@ export function resolveAccountabilityChain(
         dutyMl:
           entity.subKind === "waste"
             ? "മാലിന്യ സംസ്കരണ നിലവാരവും മലിനീകരണ നിയന്ത്രണ അനുമതികളും പരിശോധിക്കുന്നു."
-            : "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകളും നികുതിദായക നിക്ഷേപവും ഓഡിറ്റ് ചെയ്യുന്നു.",
+            : "പൊതുമേഖല ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകളും നികുതിദായക നിക്ഷേപവും ഓഡിറ്റ് ചെയ്യുന്നു.",
         portalLabel: entity.subKind === "waste" ? "Suchitwa Mission" : "SPB Economic Review PSUs",
         portalUrl:
           entity.subKind === "waste"
@@ -466,12 +466,25 @@ export function resolveAccountabilityChain(
               ? `Agricultural Officer / Social Forestry Officer, ${entity.district}`
               : `District Geologist & DDMA Hazard Officer, ${entity.district}`;
 
+  const firstRoleMl =
+    entity.kind === "taluk"
+      ? `${entity.name} താലൂക്ക് തഹസിൽദാർ & ഭൂസർവേ ഓഫീസർ`
+      : entity.kind === "university"
+        ? `രജിസ്ട്രാർ (SPIO) & വൈസ് ചാൻസലർ, ${entity.nameMl || entity.name}`
+        : entity.kind === "ai-camera"
+          ? `റീജിയണൽ ട്രാൻസ്പോർട്ട് ഓഫീസർ (RTO) & മോട്ടോർ വാഹന വകുപ്പ്, ${entity.district || "കേരളം"}`
+          : entity.kind === "dam"
+            ? `അണക്കെട്ട് സുരക്ഷാ ഓഫീസർ & എക്സിക്യൂട്ടീവ് എൻജിനീയർ (${entity.source ?? "KSEB / ജലസേചന വകുപ്പ്"})`
+            : entity.kind === "ecology"
+              ? `കൃഷി ഓഫീസർ / സോഷ്യൽ ഫോറസ്ട്രി ഓഫീസർ, ${entity.district}`
+              : `ജില്ലാ ജിയോളജിസ്റ്റ് & ദുരന്തനിവാരണ ഓഫീസർ (DDMA), ${entity.district}`;
+
   return [
     {
       tier: "Tier 1 · Responsible Office",
       tierMl: "തലം 1 · ചുമതലയുള്ള ഓഫീസ്",
       role: firstRole,
-      roleMl: firstRole,
+      roleMl: firstRoleMl,
       incumbent: null,
       incumbentNote: "Designated statutory office & SPIO under RTI Act 2005",
       duty: "Primary frontline public servant accountable for records, field execution, safety & citizen grievances.",
@@ -534,7 +547,7 @@ export function AccountabilityTree({ entity, dlp, summary, lang }: Accountabilit
           rel="noopener noreferrer"
           className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
         >
-          {isMl ? "മാറ്റം റിപ്പോർട്ട്" : "Report transfer"}
+          {isMl ? "മാറ്റം രേഖപ്പെടുത്തുക" : "Report transfer"}
           <ArrowUpRight className="h-3 w-3" />
         </a>
       </div>

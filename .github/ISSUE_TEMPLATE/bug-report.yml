@@ -1,48 +1,58 @@
-name: Bug Report
-description: Report a broken map layer, search miss, UI glitch, or Malayalam text issue so maintainers can review and fix it.
+name: Report a Problem (Bug)
+description: Something looks broken, slow, or missing? Tell us in one plain sentence — technical fields are optional.
 title: "[Bug]: "
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for helping improve **Ashareeri**.
-        **Privacy rule (DPDP Act 2023):** Never paste personal mobile numbers, Aadhaar numbers, private home numbers, or personal emails into a public GitHub issue.
+        **Tell us in simple words what went wrong.** Only the first box below is required — regular users can skip the developer section at the bottom.
+        *(എന്താണ് ശരിയായി പ്രവർത്തിക്കാത്തതെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ നിർബന്ധമില്ല.)*
+
   - type: textarea
     id: summary
     attributes:
-      label: What happened?
-      description: Describe the bug clearly in plain English or Malayalam.
-      placeholder: Example — Searching "Mundakkal" did not show Ward 43, or satellite view missed street labels.
+      label: What went wrong? (എന്താണ് പ്രശ്നം?)
+      description: One or two plain sentences in English or Malayalam is plenty.
+      placeholder: Example — I searched my village name and nothing showed up, or a button overlapped on my phone screen.
     validations:
       required: true
+
   - type: input
     id: location_context
     attributes:
-      label: Affected Ward / Street / Layer / Coordinates (optional)
-      placeholder: Example — Ward 43 Kollam (8.8710°N, 76.6045°E), PWD Roads layer
-  - type: dropdown
-    id: area
-    attributes:
-      label: Affected Area
-      options:
-        - Map / Layers / Icons
-        - Search & Geocoding (Wards / Streets)
-        - Layman Inspector / RTI Drawer
-        - Malayalam Translation / Orthography
-        - Satellite / 3D Terrain / Globe
-        - Data Sync / Upstream Portal Link
-    validations:
-      required: true
-  - type: textarea
-    id: repro
-    attributes:
-      label: Steps to reproduce & Browser/Device
-      placeholder: 1. Open map... 2. Click... (Browser + Desktop/Mobile)
+      label: Place, Ward, or Road name (optional)
+      description: Leave as-is if pre-filled from the map, or type the town/ward name if relevant.
+      placeholder: Example — Kollam Ward 43 or Kozhikode Beach Road
+
   - type: checkboxes
     id: pii_check
     attributes:
-      label: Privacy & Neutrality Confirmation
+      label: Privacy Check
       options:
-        - label: I confirm this report contains zero citizen PII (no personal phone numbers, Aadhaar, or private emails).
+        - label: I did not include anyone's private phone number, Aadhaar number, or personal email.
           required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        ### Optional — Developer Telemetry & Reproduction Details
+        *Regular users can skip everything below and click **Create** right away. Developers can keep the auto-filled map telemetry or add console, network, or WebGL details.*
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Map & Viewport Telemetry (optional — auto-filled when opened from Ashareeri)
+      description: Zero-PII snapshot of active layers, theme, basemap, zoom, and viewport dimensions.
+      render: text
+
+  - type: textarea
+    id: dev_notes
+    attributes:
+      label: Console / Network / WebGL / Reproduction Steps (optional, for developers)
+      description: Browser/OS version, DevTools console stack trace, failing /api/* status code, WebGL renderer, or exact steps to reproduce.
+      placeholder: |
+        1. Steps to reproduce:
+        2. Console / Network output:
+        3. Browser / Device / WebGL renderer:

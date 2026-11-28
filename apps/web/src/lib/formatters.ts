@@ -1,4 +1,4 @@
-import type { CivicStatusKey, Language, SelectedEntity } from "./types";
+import type { BasemapMode, CivicStatusKey, Language, LayerId, SelectedEntity, ThemeMode } from "./types";
 
 // Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
 const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
@@ -69,6 +69,42 @@ export function assertFactualCopy(copy: string): boolean {
   return !DISALLOWED_ACCUSATORY_RE.test(copy);
 }
 
+export interface IssueTelemetryInput {
+  theme: ThemeMode;
+  basemap: BasemapMode;
+  lang: Language;
+  terrain: boolean;
+  globe: boolean;
+  cursor: { lat: number; lon: number; zoom: number };
+  activeLayers: LayerId[];
+  totalLayers: number;
+  selectedLabel?: string | null;
+  dataAsOf?: string | null;
+  viewport?: string;
+}
+
+/**
+ * Builds a deterministic, zero-PII technical snapshot that auto-populates the
+ * optional developer diagnostics box on GitHub Issue Forms so everyday users
+ * only have to type one plain sentence while maintainers receive full repro state.
+ */
+export function buildIssueTelemetry(input: IssueTelemetryInput): string {
+  const vp =
+    input.viewport ??
+    (typeof window !== "undefined"
+      ? `${window.innerWidth}x${window.innerHeight}@${(window.devicePixelRatio || 1).toFixed(1).replace(/\.0$/, "")}x`
+      : "headless");
+  const safeSelected = input.selectedLabel ? scrubPiiText(input.selectedLabel).slice(0, 120) : "none";
+  const lines = [
+    `app=ashareeri-web/0.1.0`,
+    `theme=${input.theme} | basemap=${input.basemap} | lang=${input.lang} | 3d=terrain:${input.terrain ? "on" : "off"},globe:${input.globe ? "on" : "off"}`,
+    `map=${input.cursor.lat.toFixed(4)}N,${input.cursor.lon.toFixed(4)}E@z${input.cursor.zoom.toFixed(1)} | viewport=${vp}`,
+    `layers=${input.activeLayers.length}/${input.totalLayers}(${input.activeLayers.join(",")})`,
+    `selected=${safeSelected} | data_as_of=${input.dataAsOf ?? "unknown"}`,
+  ];
+  return lines.join("\n");
+}
+
 /**
  * Maps raw upstream KIIFB/PWD/LSGD status strings to Ashareeri's 8 Okabe-Ito factual states.
  */
@@ -101,11 +137,11 @@ export const STATUS_EXPLAINERS: Record<
 > = {
   active_dlp: {
     labelEn: "Active DLP Warranty",
-    labelMl: "ഡി.എൽ.പി വാറന്റി സജീവം",
+    labelMl: "ഡി.എൽ.പി പരിപാലന കാലാവധി സജീവം",
     meaningEn:
       "The road is inside its contractual Defect Liability Period (DLP). The named contractor is legally obligated to repair potholes or surface defects at zero additional taxpayer cost.",
     meaningMl:
-      "ഈ റോഡ് കരാർ പ്രകാരമുള്ള ഡിഫക്ട് ലയബിലിറ്റി പിരീഡിലാണ് (DLP). കുഴികളോ തകരാറുകളോ അധിക ചെലവ് ഇല്ലാതെ കരാറുകാരൻ തന്നെ നന്നാക്കാൻ ബാധ്യതപ്പെട്ടതാണ്.",
+      "ഈ റോഡ് കരാർ പ്രകാരമുള്ള സൗജന്യ പരിപാലന കാലാവധിയിലാണ് (DLP). കുഴികളോ കേടുപാടുകളോ അധിക ചെലവില്ലാതെ കരാറുകാരൻ തന്നെ നന്നാക്കേണ്ടതാണ്.",
   },
   expired_dlp: {
     labelEn: "DLP Expired",
@@ -113,7 +149,7 @@ export const STATUS_EXPLAINERS: Record<
     meaningEn:
       "The initial construction warranty period has elapsed. Routine maintenance now falls under the responsible PWD or LSGD section office budget.",
     meaningMl:
-      "നിർമാണ വാറന്റി കാലാവധി അവസാനിച്ചു. നിലവിലെ അറ്റകുറ്റപ്പണികൾ ബന്ധപ്പെട്ട പൊതുമരാമത്ത് (PWD) അല്ലെങ്കിൽ തദ്ദേശ സ്വയംഭരണ വിഭാഗത്തിന്റെ ചുമതലയാണ്.",
+      "കരാറുകാരന്റെ സൗജന്യ പരിപാലന കാലാവധി അവസാനിച്ചു. നിലവിലെ അറ്റകുറ്റപ്പണികൾ ബന്ധപ്പെട്ട പൊതുമരാമത്ത് (PWD) അല്ലെങ്കിൽ തദ്ദേശ സ്വയംഭരണ വിഭാഗത്തിന്റെ ചുമതലയാണ്.",
   },
   completed: {
     labelEn: "Completed / Verified",
@@ -143,13 +179,13 @@ export const STATUS_EXPLAINERS: Record<
   },
   hc_stayed: {
     labelEn: "Judicial Stay",
-    labelMl: "കോടതി സ്റ്റേ",
+    labelMl: "കോടതി തടസ്സ ഉത്തരവ് (Stay)",
     meaningEn: "Subject to an active court order or stay recorded in public judicial filings.",
     meaningMl: "പൊതു കോടതി ഉത്തരവ് പ്രകാരം താൽക്കാലികമായി നിർത്തിവെച്ചിരിക്കുന്ന പ്രവൃത്തി.",
   },
   self_reported: {
     labelEn: "Official Self-Reported",
-    labelMl: "ഔദ്യോഗിക സ്വയം-റിപ്പോർട്ട്",
+    labelMl: "വകുപ്പുതല സ്വയം സാക്ഷ്യപ്പെടുത്തൽ",
     meaningEn: "Executive portal claim shown alongside independent statutory expenditure and audit records.",
     meaningMl: "സർക്കാർ പോർട്ടലിൽ സ്വയം രേഖപ്പെടുത്തിയ വിവരം — സ്വതന്ത്ര ഓഡിറ്റ് രേഖകളുമായി ഒത്തുനോക്കുക.",
   },

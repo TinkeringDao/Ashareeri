@@ -29,6 +29,7 @@ interface CivicAlmanacProps {
   festivals: SearchHit[];
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
+  issueTelemetry?: string;
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
@@ -45,10 +46,12 @@ export function CivicAlmanac({
   festivals,
   dams,
   cursor,
+  issueTelemetry = "",
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
   const [tab, setTab] = useState<TabId>("budget");
+  const [copiedTel, setCopiedTel] = useState(false);
   if (!open) return null;
 
   const isMl = lang === "ml";
@@ -224,7 +227,7 @@ export function CivicAlmanac({
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                     <Factory className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {isMl ? "പൊതുമേഖലാ ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
+                    {isMl ? "പൊതുമേഖല ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
                   </span>
                   <a
                     href={econ.source_url}
@@ -290,12 +293,12 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                 >
-                  Report Transfer ↗
+                  {isMl ? "മാറ്റം രേഖപ്പെടുത്തുക ↗" : "Report Transfer ↗"}
                 </a>
               </div>
               <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
                 {isMl
-                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലംമാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
+                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലം മാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
                   : "Synced automatically every 6 hours via GitHub Actions with zero manual babysitting. Every officer transfer or dataset change is logged with its primary source URL."}
               </p>
               <div className="divide-y divide-[var(--border-hairline)]">
@@ -328,7 +331,7 @@ export function CivicAlmanac({
               <section className="px-4 py-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                   <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  {isMl ? "6 കോർപറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
+                  {isMl ? "6 കോർപ്പറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {ind.public_servants.corporations.map((c) => (
@@ -376,7 +379,7 @@ export function CivicAlmanac({
                 </div>
                 <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
                   {isMl
-                    ? "1895-ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
+                    ? "1895 ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
                     : "1895 masonry dam on the Periyar River (FRL 152 ft, Supreme Court permissible cap 142 ft). Downstream Periyar corridor: Vallakkadavu, Vandiperiyar, Idukki Reservoir, Cheruthoni, Neriamangalam, Aluva."}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -390,7 +393,7 @@ export function CivicAlmanac({
                       className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer"
                     >
                       <Droplets className="h-3.5 w-3.5" />
-                      {isMl ? "മാപ്പിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
+                      {isMl ? "ഭൂപടത്തിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
                     </button>
                   )}
                   <a
@@ -769,56 +772,85 @@ export function CivicAlmanac({
               </section>
             )}
 
-            {/* Trackable GitHub Reporting */}
-            <section className="px-4 py-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-                <Github className="h-4 w-4 text-[var(--accent-primary)]" />
-                {isMl ? "Ashareeri ബഗ് / മാറ്റം റിപ്പോർട്ട് (GitHub)" : "Trackable Bug, Transfer & Data Reporting (GitHub)"}
+            {/* Simple Citizen Feedback + Optional Developer Telemetry */}
+            <section className="px-4 py-3.5 space-y-2.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
+                  <Github className="h-4 w-4 text-[var(--accent-primary)]" />
+                  {isMl ? "നിർദേശങ്ങളും പിഴവുകളും രേഖപ്പെടുത്താം" : "Suggest an Idea or Report a Problem"}
+                </div>
+                <p className="m-0 mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "ഒരു വരിയിൽ ലളിതമായി എഴുതിയാൽ മതി — സാങ്കേതിക വിവരങ്ങൾ തനിയെ ചേർക്കപ്പെടും."
+                    : "Just write one plain sentence — technical map details attach automatically in the background for developers."}
+                </p>
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 <a
-                  href={`${REPO_URL}/issues/new?template=officer-change.yml`}
+                  href={`${REPO_URL}/issues/new?template=feature-request.yml&dev_telemetry=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] bg-[var(--accent-primary)] px-3 py-2 text-[12px] font-semibold text-[var(--btn-primary-fg)] no-underline"
                 >
-                  <span className="flex items-center gap-2">
-                    <UserCheck className="h-3.5 w-3.5" />
-                    Report Public Servant Transfer / Change
-                  </span>
+                  <span>{isMl ? "പുതിയ സൗകര്യം നിർദേശിക്കുക" : "Suggest an Idea or Feature"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=bug-report.yml&location_context=${coordContext}`}
+                  href={`${REPO_URL}/issues/new?template=bug-report.yml&location_context=${coordContext}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
                   <span className="flex items-center gap-2">
                     <Bug className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    Report a Bug / Broken Layer
+                    {isMl ? "പിഴവ് രേഖപ്പെടുത്തുക" : "Report Something Broken (Bug)"}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=data-correction.yml`}
+                  href={`${REPO_URL}/issues/new?template=data-correction.yml&diagnostics=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
-                  <span>Flag Data / Spelling Correction</span>
+                  <span>{isMl ? "വിവരങ്ങളിലെ തെറ്റ് രേഖപ്പെടുത്തുക" : "Fix an Outdated Number, Name, or Link"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=feature-request.yml`}
+                  href={`${REPO_URL}/issues/new?template=officer-change.yml`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
-                  <span>Request Public Data Source / Feature</span>
+                  <span className="flex items-center gap-2">
+                    <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {isMl ? "ഉദ്യോഗസ്ഥ മാറ്റം രേഖപ്പെടുത്തുക" : "Report Public Servant Transfer"}
+                  </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
               </div>
+
+              {issueTelemetry && (
+                <details className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-2 text-[11px]">
+                  <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+                    {isMl ? "സാങ്കേതിക വിവരങ്ങൾ (നിർബന്ധമില്ല)" : "Developer Telemetry Snapshot (optional)"}
+                  </summary>
+                  <pre className="m-0 mt-2 overflow-x-auto whitespace-pre-wrap rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] leading-relaxed text-[var(--ink-primary)]">
+                    {issueTelemetry}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(issueTelemetry);
+                      setCopiedTel(true);
+                      window.setTimeout(() => setCopiedTel(false), 1800);
+                    }}
+                    className="mt-1.5 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
+                  >
+                    {copiedTel ? (isMl ? "പകർത്തി" : "Copied telemetry") : isMl ? "സാങ്കേതിക വിവരം പകർത്തുക" : "Copy zero-PII telemetry"}
+                  </button>
+                </details>
+              )}
             </section>
 
             {/* All Official Kerala Citizen Online Reporting Portals */}

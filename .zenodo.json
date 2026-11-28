@@ -1,0 +1,36 @@
+{
+  "title": "Ashareeri: Open Civic, Public-Expenditure, and Statutory Accountability Geospatial Ledger for Kerala, India",
+  "description": "<p>Open-source, zero-tracker bilingual (English and Malayalam) geospatial civic ledger (<code>Apache-2.0</code>, <code>v0.1.0</code>) for Kerala, India.</p><p>Implements four deterministic public-interest verification mechanisms: (1) allowlist-first <code>DPDP Act 2023</code> and <code>GDPR</code> PII scrubbing preserving exclusively institutional <code>*.gov.in</code>/<code>*.nic.in</code> contacts while redacting formatted/unformatted Indian mobile numbers, Kerala STD landlines, 12-digit Aadhaar numbers, and individual PANs; (2) bilingual English and atomic-chillu Malayalam <code>BNS Section 356</code> statutory neutrality verification paired with KIIFB Rupee-to-Crore unit normalization and null-honesty formatting; (3) five-key sub-state administrative reconciliation (<code>LGD</code>, <code>SEC</code>, <code>LSGD</code>, <code>Election</code>, <code>Wikidata</code>) with Manglish phonetic indexing across <code>20,999</code> wards, <code>1,034</code> local bodies, <code>8,921</code> Kerala PWD road sections, <code>3,267</code> KIIFB works, four-tier public servant accountability chains, and 3-tier <code>RTI Act 2005 Section 6(1)</code> routing; and (4) pinned zero-credential streaming edge proxies with HTML-masquerade rejection and a 2-of-N District Verifier Quorum enforcing <code>&lt;= 50 m</code> polyline proximity, blurred Panoramax evidence, 90-day staleness decay, and <code>RPA 1951 Section 126</code> 48-hour election-silence freezes.</p>",
+  "upload_type": "software",
+  "license": "apache-2.0",
+  "creators": [
+    {
+      "name": "Arackal Sanu, Vaisakhan",
+      "affiliation": "TinkeringDao Labs",
+      "orcid": "0009-0000-9750-8713"
+    }
+  ],
+  "keywords": [
+    "civic-technology",
+    "open-government-data",
+    "kerala",
+    "geospatial-ledger",
+    "maplibre",
+    "right-to-information",
+    "dpdp-act-2023",
+    "malayalam-computing",
+    "public-expenditure"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/TinkeringDao/Ashareeri",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    },
+    {
+      "identifier": "10.5281/zenodo.24615300",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-technicalnote"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Legal, Open-Data Licensing, Privacy, & Regulatory Policy (`Ashareeri`)
 
-This document establishes the legal, open-data attribution, privacy, non-partisanship, and regulatory policy governing **Ashareeri**, published under [`TinkeringDao`](https://github.com/TinkeringDao).
+This document establishes the legal, open-data attribution, privacy, non-partisanship, defensive prior-art, and regulatory policy governing **Ashareeri**, published by **[TinkeringDao Labs](https://tinkeringdao.dev)** under [`TinkeringDao`](https://github.com/TinkeringDao).
 
 ---
 
@@ -71,6 +71,13 @@ ALL SOURCE CODE, PARSERS, MAPS, AND DOCUMENTATION PUBLISHED IN THIS REPOSITORY A
 - **Controlled Factual Enums & Mandatory Panoramax Anonymization:** Field checks accept **only** predefined physical condition enums (`SURFACE_DAMAGED`, `UNPAVED`, `WORK_NOT_VISIBLE_AT_GPS`, `STREETLIGHT_OUT`, `WATERLOGGING`, `IN_PROGRESS`, `VERIFIED_INTACT`), GPS coordinates within `50 m` of the asset, and picture UUIDs hosted on pinned **Panoramax** instances where irreversible AI face and vehicle license-plate blurring and EXIF stripping are verified. Free-text prose commentary is technically rejected at schema level (`BNS § 356` & German *Zueigenmachen* safeguard), and approved entries require a signed **2-of-N District Verifier Quorum** (`submitter != verifier_1 != verifier_2`).
 - **90-Day Staleness Decay & Election-Silence Freeze:** Field checks older than **90 days** or predating a newer official completion date automatically transition to `Historical — Needs Re-Verification`. Merging new field checks is frozen for any constituency inside a **48-hour pre-poll silence window** under Section 126 of India's Representation of the People Act, 1951.
 - **Notice-and-Action & Correction Procedure (`EU DSA Art. 16` — `<= 72h` Triage):** Any public authority, contractor, or citizen may submit a structured repair update, clerical correction, or legal notice via the repository's **Record Correction / DSA Art. 16** template (or privately via [`SECURITY.md`](./SECURITY.md) if personal data is involved). Substantiated notices receive provisional masking or correction within **72 hours**.
+
+---
+
+## 9. Open Patent License (`Apache-2.0 § 3`) & Defensive Prior-Art Publication (*Sperrveröffentlichung*)
+
+- **Express Patent Grant & Defensive Litigation Termination (`Apache-2.0`, Section 3):** Subject to the terms of [`LICENSE`](./LICENSE), each contributor grants a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer the Work. Pursuant to Section 3 of `Apache-2.0`, if any entity institutes patent litigation alleging that the Work or a Contribution incorporated within the Work constitutes direct or contributory patent infringement, all patent licenses granted to that entity under this License terminate as of the date such litigation is filed.
+- **Multi-Anchor Defensive Prior-Art Disclosure (`Art. 54(2) EPC`, `§ 3 Abs. 1 PatG`, `35 U.S.C. § 102(a)(1)`, `Indian Patents Act, 1970 §§ 13, 25`):** Ashareeri's architecture, algorithms, and verification invariants are published as open state-of-the-art prior art via CERN Zenodo DOIs [`10.5281/zenodo.24615300`](https://doi.org/10.5281/zenodo.24615300) (`TD-TR-2026-02` technical monograph accompanied by a DigiCert `RFC 3161` SHA-512 cryptographic timestamp token, Policy OID `2.16.840.1.114412.7.1`) and [`10.5281/zenodo.24615302`](https://doi.org/10.5281/zenodo.24615302) (`v0.1.0` software release archive), Software Heritage (`SWHID`) content-addressed Git archival, and SSH-signed Git tags to establish an immutable public priority date preventing proprietary patent enclosure by third parties.
 
 ---
 

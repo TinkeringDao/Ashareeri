@@ -1,33 +1,53 @@
-name: Public Data Correction / Broken Portal Link
-description: Flag an outdated statistic, misspelled ward/place name, or broken official government link.
+name: Fix a Public Number, Name, or Link
+description: Spotted an outdated figure, spelling mistake, or broken government link? Flag it in seconds.
 title: "[Data]: "
 labels: ["data-correction", "needs-triage"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        **Help keep Kerala's public map accurate.** Tell us which place or number looks outdated and what it should be.
+
   - type: input
     id: record_id
     attributes:
-      label: Record Name / Code (Ward, Taluk, Dam, Project, or Indicator)
-      placeholder: Example — KIIFB PWD003-18 or Ward 43 Kollam
+      label: Which Ward, Road, Dam, or Place needs fixing?
+      placeholder: Example — Ward 43 Kollam or Mullaperiyar Dam
     validations:
       required: true
-  - type: input
-    id: official_url
-    attributes:
-      label: Authoritative Primary Source URL (.gov.in / .nic.in / OSM)
-      placeholder: https://...
-    validations:
-      required: true
+
   - type: textarea
     id: correction
     attributes:
-      label: Factual Correction Needed
-      description: Cite the exact official figure, date, or spelling from the primary portal.
+      label: What needs to be corrected?
+      description: Plain English or Malayalam — mention the right spelling, figure, or working official link if you have it.
+      placeholder: Example — Malayalam ward spelling has a typo, or the official portal moved to a new .gov.in link.
     validations:
       required: true
+
+  - type: input
+    id: official_url
+    attributes:
+      label: Official Government Link for Verification (optional if reporting a broken link)
+      placeholder: https://...gov.in/...
+
   - type: checkboxes
     id: factual_check
     attributes:
-      label: Neutrality & Zero-PII Check
+      label: Privacy & Factual Check
       options:
-        - label: This correction cites verifiable public records only and contains zero personal contact details or defamatory commentary.
+        - label: This note is about public records only and contains no personal phone numbers or private emails.
           required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        ### Optional — Developer Telemetry
+        *Regular users can skip the box below.*
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Auto-Captured Record & Map Telemetry (optional)
+      render: text

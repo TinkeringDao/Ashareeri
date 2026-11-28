@@ -58,10 +58,11 @@ interface CivicInspectorProps {
   entity: SelectedEntity | null;
   summary: StateSummary | null;
   lang: Language;
+  issueTelemetry?: string;
   onClose: () => void;
 }
 
-export function CivicInspector({ entity, summary, lang, onClose }: CivicInspectorProps) {
+export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onClose }: CivicInspectorProps) {
   const [dlp, setDlp] = useState<PwdDlpDetails | null>(null);
   const [loadingDlp, setLoadingDlp] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry | null>(null);
@@ -398,18 +399,22 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
               <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
                 <Plane className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 {lang === "ml"
-                  ? `ഇൻബൗണ്ട് & ഔട്ട്ബൗണ്ട് വിമാനങ്ങൾ (${entity.iata})`
+                  ? `വരുന്നതും പുറപ്പെടുന്നതുമായ വിമാനങ്ങൾ (${entity.iata})`
                   : `Live Inbound & Outbound Flights (${entity.iata} / ${entity.icao})`}
               </span>
               <span className="tabular-nums text-[10.5px] text-[var(--ink-muted)]">24h ADS-B</span>
             </div>
 
             {loadingBoard ? (
-              <div className="text-[11.5px] text-[var(--ink-secondary)]">Fetching live inbound/outbound flight board...</div>
+              <div className="text-[11.5px] text-[var(--ink-secondary)]">
+                {lang === "ml" ? "തത്സമയ വിമാന വിവരങ്ങൾ ശേഖരിക്കുന്നു..." : "Fetching live inbound/outbound flight board..."}
+              </div>
             ) : flightBoard?.available ? (
               <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-[11px]">
                 <div className="pr-2 space-y-1">
-                  <div className="font-bold text-[var(--accent-primary)]">Inbound Arrivals ({flightBoard.arrivals.length})</div>
+                  <div className="font-bold text-[var(--accent-primary)]">
+                    {lang === "ml" ? `വരുന്ന വിമാനങ്ങൾ (${flightBoard.arrivals.length})` : `Inbound Arrivals (${flightBoard.arrivals.length})`}
+                  </div>
                   {flightBoard.arrivals.slice(0, 6).map((fl, i) => (
                     <div key={`arr-${fl.icao24}-${i}`} className="flex items-center justify-between gap-1 tabular-nums">
                       <span className="font-semibold text-[var(--ink-primary)]">{fl.callsign}</span>
@@ -418,7 +423,9 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
                   ))}
                 </div>
                 <div className="pl-2 space-y-1">
-                  <div className="font-bold text-[var(--accent-earth)]">Outbound Departures ({flightBoard.departures.length})</div>
+                  <div className="font-bold text-[var(--accent-earth)]">
+                    {lang === "ml" ? `പുറപ്പെടുന്ന വിമാനങ്ങൾ (${flightBoard.departures.length})` : `Outbound Departures (${flightBoard.departures.length})`}
+                  </div>
                   {flightBoard.departures.slice(0, 6).map((fl, i) => (
                     <div key={`dep-${fl.icao24}-${i}`} className="flex items-center justify-between gap-1 tabular-nums">
                       <span className="font-semibold text-[var(--ink-primary)]">{fl.callsign}</span>
@@ -429,7 +436,9 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
               </div>
             ) : (
               <div className="text-[11.5px] text-[var(--ink-muted)]">
-                Live ground-receiver traffic sparse for {entity.icao} in current window — open live scheduled FIDS below.
+                {lang === "ml"
+                  ? "ഇപ്പോഴത്തെ തത്സമയ റഡാർ വിവരം കുറവാണ് — താഴെയുള്ള വിമാന സമയക്രമം തുറക്കുക."
+                  : `Live ground-receiver traffic sparse for ${entity.icao} in current window — open live scheduled FIDS below.`}
               </div>
             )}
 
@@ -440,7 +449,7 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary-soft)] px-2.5 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
               >
-                <span>Live Arrivals Schedule</span>
+                <span>{lang === "ml" ? "വരവ് സമയക്രമം" : "Live Arrivals Schedule"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
               <a
@@ -449,7 +458,7 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
               >
-                <span>Live Departures</span>
+                <span>{lang === "ml" ? "പുറപ്പെടൽ സമയക്രമം" : "Live Departures"}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
@@ -720,7 +729,9 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
               />
             </div>
             <div className="tabular-nums mt-1.5 text-[11px] text-[var(--ink-muted)]">
-              {formatCount(distMeta.nilaavu_done)} installed of {formatCount(distMeta.nilaavu_demand)} requested
+              {lang === "ml"
+                ? `ആവശ്യപ്പെട്ട ${formatCount(distMeta.nilaavu_demand)} വിളക്കുകളിൽ ${formatCount(distMeta.nilaavu_done)} എണ്ണം സ്ഥാപിച്ചു`
+                : `${formatCount(distMeta.nilaavu_done)} installed of ${formatCount(distMeta.nilaavu_demand)} requested`}
             </div>
           </section>
         )}
@@ -1096,7 +1107,7 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
                     className="inline-flex items-center justify-center gap-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
                   >
                     <Printer className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    <span>{lang === "ml" ? "A4 പ്രിന്റ് (₹10)" : "Print A4 (₹10)"}</span>
+                    <span>{lang === "ml" ? "A4 അപേക്ഷ അച്ചടിക്കുക (₹10)" : "Print A4 (₹10)"}</span>
                   </button>
                 </div>
 
@@ -1134,7 +1145,7 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-0.5 font-semibold text-[var(--ink-primary)] no-underline hover:underline"
                     >
-                      <span>Find Nearest Akshaya</span>
+                      <span>{lang === "ml" ? "അടുത്തുള്ള അക്ഷയ കേന്ദ്രം" : "Find Nearest Akshaya"}</span>
                       <ArrowUpRight className="h-3 w-3" />
                     </a>
                   </div>
@@ -1147,14 +1158,25 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
 
       {/* Provenance Hairline Footer */}
       <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-4 py-2.5 text-[11px] text-[var(--ink-muted)]">
-        <a
-          href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=data-correction.yml&record_id=${encodeURIComponent(title)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
-        >
-          {lang === "ml" ? "പിഴവ് റിപ്പോർട്ട് (GitHub)" : "Flag issue on GitHub"}
-        </a>
+        <div className="flex items-center gap-2.5">
+          <a
+            href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=data-correction.yml&record_id=${encodeURIComponent(title)}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          >
+            {lang === "ml" ? "തെറ്റ് രേഖപ്പെടുത്തുക" : "Fix info"}
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=bug-report.yml&location_context=${encodeURIComponent(title)}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          >
+            {lang === "ml" ? "പിഴവ് രേഖപ്പെടുത്തുക" : "Report bug"}
+          </a>
+        </div>
         <a
           href={primaryUrl}
           target="_blank"
