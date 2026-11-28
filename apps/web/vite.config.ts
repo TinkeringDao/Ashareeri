@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -983,6 +984,13 @@ function keralaPwdProxyPlugin(): Plugin {
           return;
         }
 
+        if (url.startsWith("/api/csp-report")) {
+          res.statusCode = 204;
+          res.setHeader("Cache-Control", "no-store");
+          res.end();
+          return;
+        }
+
         if (url.startsWith("/api/health")) {
           res.statusCode = 200;
           res.setHeader("Content-Type", "application/json");
@@ -1004,7 +1012,27 @@ function keralaPwdProxyPlugin(): Plugin {
   };
 }
 
+function resolveReleaseVersion(): string {
+  const envSha = (process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA || "").trim();
+  if (/^[0-9a-f]{7,40}$/i.test(envSha)) {
+    return `0.1.0-${envSha.slice(0, 7).toLowerCase()}`;
+  }
+  try {
+    const shortSha = execFileSync("git", ["rev-parse", "--short=7", "HEAD"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (/^[0-9a-f]{7,12}$/i.test(shortSha)) return `0.1.0-${shortSha.toLowerCase()}`;
+  } catch {
+    // Fall back to static semver when built outside a git checkout
+  }
+  return "0.1.0";
+}
+
 export default defineConfig({
+  define: {
+    __ASHAREERI_RELEASE__: JSON.stringify(resolveReleaseVersion()),
+  },
   plugins: [react(), tailwindcss(), keralaPwdProxyPlugin()],
   build: {
     chunkSizeWarningLimit: 1150,
