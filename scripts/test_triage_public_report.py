@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Unit tests for zero-cost adversarial intake quarantine, media tamper forensics,
+Panoramax STAC verification, and cross-cohort verifier quorum evaluation.
+"""
+from __future__ import annotations
+
+import hashlib
+import unittest
+
+from triage_public_report import (
+    evaluate_intake,
+    evaluate_panoramax_stac_feature,
+    evaluate_verifier_quorum_comments,
+    is_authoritative_source_url,
+    scan_image_bytes_for_tamper,
+    select_sortition_verifiers,
+)
+
+
+class TestPublicReportTriageAndTamperForensics(unittest.TestCase):
+    def test_authoritative_source_allowlist_blocks_spoofs(self) -> None:
+        self.assertTrue(is_authoritative_source_url("https://gad.kerala.gov.in/go-2026.pdf"))
+        self.assertTrue(is_authoritative_source_url("https://kollam.nic.in/directory/"))
+        self.assertTrue(is_authoritative_source_url("https://gis.kiifb.org/"))
+        self.assertFalse(is_authoritative_source_url("https://gad-kerala.org/go-2026.pdf"))
+        self.assertFalse(is_authoritative_source_url("https://kerala.gov.in.evil.com/go.pdf"))
+        self.assertFalse(is_authoritative_source_url("https://kiifb.kerala.gov.in/"))
+        self.assertFalse(is_authoritative_source_url("http://gad.kerala.gov.in/go.pdf"))
+
+    def test_intake_quarantines_pii_defamation_spoofs_and_rate_limits(self) -> None:
+        pii = evaluate_intake(
+            "officer-change",
+            "[Officer Change]: Collector",
+            "### Official Transfer Order URL\n\nhttps://gad.kerala.gov.in/go.pdf\n\nPhone: +91 98470 12345",
+            account_age_days=120,
+            open_reports_24h=0,
+        )
+        self.assertEqual(pii["decision"], "quarantine_pii_lock")
+        self.assertNotIn("98470 12345", pii["scrubbed_body"])
+
+        defam = evaluate_intake(
+            "data-correction",
+            "[Data]: Road mafia",
+            "### Authoritative Primary Source URL\n\nhttps://pwdrmms.kerala.gov.in/\n\n### Factual Correction\n\nHuge അഴിമതി",
+            account_age_days=120,
+            open_reports_24h=0,
+        )
+        self.assertEqual(defam["decision"], "quarantine_non_factual")
+
+        spoof = evaluate_intake(
+            "officer-change",
+            "[Officer Change]: Mayor",
+            "### Official Transfer Order URL\n\nhttps://fake-kerala-blog.in/order",
+            account_age_days=120,
+            open_reports_24h=0,
+        )
+        self.assertEqual(spoof["decision"], "reject_untrusted_source")
+
+        flood = evaluate_intake(
+            "field-check",
+            "[Field Check]: KPWD-101",
+            "### Observed Physical Condition\n\nSURFACE_DAMAGED",
+            account_age_days=120,
+            open_reports_24h=3,
+        )
+        self.assertEqual(flood["decision"], "rate_limited")
+
+        new_acct = evaluate_intake(
+            "data-correction",
+            "[Data]: Ward 43",
+            "### Authoritative Primary Source URL\n\nhttps://sec.kerala.gov.in/wards\n\n### Factual Correction\n\nWard name updated to Mundekkal.",
+            account_age_days=7,
+            open_reports_24h=0,
+        )
+        self.assertEqual(new_acct["decision"], "pass_to_machine_proof")
+        self.assertEqual(new_acct["required_quorum"], 3)
+
+    def test_binary_image_tamper_scanner_catches_c2pa_photoshop_and_duplicates(self) -> None:
+        clean_jpeg = b"\xff\xd8\xff\xe1\x00\x16Exif\x00\x00SamsungSM-E625F\xff\xdb\x00\x43" + b"\x10" * 64 + b"\xff\xd9"
+        clean_res = scan_image_bytes_for_tamper(clean_jpeg, existing_sha256s=set())
+        self.assertEqual(clean_res["tamper_risk"], "low")
+        self.assertEqual(clean_res["signals"], [])
+
+        # Duplicate photo recycled across wards
+        dup_res = scan_image_bytes_for_tamper(clean_jpeg, existing_sha256s={hashlib.sha256(clean_jpeg).hexdigest()})
+        self.assertEqual(dup_res["tamper_risk"], "high")
+        self.assertIn("duplicate_photo_recycled", dup_res["signals"])
+
+        # C2PA / AI synthetic or Photoshop edited JPEG
+        edited_jpeg = b"\xff\xd8\xff\xed\x00\x30Photoshop 3.0\x008BIM trainedAlgorithmicMedia\xff\xd9"
+        edited_res = scan_image_bytes_for_tamper(edited_jpeg)
+        self.assertEqual(edited_res["tamper_risk"], "high")
+        self.assertTrue(any(s.startswith("editor_or_ai_provenance_marker:") for s in edited_res["signals"]))
+
+    def test_panoramax_stac_detects_backdating_gps_spoof_and_strips_artist(self) -> None:
+        feat = {
+            "id": "4e7cfae6-016d-4f01-b541-4f4e11e6506d",
+            "geometry": {"type": "Point", "coordinates": [76.3001, 9.9818]},
+            "properties": {
+                "geovisio:status": "ready",
+                "geovisio:visibility": "anyone",
+                "datetime": "2026-11-24T08:00:00Z",
+                "created": "2026-11-25T10:00:00Z",
+                "quality:horizontal_accuracy": 5.0,
+                "geovisio:rank_in_collection": 3,
+                "pers:interior_orientation": {"camera_manufacturer": "samsung", "camera_model": "SM-E625F"},
+                "exif": {"Exif.Image.Artist": "SensitiveStudentName"},
+            },
+        }
+        ok = evaluate_panoramax_stac_feature(
+            feat, "api.panoramax.xyz", "2026-11-27T12:00:00Z", claimed_coords=(9.9817, 76.3000)
+        )
+        self.assertTrue(ok["ok"])
+        self.assertNotIn("SensitiveStudentName", str(ok))
+
+        backdated = evaluate_panoramax_stac_feature(
+            {**feat, "properties": {**feat["properties"], "datetime": "2025-05-01T08:00:00Z"}},
+            "api.panoramax.xyz",
+            "2026-11-27T12:00:00Z",
+        )
+        self.assertFalse(backdated["ok"])
+        self.assertTrue(any(r.startswith("exif_upload_drift_exceeds_limit") for r in backdated["reasons"]))
+
+    def test_cross_cohort_quorum_blocks_collusion_self_verify_and_honors_one_veto_dispute(self) -> None:
+        manifest = {
+            "quorum": 2,
+            "requireCrossCohort": True,
+            "verifiers": [
+                {"id": "v1", "githubUserId": 1001, "district": "Ernakulam", "cohort": "cohort-a", "status": "active"},
+                {"id": "v2", "githubUserId": 1002, "district": "Ernakulam", "cohort": "cohort-a", "status": "active"},
+                {"id": "v3", "githubUserId": 1003, "district": "Kozhikode", "cohort": "cohort-b", "status": "active"},
+                {"id": "v4", "githubUserId": 1004, "district": "Kollam", "cohort": "cohort-c", "status": "suspended"},
+            ],
+        }
+
+        # Deterministic sortition excludes suspended v4 and picks cross-cohort + out-of-district
+        picked = select_sortition_verifiers("issue-99:2026-11-28", "Ernakulam", manifest["verifiers"], 3)
+        self.assertTrue(all(v["id"] != "v4" for v in picked))
+        self.assertTrue(any(v["district"] != "Ernakulam" for v in picked))
+
+        # Same-cohort collusion (v1 + v2 both cohort-a, same district) MUST stay pending
+        collusion = evaluate_verifier_quorum_comments(
+            manifest,
+            submitter_user_id=9999,
+            target_district="Ernakulam",
+            comments=[
+                {"user_id": 1001, "body": "/verify"},
+                {"user_id": 1002, "body": "/verify"},
+            ],
+        )
+        self.assertEqual(collusion["status"], "pending_quorum")
+        self.assertIn("need_cross_cohort_independence", collusion["missing_reasons"])
+        self.assertIn("need_out_of_district_verifier", collusion["missing_reasons"])
+
+        # Cross-cohort + out-of-district passes into cooling-off
+        valid = evaluate_verifier_quorum_comments(
+            manifest,
+            submitter_user_id=9999,
+            target_district="Ernakulam",
+            comments=[
+                {"user_id": 1001, "body": "/verify"},
+                {"user_id": 1003, "body": "/verify"},
+            ],
+        )
+        self.assertEqual(valid["status"], "approved_cooling_off")
+
+        # Single /dispute veto freezes approval immediately
+        disputed = evaluate_verifier_quorum_comments(
+            manifest,
+            submitter_user_id=9999,
+            target_district="Ernakulam",
+            comments=[
+                {"user_id": 1001, "body": "/verify"},
+                {"user_id": 1003, "body": "/verify"},
+                {"user_id": 1002, "body": "/dispute landmark does not match PWD section"},
+            ],
+        )
+        self.assertEqual(disputed["status"], "disputed_escalate_stewards")
+
+
+if __name__ == "__main__":
+    unittest.main()

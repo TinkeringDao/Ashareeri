@@ -53,7 +53,8 @@ jobs:
           bun run test
           bun run build
 
-      - name: Syntax-check public civic feed connector
+      - name: Syntax-check public civic feed connector and run anti-fraud review tests
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/sync_phase1_data.py
+          python3 -m py_compile scripts/sync_phase1_data.py scripts/triage_public_report.py
+          python3 -m unittest discover -s scripts -p "test_*.py" -v
