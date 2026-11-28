@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 104" width="140" height="104" role="img" aria-label="Narangamittayi — Kerala Sugar-Dusted Citrus Wedge Candy Logo">
+  <title>Narangamittayi</title>
+  <defs>
+    <linearGradient id="nm-red-top" x1="18%" y1="8%" x2="82%" y2="94%">
+      <stop offset="0%" stop-color="#FF7433" />
+      <stop offset="48%" stop-color="#F23D16" />
+      <stop offset="100%" stop-color="#C41D0B" />
+    </linearGradient>
+    <linearGradient id="nm-red-cell" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#FF9B6A" stop-opacity="0.78" />
+      <stop offset="100%" stop-color="#B81B0A" stop-opacity="0.45" />
+    </linearGradient>
+    <linearGradient id="nm-yellow-top" x1="18%" y1="6%" x2="82%" y2="96%">
+      <stop offset="0%" stop-color="#FFF566" />
+      <stop offset="52%" stop-color="#FFD60A" />
+      <stop offset="100%" stop-color="#E59400" />
+    </linearGradient>
+    <linearGradient id="nm-yellow-cell" x1="30%" y1="0%" x2="70%" y2="100%">
+      <stop offset="0%" stop-color="#FFFBE0" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#C97A00" stop-opacity="0.42" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crisp Malabar pop-art offset ink shadow -->
+  <g fill="#0B1016" opacity="0.92">
+    <g transform="translate(56, 46) rotate(-21)">
+      <path d="M -40 -5 C -37 -14 -20 -13 -8 -10 Q 0 -8 8 -10 C 20 -13 37 -14 40 -5 C 45 15 27 33 0 33 C -27 33 -45 15 -40 -5 Z" />
+    </g>
+    <g transform="translate(86, 62) rotate(10)">
+      <path d="M -40 -5 C -37 -14 -20 -13 -8 -10 Q 0 -8 8 -10 C 20 -13 37 -14 40 -5 C 45 15 27 33 0 33 C -27 33 -45 15 -40 -5 Z" />
+    </g>
+  </g>
+
+  <!-- CANDY 1 (Back-Left): Tangerine-Vermilion Sugar-Dusted Citrus Wedge -->
+  <g transform="translate(52, 41) rotate(-21)">
+    <!-- 3D thick molded boiled-sugar side wall -->
+    <path
+      d="M -40 -1 C -37 -10 -20 -9 -8 -6 Q 0 -4 8 -6 C 20 -9 37 -10 40 -1 C 45 19 27 37 0 37 C -27 37 -45 19 -40 -1 Z"
+      fill="#991708"
+      stroke="#0B1016"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+    <!-- Top face of red-orange Narangamittayi wedge -->
+    <path
+      d="M -40 -5 C -37 -14 -20 -13 -8 -10 Q 0 -8 8 -10 C 20 -13 37 -14 40 -5 C 45 14 27 31 0 31 C -27 31 -45 14 -40 -5 Z"
+      fill="url(#nm-red-top)"
+      stroke="#0B1016"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+    <!-- Outer raised citrus rind collar -->
+    <path
+      d="M -33 -4 C -30 -10 -17 -9 -7 -7 Q 0 -5.5 7 -7 C 17 -9 30 -10 33 -4 C 37 11 22 24 0 24 C -22 24 -37 11 -33 -4 Z"
+      fill="none"
+      stroke="#FFA882"
+      stroke-width="1.6"
+      opacity="0.72"
+    />
+    <!-- 5 embossed plump teardrop citrus pulp segments (അല്ലി) -->
+    <g fill="url(#nm-red-cell)" stroke="#9E1B0B" stroke-width="1.2">
+      <path d="M -5 -4 C -15 -6 -28 -2 -29 4 C -30 9 -21 12 -13 6 Z" />
+      <path d="M -2.5 -2.5 C -10 2 -19 10 -16 17 C -13 21 -6 18 -3 7 Z" />
+      <path d="M 0 -2 C -3 6 -5 16 0 21 C 5 16 3 6 0 -2 Z" />
+      <path d="M 2.5 -2.5 C 6 18 13 21 16 17 C 19 10 10 2 2.5 -2.5 Z" />
+      <path d="M 5 -4 C 13 6 21 12 29 4 C 28 -2 15 -6 5 -4 Z" />
+    </g>
+    <!-- Coarse white sugar-crystal dusting -->
+    <g fill="#FFFFFF" opacity="0.92">
+      <rect x="-23" y="0" width="3.1" height="3.1" rx="0.6" transform="rotate(20 -21 1)" />
+      <rect x="-10" y="11" width="2.8" height="2.8" rx="0.6" transform="rotate(38 -9 12)" />
+      <rect x="6" y="4" width="2.9" height="2.9" rx="0.6" transform="rotate(14 7 5)" />
+      <rect x="-16" y="-8" width="2.5" height="2.5" rx="0.5" />
+    </g>
+  </g>
+
+  <!-- CANDY 2 (Front-Right): Sunny Lemon-Yellow Sugar-Dusted Citrus Wedge -->
+  <g transform="translate(82, 57) rotate(10)">
+    <!-- 3D thick molded golden-amber side wall -->
+    <path
+      d="M -40 -1 C -37 -10 -20 -9 -8 -6 Q 0 -4 8 -6 C 20 -9 37 -10 40 -1 C 45 19 27 37 0 37 C -27 37 -45 19 -40 -1 Z"
+      fill="#B86B00"
+      stroke="#0B1016"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+    <!-- Top face of lemon-yellow Narangamittayi wedge -->
+    <path
+      d="M -40 -5 C -37 -14 -20 -13 -8 -10 Q 0 -8 8 -10 C 20 -13 37 -14 40 -5 C 45 14 27 31 0 31 C -27 31 -45 14 -40 -5 Z"
+      fill="url(#nm-yellow-top)"
+      stroke="#0B1016"
+      stroke-width="3.4"
+      stroke-linejoin="round"
+    />
+    <!-- Outer raised citrus rind collar -->
+    <path
+      d="M -33 -4 C -30 -10 -17 -9 -7 -7 Q 0 -5.5 7 -7 C 17 -9 30 -10 33 -4 C 37 11 22 24 0 24 C -22 24 -37 11 -33 -4 Z"
+      fill="none"
+      stroke="#FFFBD1"
+      stroke-width="1.8"
+      opacity="0.9"
+    />
+    <!-- 5 embossed plump teardrop citrus pulp segments (അല്ലി) -->
+    <g fill="url(#nm-yellow-cell)" stroke="#B86B00" stroke-width="1.25">
+      <path d="M -5 -4 C -15 -6 -28 -2 -29 4 C -30 9 -21 12 -13 6 Z" />
+      <path d="M -2.5 -2.5 C -10 2 -19 10 -16 17 C -13 21 -6 18 -3 7 Z" />
+      <path d="M 0 -2 C -3 6 -5 16 0 21 C 5 16 3 6 0 -2 Z" />
+      <path d="M 2.5 -2.5 C 6 18 13 21 16 17 C 19 10 10 2 2.5 -2.5 Z" />
+      <path d="M 5 -4 C 13 6 21 12 29 4 C 28 -2 15 -6 5 -4 Z" />
+    </g>
+    <!-- Specular candy sheen + sparkling coarse sugar crystals -->
+    <path d="M -30 -8 C -21 -11 -12 -10 -5 -8.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" opacity="0.85" />
+    <g fill="#FFFFFF" opacity="0.96">
+      <rect x="-21" y="3" width="3.2" height="3.2" rx="0.6" transform="rotate(22 -19 4)" />
+      <rect x="-6" y="13" width="3.0" height="3.0" rx="0.6" transform="rotate(40 -5 14)" />
+      <rect x="11" y="10" width="3.1" height="3.1" rx="0.6" transform="rotate(15 12 11)" />
+      <rect x="19" y="-2" width="2.8" height="2.8" rx="0.5" transform="rotate(28 20 -1)" />
+      <rect x="4" y="-7" width="2.6" height="2.6" rx="0.5" />
+    </g>
+  </g>
+</svg>

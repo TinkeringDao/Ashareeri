@@ -3,6 +3,7 @@ import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon
 import { CivicAlmanac } from "./components/CivicAlmanac";
 import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
+import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import {
   buildIssueTelemetry,
   buildLayerPreset,
@@ -75,9 +76,18 @@ export function App() {
   const [globe, setGlobe] = useState(false);
   const [terrain, setTerrain] = useState(false);
   const [lang, setLang] = useState<Language>("en");
-  const [almanacOpen, setAlmanacOpen] = useState(false);
-  const [aboutOpen, setAboutOpen] = useState(false);
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | null>(null);
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(INITIAL_LAYERS);
+  const almanacOpen = rightSheet === "almanac";
+  const aboutOpen = rightSheet === "about";
+  const narangamittayiOpen = rightSheet === "narangamittayi";
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi") => {
+    setRightSheet((cur) => {
+      const next = cur === target ? null : target;
+      if (next !== null) setSelected(null);
+      return next;
+    });
+  };
 
   const [summary, setSummary] = useState<StateSummary | null>(null);
   const [changelog, setChangelog] = useState<CivicChangeEntry[]>([]);
@@ -96,7 +106,7 @@ export function App() {
     [cursor.lat, cursor.lon, summary?.districts],
   );
   const rainfallAlert = useMemo(() => buildTacticalRainfallAlert(liveStats, lang), [liveStats, lang]);
-  const hasRightDrawer = Boolean(selected || almanacOpen || aboutOpen);
+  const hasRightDrawer = Boolean(selected || rightSheet !== null);
   const tacticalStyleLabel =
     basemap === "satellite"
       ? "HYBRID SAT"
@@ -128,6 +138,12 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
   }, [theme]);
+
+  useEffect(() => {
+    if (selected) {
+      setRightSheet(null);
+    }
+  }, [selected]);
 
   // Load verified Kerala public-data manifests & build instant 25,000+ record phonetic search index
   useEffect(() => {
@@ -646,11 +662,11 @@ export function App() {
       districts: summary.districts,
       callbacks: {
         onSelect: (entity) => {
-          setAlmanacOpen(false);
+          setRightSheet(null);
           setSelected(entity);
         },
         onBlankClick: (lon, lat) => {
-          setAlmanacOpen(false);
+          setRightSheet(null);
           fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`)
             .then((r) => (r.ok ? (r.json() as Promise<ReverseAddress>) : ({ available: false } as ReverseAddress)))
             .then((rev: ReverseAddress) => {
@@ -724,8 +740,7 @@ export function App() {
 
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
-      setAlmanacOpen(false);
-      setAboutOpen(false);
+      setRightSheet(null);
       // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure target layer is ON
       const resolvedHit =
         !hit.payload && (hit.id === "Mullaperiyar" || hit.id === "mullaperiyar-watch")
@@ -808,11 +823,7 @@ export function App() {
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
         <button
           type="button"
-          onClick={() => {
-            setAboutOpen(false);
-            setAlmanacOpen((v) => !v);
-            if (!almanacOpen) setSelected(null);
-          }}
+          onClick={() => toggleRightSheet("almanac")}
           aria-pressed={almanacOpen}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             almanacOpen
@@ -900,14 +911,37 @@ export function App() {
           <span>{lang === "en" ? "മലയാളം" : "EN"}</span>
         </button>
 
+        {/* Gift a Narangamittayi Forward — Zero-Touch Charity Forward */}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("narangamittayi")}
+          aria-pressed={narangamittayiOpen}
+          aria-label={
+            lang === "ml"
+              ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
+              : "Gift a Narangamittayi Forward"
+          }
+          title={
+            lang === "ml"
+              ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
+              : "Gift a Narangamittayi Forward"
+          }
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            narangamittayiOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
+          <span className="hidden 2xl:inline">
+            {lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}
+          </span>
+        </button>
+
         {/* About the Developer & TinkeringDao Labs Sheet */}
         <button
           type="button"
-          onClick={() => {
-            setAlmanacOpen(false);
-            setAboutOpen((v) => !v);
-            if (!aboutOpen) setSelected(null);
-          }}
+          onClick={() => toggleRightSheet("about")}
           aria-pressed={aboutOpen}
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
@@ -938,7 +972,7 @@ export function App() {
             </div>
             <button
               type="button"
-              onClick={() => setAboutOpen(false)}
+              onClick={() => setRightSheet(null)}
               aria-label="Close about panel"
               className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
             >
@@ -966,6 +1000,21 @@ export function App() {
                 </span>
                 <ArrowUpRight className="h-4 w-4 shrink-0" />
               </a>
+              <button
+                type="button"
+                onClick={() => setRightSheet("narangamittayi")}
+                className="flex w-full items-center justify-between rounded-[7px] border border-[var(--border-subtle)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
+                  <span>
+                    {lang === "ml"
+                      ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
+                      : "Gift a Narangamittayi Forward"}
+                  </span>
+                </span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              </button>
             </section>
 
             <section className="px-4 py-3.5 space-y-2">
@@ -1034,6 +1083,13 @@ export function App() {
         </aside>
       )}
 
+      {/* Gift a Narangamittayi Forward — Zero-Touch Charity Forward Sheet */}
+      <NarangamittayiSheet
+        open={narangamittayiOpen}
+        lang={lang}
+        onClose={() => setRightSheet(null)}
+      />
+
       {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
       <CivicAlmanac
         open={almanacOpen}
@@ -1044,12 +1100,12 @@ export function App() {
         dams={damHits}
         cursor={cursor}
         issueTelemetry={issueTelemetry}
-        onClose={() => setAlmanacOpen(false)}
+        onClose={() => setRightSheet(null)}
         onJumpTo={handleSelectHit}
       />
 
       {/* Right Contextual Editorial Dossier */}
-      {!almanacOpen && !aboutOpen && (
+      {rightSheet === null && (
         <CivicInspector
           entity={selected}
           summary={summary}
@@ -1085,8 +1141,7 @@ export function App() {
                 type="button"
                 onClick={() => {
                   const target = rainfallAlert.target;
-                  setAlmanacOpen(false);
-                  setAboutOpen(false);
+                  setRightSheet(null);
                   setSelected(target);
                   engineRef.current?.setFocusMarker(target.lon, target.lat, target.name);
                   engineRef.current?.flyTo(target.lon, target.lat, 10.2);
@@ -1230,31 +1285,47 @@ export function App() {
         </div>
       )}
 
-      {/* Quiet Bottom-Left Coordinate, Attribution & Last-Refreshed Whisper Pill (Compact Legal-Only in Tactical md+ so centered HUD never collides) */}
-      <div className="atlas-float fixed bottom-3 left-3 z-20 flex h-[26px] items-center gap-2.5 rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
+      {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill */}
+      <div className="atlas-float fixed bottom-3 left-3 md:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] items-center gap-2.5 overflow-x-auto rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
         <span
-          className={`tabular-nums font-medium text-[var(--ink-primary)] ${
+          className={`tabular-nums shrink-0 font-medium text-[var(--ink-primary)] ${
             theme === "tactical" ? "md:hidden" : ""
           }`}
         >
-          {cursor.lat.toFixed(4)}°N {cursor.lon.toFixed(4)}°E
+          {cursor.lat.toFixed(3)}°N {cursor.lon.toFixed(3)}°E
         </span>
-        <span className={`tabular-nums text-[var(--ink-muted)] ${theme === "tactical" ? "md:hidden" : ""}`}>
+        <span className={`tabular-nums shrink-0 text-[var(--ink-muted)] ${theme === "tactical" ? "md:hidden" : ""}`}>
           z{cursor.zoom.toFixed(1)}
         </span>
         {summary?.retrieved_at && theme !== "tactical" && (
-          <span className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] sm:inline">
+          <span className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] 2xl:inline">
             {lang === "ml" ? "പുതുക്കിയത് " : "Refreshed "}
             {formatLastRefreshed(summary.retrieved_at, lang)}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("narangamittayi")}
+          className={`inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
+            theme === "tactical" ? "md:border-0 md:pl-0 border-l border-[var(--border-hairline)] pl-2.5" : "border-l border-[var(--border-hairline)] pl-2.5"
+          }`}
+        >
+          <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
+          <span>
+            {theme === "tactical"
+              ? lang === "ml"
+                ? "നാരങ്ങമിഠായി"
+                : "Narangamittayi"
+              : lang === "ml"
+                ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
+                : "Gift a Narangamittayi Forward"}
+          </span>
+        </button>
         <a
           href="https://tinkeringdao.dev"
           target="_blank"
           rel="noopener noreferrer"
-          className={`hidden font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline ${
-            theme === "tactical" ? "" : "border-l border-[var(--border-hairline)] pl-2.5"
-          }`}
+          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline"
         >
           TinkeringDao Labs ↗
         </a>
@@ -1262,7 +1333,7 @@ export function App() {
           href="https://tinkeringdao.dev/impressum/"
           target="_blank"
           rel="noopener noreferrer"
-          className="border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          className="shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
         >
           {lang === "ml" ? "നിയമ വിവരം" : "Impressum"}
         </a>
@@ -1270,7 +1341,7 @@ export function App() {
           href="https://tinkeringdao.dev/datenschutz/"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline sm:inline"
+          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline sm:inline"
         >
           {lang === "ml" ? "സ്വകാര്യത" : "Privacy"}
         </a>
