@@ -541,7 +541,7 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
     queries =
       entity.subKind === "st-settlement"
         ? "1. Village/Oorukootam-wise status of Individual (IFR) and Community Forest Resource (CFR) titles issued under the Forest Rights Act, 2006.\n" +
-          "2. Sanctioned STDD / ITDP habitat, health, drinking-water, and road/power connectivity works and actual expenditure for this settlement."
+          "2. Sanctioned Tribal Development (ITDP) habitat, health, drinking-water, and road/power connectivity works and actual expenditure for this settlement."
         : entity.subKind === "encroachment-audit"
           ? "1. Latest Revenue/Forest joint boundary survey status, encroached forest area identified, eviction orders executed, and pending court proceedings.\n" +
             "2. Copies of relevant Ecologically Fragile Lands (EFL) / lease-resumption audit orders for this forest division."

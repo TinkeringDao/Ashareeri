@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 
 type Pt = readonly [number, number];
 type CubicSeg = readonly [Pt, Pt, Pt, Pt];
@@ -237,10 +237,13 @@ interface AnimatedWordmarkProps {
 }
 
 export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", className = "" }: AnimatedWordmarkProps) {
+  const rawUid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const svgRef = useRef<SVGSVGElement | null>(null);
   const highlightRefs = useRef<(SVGPathElement | null)[]>([]);
   const fillRefs = useRef<(SVGPathElement | null)[]>([]);
   const originRef = useRef<SVGCircleElement | null>(null);
   const beaconRef = useRef<SVGCircleElement | null>(null);
+  const beaconRingRef = useRef<SVGCircleElement | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const renderFinal = useCallback(() => {
@@ -251,12 +254,14 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
     });
     originRef.current?.setAttribute("r", "12.5");
     beaconRef.current?.setAttribute("r", "12.5");
+    beaconRingRef.current?.removeAttribute("visibility");
   }, []);
 
   const play = useCallback(() => {
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    const isHiddenBreakpoint = svgRef.current ? svgRef.current.getBoundingClientRect().width === 0 : false;
+    if (reduced || isHiddenBreakpoint) {
       renderFinal();
       return;
     }
@@ -285,6 +290,11 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
 
       const tBeac = Math.min(1, Math.max(0, (t - 0.78) / 0.2));
       beaconRef.current?.setAttribute("r", (tBeac > 0 ? Math.max(0, 12.5 * easeOutBack(tBeac)) : 0).toFixed(2));
+      if (tBeac <= 0.15) {
+        beaconRingRef.current?.setAttribute("visibility", "hidden");
+      } else {
+        beaconRingRef.current?.removeAttribute("visibility");
+      }
 
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
@@ -297,15 +307,25 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
   }, [durationMs, renderFinal]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => play(), 180);
+    const initTimer = window.setTimeout(() => play(), 180);
+    // Periodically replay calligraphic brush-stroke write-in so the wordmark stays eye-catching
+    const loopInterval = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      play();
+    }, durationMs + 6800);
     return () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(initTimer);
+      window.clearInterval(loopInterval);
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };
-  }, [play]);
+  }, [durationMs, play]);
 
   // Expanded comic canvas (-95..995 x -88..308 -> 1090x396) for billowing pop-art puff, halftone halo, curls & stars
   const width = Math.round((height * 1090) / 396);
+  const dotsId = `ash-benday-dots-${rawUid}`;
+  const fadeId = `ash-halftone-fade-${rawUid}`;
+  const maskId = `ash-halftone-mask-${rawUid}`;
 
   // Organic billowing pop-art comic cloud hugging the ashareeri wordmark with clean inner breathing room
   const puffPath =
@@ -331,24 +351,25 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
       className={`group pop-wordmark inline-flex items-center bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] ${className}`}
     >
       <svg
+        ref={svgRef}
         xmlns="http://www.w3.org/2000/svg"
         viewBox="-95 -88 1090 396"
         width={width}
         height={height}
-        className="block overflow-visible"
+        className="pop-wordmark-svg block overflow-visible"
       >
         <title>ashareeri</title>
         <defs>
-          <pattern id="ash-benday-dots" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(18)">
+          <pattern id={dotsId} width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(18)">
             <circle cx="11" cy="11" r="4.1" fill="currentColor" />
           </pattern>
-          <radialGradient id="ash-halftone-fade" cx="50%" cy="50%" r="50%">
+          <radialGradient id={fadeId} cx="50%" cy="50%" r="50%">
             <stop offset="56%" stopColor="#ffffff" stopOpacity="1" />
             <stop offset="86%" stopColor="#ffffff" stopOpacity="0.65" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </radialGradient>
-          <mask id="ash-halftone-mask">
-            <ellipse cx="452" cy="114" rx="525" ry="184" fill="url(#ash-halftone-fade)" />
+          <mask id={maskId}>
+            <ellipse cx="452" cy="114" rx="525" ry="184" fill={`url(#${fadeId})`} />
           </mask>
         </defs>
 
@@ -359,13 +380,13 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
             cy="114"
             rx="520"
             ry="180"
-            fill="url(#ash-benday-dots)"
-            mask="url(#ash-halftone-mask)"
+            fill={`url(#${dotsId})`}
+            mask={`url(#${maskId})`}
             className="pop-halftone"
           />
 
           {/* 2. Snappy Comic Action Rays Shooting Out Behind Puff */}
-          <g className="pop-outer-fill">
+          <g className="pop-outer-fill pop-rays">
             <polygon points="154,18 96,-64 112,-72 172,10" />
             <polygon points="738,6 792,-76 808,-66 754,16" />
             <polygon points="846,192 938,248 928,260 838,204" />
@@ -448,7 +469,18 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
             ))}
           </g>
 
-          {/* Signature Pop-Art 'a' Origin Dot (Hot Magenta) & 'i' Signal Dot (Electric Cyan) */}
+          {/* Signature Pop-Art 'a' Origin Dot (Hot Magenta) & 'i' Signal Dot (Electric Cyan + Live Broadcast Ping) */}
+          <circle
+            ref={beaconRingRef}
+            cx="818"
+            cy="55"
+            r="16"
+            fill="none"
+            stroke="#00E5FF"
+            strokeWidth="5"
+            visibility="hidden"
+            className="pop-beacon-ring"
+          />
           <circle
             ref={originRef}
             cx="116"
@@ -457,6 +489,7 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
             fill="#FF1E8E"
             stroke="#0B1016"
             strokeWidth="4.5"
+            className="pop-origin-dot"
           />
           <circle
             ref={beaconRef}
@@ -466,6 +499,7 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", 
             fill="#00B8FF"
             stroke="#0B1016"
             strokeWidth="4.5"
+            className="pop-beacon-dot"
           />
 
           {/* 6. Pop-Art 5-Point Comic Stars (positioned in outer <g> so inner CSS scale never overrides translate!) */}

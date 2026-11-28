@@ -1,5 +1,5 @@
-import type { Map as MapLibreMap } from "maplibre-gl";
-import type { DistrictMeta, ThemeMode } from "./types";
+import type { DataDrivenPropertyValueSpecification, Map as MapLibreMap } from "maplibre-gl";
+import type { DistrictMeta, KiifbSector, ThemeMode } from "./types";
 
 /**
  * OSIB-inspired (osintbuddy/osib-icons, MIT 24x24 2px-stroke geometry) dual-mode
@@ -14,6 +14,7 @@ export type MapIconId =
   | "icon-jetty"
   | "icon-waste"
   | "icon-psu-factory"
+  | "icon-tech-park"
   | "icon-solar"
   | "icon-ksrtc"
   | "icon-lighthouse"
@@ -21,7 +22,9 @@ export type MapIconId =
   | "icon-dam"
   | "icon-mullaperiyar-anim"
   | "icon-festival-anim"
+  | "icon-civic-event"
   | "icon-university"
+  | "icon-medical-campus"
   | "icon-ecology"
   | "icon-forest"
   | "icon-forest-st"
@@ -33,9 +36,25 @@ export type MapIconId =
   | "icon-kiifb-water"
   | "icon-kiifb-power"
   | "icon-kiifb-infra"
-  | "icon-kiifb-completed"
   | "icon-kiifb-stalled"
   | "icon-focus-pin";
+
+export const KIIFB_SECTOR_MAP_ICON: Record<KiifbSector, MapIconId> = {
+  power: "icon-kiifb-power",
+  water: "icon-kiifb-water",
+  coastal: "icon-port",
+  school: "icon-kiifb-school",
+  hospital: "icon-kiifb-hospital",
+  road: "icon-kiifb-road",
+  forest: "icon-forest",
+  it: "icon-tech-park",
+  infra: "icon-kiifb-infra",
+};
+
+export function resolveKiifbMapIcon(sector: KiifbSector | undefined, statusRaw = ""): MapIconId {
+  if (statusRaw.includes("Return")) return "icon-kiifb-stalled";
+  return sector ? KIIFB_SECTOR_MAP_ICON[sector] : "icon-kiifb-infra";
+}
 
 interface IconSpec {
   id: MapIconId;
@@ -194,6 +213,17 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       draw: (ctx) => strokePath(ctx, "M3 20h18V9l-5 3V9l-5 3V4H6v8l-3 2v6z"),
     },
     {
+      id: "icon-tech-park",
+      bg: isDark ? "#60A5FA" : "#1E40AF",
+      ring,
+      fg,
+      shape: "hex",
+      draw: (ctx) => {
+        strokePath(ctx, "M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4");
+        fillCircle(ctx, 12, 12, 1.6);
+      },
+    },
+    {
       id: "icon-solar",
       bg: isDark ? "#E6C96E" : "#B45309",
       ring,
@@ -254,6 +284,22 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       fg,
       shape: "hex",
       draw: (ctx) => strokePath(ctx, "M22 9l-10-4l-10 4l10 4l10-4v6M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"),
+    },
+    {
+      id: "icon-medical-campus",
+      bg: isDark ? "#34D399" : "#0F766E",
+      ring,
+      fg,
+      shape: "hex",
+      draw: (ctx) => strokePath(ctx, "M12 5v14M5 12h14", 3.2),
+    },
+    {
+      id: "icon-civic-event",
+      bg: isDark ? "#FBBF24" : "#B45309",
+      ring,
+      fg,
+      shape: "circle",
+      draw: (ctx) => strokePath(ctx, "M8 4h8v5a4 4 0 0 1-8 0V4zM6 5H4v2a3 3 0 0 0 3 3M18 5h2v2a3 3 0 0 1-3 3M12 13v5M8 18h8", 2.1),
     },
     {
       id: "icon-ecology",
@@ -321,14 +367,6 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       fg,
       shape: "circle",
       draw: (ctx) => strokePath(ctx, "M3 21h18M5 21V9l7-4l7 4v12M9 21v-5h6v5"),
-    },
-    {
-      id: "icon-kiifb-completed",
-      bg: isDark ? "#6CE09C" : "#165B33",
-      ring,
-      fg,
-      shape: "circle",
-      draw: (ctx) => strokePath(ctx, "M5 12l5 5l10-10", 3),
     },
     {
       id: "icon-kiifb-stalled",
@@ -569,6 +607,162 @@ export function registerWeatherPillSprites(
       ctx.textBaseline = "middle";
       ctx.fillText(text, w / 2, h / 2 + 0.5);
 
+      const imgData = ctx.getImageData(0, 0, w, h);
+      if (map.hasImage(id)) map.removeImage(id);
+      map.addImage(id, imgData, { pixelRatio: 2 });
+    }
+  }
+}
+
+export interface RegionLabelDef {
+  id: string;
+  en: string;
+  ml: string;
+  lon: number;
+  lat: number;
+  kind: "home-state" | "neighbor-state" | "sea" | "enclave";
+}
+
+export const KERALA_REGION_LABELS: readonly RegionLabelDef[] = [
+  {
+    id: "kerala",
+    en: "KERALA",
+    ml: "കേരളം",
+    lon: 76.54,
+    lat: 10.28,
+    kind: "home-state",
+  },
+  {
+    id: "tn-central",
+    en: "TAMIL NADU",
+    ml: "തമിഴ്‌നാട്",
+    lon: 77.52,
+    lat: 10.45,
+    kind: "neighbor-state",
+  },
+  {
+    id: "tn-south",
+    en: "TAMIL NADU",
+    ml: "തമിഴ്‌നാട്",
+    lon: 77.54,
+    lat: 8.86,
+    kind: "neighbor-state",
+  },
+  {
+    id: "karnataka",
+    en: "KARNATAKA",
+    ml: "കർണാടക",
+    lon: 75.95,
+    lat: 12.36,
+    kind: "neighbor-state",
+  },
+  {
+    id: "arabian-sea",
+    en: "ARABIAN SEA",
+    ml: "അറബിക്കടൽ",
+    lon: 75.46,
+    lat: 9.55,
+    kind: "sea",
+  },
+  {
+    id: "mahe",
+    en: "MAHE (PUDUCHERRY)",
+    ml: "മാഹി (പുതുച്ചേരി)",
+    lon: 75.536,
+    lat: 11.701,
+    kind: "enclave",
+  },
+];
+
+/**
+ * Step-based MapLibre icon-size expression so regional orientation labels appear at crisp
+ * full-legibility scale (>= 0.84x) inside their active zoom window and step cleanly to 0
+ * outside it — never rendering micro-scaled text between zoom stops.
+ */
+export function buildRegionLabelsIconSizeExpr(): DataDrivenPropertyValueSpecification<number> {
+  return [
+    "step",
+    ["zoom"],
+    ["match", ["get", "id"], ["mahe", "tn-south"], 0, 0.86],
+    7.5,
+    ["match", ["get", "id"], "mahe", 0, 0.96],
+    8.6,
+    ["match", ["get", "id"], "mahe", 0.92, 1.0],
+    9.0,
+    ["match", ["get", "id"], "kerala", 0, "mahe", 0.95, 0.96],
+    10.4,
+    ["match", ["get", "id"], "mahe", 0.96, 0],
+  ];
+}
+
+/**
+ * Renders crisp HiDPI bilingual (EN/ML) state, bordering-state, sea & enclave orientation
+ * sprites via browser HarfBuzz 2D Canvas so KERALA, TAMIL NADU, KARNATAKA, ARABIAN SEA,
+ * and MAHE remain unmistakably legible across Daylight Vector, Tactical Dark & Satellite.
+ */
+export function registerRegionLabelSprites(map: MapLibreMap, theme: ThemeMode): void {
+  const isDark = theme === "tactical";
+
+  for (const r of KERALA_REGION_LABELS) {
+    const fg =
+      r.kind === "home-state"
+        ? isDark
+          ? "#5EE2E8"
+          : "#074348"
+        : r.kind === "sea"
+          ? isDark
+            ? "#38E8FF"
+            : "#0E6078"
+          : r.kind === "enclave"
+            ? isDark
+              ? "#CFA0F0"
+              : "#5B2C7A"
+            : isDark
+              ? "#D5E4F4"
+              : "#24353C";
+
+    const halo = isDark ? "rgba(4, 8, 16, 0.98)" : "rgba(251, 252, 249, 0.96)";
+    const enTracked =
+      r.kind === "enclave" ? r.en : r.en.split("").join("\u200A");
+    const enFont =
+      r.kind === "home-state"
+        ? '800 32px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'
+        : r.kind === "sea"
+          ? 'italic 700 25px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'
+          : r.kind === "enclave"
+            ? '700 21px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'
+            : '800 26px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+    const mlFont =
+      r.kind === "home-state"
+        ? '800 34px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'
+        : r.kind === "enclave"
+          ? '700 22px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'
+          : '800 27px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif';
+
+    for (const [suffix, text, font] of [
+      ["en", enTracked, enFont],
+      ["ml", r.ml, mlFont],
+    ] as const) {
+      const id = `reg-lbl-${suffix}-${r.id}`;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.font = font;
+      const metrics = ctx.measureText(text);
+      const padX = 20;
+      const w = Math.max(88, Math.ceil(metrics.width) + padX * 2);
+      const h = r.kind === "home-state" ? 58 : 50;
+      canvas.width = w;
+      canvas.height = h;
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = r.kind === "home-state" ? (isDark ? 9 : 8) : isDark ? 8 : 6.5;
+      ctx.strokeStyle = halo;
+      ctx.strokeText(text, w / 2, h / 2);
+      ctx.fillStyle = fg;
+      ctx.fillText(text, w / 2, h / 2);
       const imgData = ctx.getImageData(0, 0, w, h);
       if (map.hasImage(id)) map.removeImage(id);
       map.addImage(id, imgData, { pixelRatio: 2 });

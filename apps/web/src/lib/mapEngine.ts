@@ -5,11 +5,20 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { normalizeProjectStatus } from "./formatters";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
-import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
+import {
+  buildRegionLabelsIconSizeExpr,
+  KERALA_REGION_LABELS,
+  KIIFB_SECTOR_MAP_ICON,
+  registerCivicMapIcons,
+  registerDistrictLabelSprites,
+  registerRegionLabelSprites,
+  registerWeatherPillSprites,
+} from "./mapIcons";
 import { diagnostics } from "./telemetry";
 import type {
   BasemapMode,
   DistrictMeta,
+  KiifbSector,
   Language,
   LayerId,
   LiveOsintStats,
@@ -89,6 +98,7 @@ const HYBRID_SATELLITE_STYLE: StyleSpecification = {
       source: "openmaptiles",
       "source-layer": "place",
       minzoom: 6,
+      filter: ["!=", ["get", "class"], "state"],
       layout: {
         "text-field": ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]],
         "text-font": ["Noto Sans Bold"],
@@ -256,6 +266,7 @@ export class AshareeriMapEngine {
       this.applyTacticalReadabilityPass();
       const iconTheme = this.effectiveIconTheme();
       registerDistrictLabelSprites(this.map, this.districts, iconTheme);
+      registerRegionLabelSprites(this.map, iconTheme);
       registerCivicMapIcons(this.map, iconTheme);
       this.mountCivicSourcesAndLayers();
       this.applyMapLanguage();
@@ -445,26 +456,16 @@ export class AshareeriMapEngine {
    */
   private applyMapLanguage() {
     if (!this.styleReady) return;
-    if (this.map.getLayer("kerala-district-labels")) {
+    for (const lid of ["kerala-district-labels", "kerala-region-labels", "kerala-weather-pills"] as const) {
+      if (!this.map.getLayer(lid)) continue;
       try {
         this.map.setLayoutProperty(
-          "kerala-district-labels",
+          lid,
           "icon-image",
           this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
         );
       } catch {
         // ignore if style is mid-transition
-      }
-    }
-    if (this.map.getLayer("kerala-weather-pills")) {
-      try {
-        this.map.setLayoutProperty(
-          "kerala-weather-pills",
-          "icon-image",
-          this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
-        );
-      } catch {
-        // ignore
       }
     }
   }
@@ -487,7 +488,7 @@ export class AshareeriMapEngine {
     for (const layer of style.layers) {
       const sourceLayer = "source-layer" in layer ? (layer["source-layer"] as string | undefined) : undefined;
       try {
-        if (sourceLayer === "poi") {
+        if (sourceLayer === "poi" || layer.id === "label_state" || layer.id === "place_state") {
           this.map.setLayoutProperty(layer.id, "visibility", "none");
         } else if (
           sourceLayer === "place" &&
@@ -815,66 +816,44 @@ export class AshareeriMapEngine {
   private mountCivicSourcesAndLayers() {
     const isDark = this.theme === "tactical" || this.basemap === "satellite";
 
-    // 0. Kerala Focus Veil (softly greys out bordering TN/KA states while preserving faint bordering town orientation)
+    // 0. Kerala Focus Veil — inserted strictly BEFORE basemap 'place' labels so roads/buildings in TN/KA are veiled while neighboring city names stay crisp
+    const firstBasemapPlaceLayerId = this.map
+      .getStyle()
+      ?.layers?.find(
+        (l) =>
+          l.type === "symbol" &&
+          (("source-layer" in l && l["source-layer"] === "place") || l.id === "sat-place-labels"),
+      )?.id;
     this.ensureEmptyGeoJsonSource("kerala-mask");
     if (!this.map.getLayer("kerala-mask-fill")) {
-      this.map.addLayer({
-        id: "kerala-mask-fill",
-        type: "fill",
-        source: "kerala-mask",
-        paint: {
-          "fill-color": isDark ? "#04070e" : "#dfe3dc",
-          "fill-opacity": this.basemap === "satellite" ? 0.62 : isDark ? 0.66 : 0.68,
+      this.map.addLayer(
+        {
+          id: "kerala-mask-fill",
+          type: "fill",
+          source: "kerala-mask",
+          paint: {
+            "fill-color": isDark ? "#04070e" : "#dfe3dc",
+            "fill-opacity": this.basemap === "satellite" ? 0.56 : isDark ? 0.62 : 0.62,
+          },
         },
-      });
+        firstBasemapPlaceLayerId,
+      );
     }
     this.ensureEmptyGeoJsonSource("kerala-border");
     if (!this.map.getLayer("kerala-border-line")) {
-      this.map.addLayer({
-        id: "kerala-border-line",
-        type: "line",
-        source: "kerala-border",
-        paint: {
-          "line-color": isDark ? "#4ef2ff" : "#0b5d63",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, isDark ? 1.8 : 1.5, 11, isDark ? 2.8 : 2.4],
-          "line-opacity": isDark ? 0.92 : 0.75,
+      this.map.addLayer(
+        {
+          id: "kerala-border-line",
+          type: "line",
+          source: "kerala-border",
+          paint: {
+            "line-color": isDark ? "#4ef2ff" : "#0b5d63",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 6, isDark ? 1.8 : 1.5, 11, isDark ? 2.8 : 2.4],
+            "line-opacity": isDark ? 0.92 : 0.75,
+          },
         },
-      });
-    }
-
-    // 0b. Crisp HarfBuzz-Shaped Bilingual Kerala 14-District Sprites (works in Vector & Hybrid Satellite!)
-    if (!this.map.getSource("kerala-districts")) {
-      this.map.addSource("kerala-districts", {
-        type: "geojson",
-        data: {
-          type: "FeatureCollection",
-          features: this.districts.map((d) => ({
-            type: "Feature",
-            properties: {
-              name: d.name,
-              name_ml: d.name_ml,
-              icon_ml: `dist-lbl-ml-${d.lsgd_id}`,
-              icon_en: `dist-lbl-en-${d.lsgd_id}`,
-            },
-            geometry: { type: "Point", coordinates: [d.lon, d.lat] },
-          })),
-        },
-      });
-    }
-    if (!this.map.getLayer("kerala-district-labels")) {
-      this.map.addLayer({
-        id: "kerala-district-labels",
-        type: "symbol",
-        source: "kerala-districts",
-        minzoom: 6.2,
-        maxzoom: 12.2,
-        layout: {
-          "icon-image": this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.78, 9.5, 1.0],
-          "icon-allow-overlap": true,
-          "icon-ignore-placement": true,
-        },
-      });
+        firstBasemapPlaceLayerId,
+      );
     }
 
     // 1. Kerala 1,034 LSGI Boundaries
@@ -1082,19 +1061,27 @@ export class AshareeriMapEngine {
             "case",
             ["in", "Return", ["coalesce", ["get", "status_raw"], ""]],
             "icon-kiifb-stalled",
-            ["in", "Complete", ["coalesce", ["get", "status_raw"], ""]],
-            "icon-kiifb-completed",
-            ["==", ["get", "sector"], "school"],
-            "icon-kiifb-school",
-            ["==", ["get", "sector"], "hospital"],
-            "icon-kiifb-hospital",
-            ["==", ["get", "sector"], "road"],
-            "icon-kiifb-road",
-            ["==", ["get", "sector"], "water"],
-            "icon-kiifb-water",
-            ["==", ["get", "sector"], "power"],
-            "icon-kiifb-power",
-            "icon-kiifb-infra",
+            [
+              "match",
+              ["get", "sector"],
+              "power",
+              KIIFB_SECTOR_MAP_ICON.power,
+              "water",
+              KIIFB_SECTOR_MAP_ICON.water,
+              "coastal",
+              KIIFB_SECTOR_MAP_ICON.coastal,
+              "school",
+              KIIFB_SECTOR_MAP_ICON.school,
+              "hospital",
+              KIIFB_SECTOR_MAP_ICON.hospital,
+              "road",
+              KIIFB_SECTOR_MAP_ICON.road,
+              "forest",
+              KIIFB_SECTOR_MAP_ICON.forest,
+              "it",
+              KIIFB_SECTOR_MAP_ICON.it,
+              KIIFB_SECTOR_MAP_ICON.infra,
+            ],
           ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.34, 10, 0.56, 14, 0.82],
           "icon-allow-overlap": ["step", ["zoom"], false, 12, true],
@@ -1175,7 +1162,12 @@ export class AshareeriMapEngine {
         source: "universities",
         layout: {
           visibility: this.visibleLayers.universities ? "visible" : "none",
-          "icon-image": "icon-university",
+          "icon-image": [
+            "case",
+            ["in", "Medical", ["coalesce", ["get", "category"], ""]],
+            "icon-medical-campus",
+            "icon-university",
+          ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.42, 11, 0.84],
           "icon-allow-overlap": true,
         },
@@ -1191,7 +1183,12 @@ export class AshareeriMapEngine {
         source: "festivals",
         layout: {
           visibility: this.visibleLayers.festivals ? "visible" : "none",
-          "icon-image": "icon-festival-anim",
+          "icon-image": [
+            "case",
+            ["==", ["get", "category"], "Government Civic Event"],
+            "icon-civic-event",
+            "icon-festival-anim",
+          ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 11, 0.84],
           "icon-allow-overlap": true,
         },
@@ -1367,6 +1364,8 @@ export class AshareeriMapEngine {
             "icon-waste",
             ["==", ["get", "kind_sub"], "solar-farm"],
             "icon-solar",
+            ["==", ["get", "kind_sub"], "industrial-park"],
+            "icon-tech-park",
             "icon-psu-factory",
           ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.48, 11, 0.84],
@@ -1457,6 +1456,80 @@ export class AshareeriMapEngine {
           "text-color": isDark ? "#5ee2e8" : "#0b5d63",
           "text-halo-color": isDark ? "rgba(9, 15, 21, 0.92)" : "rgba(255, 255, 255, 0.94)",
           "text-halo-width": 1.6,
+        },
+      });
+    }
+
+    // 13. Top-Most Cartographic Orientation Layer: 14 Kerala Districts + Bilingual State & Sea Labels
+    // Mounted ABOVE civic POI symbols so state names (KERALA, TAMIL NADU, KARNATAKA, ARABIAN SEA)
+    // and all 14 Kerala district names never vanish behind active markers.
+    if (!this.map.getSource("kerala-districts")) {
+      this.map.addSource("kerala-districts", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: this.districts.map((d) => ({
+            type: "Feature",
+            properties: {
+              name: d.name,
+              name_ml: d.name_ml,
+              icon_ml: `dist-lbl-ml-${d.lsgd_id}`,
+              icon_en: `dist-lbl-en-${d.lsgd_id}`,
+            },
+            geometry: { type: "Point", coordinates: [d.lon, d.lat] },
+          })),
+        },
+      });
+    }
+    if (!this.map.getLayer("kerala-district-labels")) {
+      this.map.addLayer({
+        id: "kerala-district-labels",
+        type: "symbol",
+        source: "kerala-districts",
+        minzoom: 6.2,
+        maxzoom: 12.2,
+        layout: {
+          "icon-image": this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6.5, 0.78, 9.5, 1.0],
+          "icon-offset": [0, 14],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+        },
+      });
+    }
+
+    if (!this.map.getSource("kerala-regions")) {
+      this.map.addSource("kerala-regions", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: KERALA_REGION_LABELS.map((r) => ({
+            type: "Feature",
+            properties: {
+              id: r.id,
+              name: r.en,
+              name_ml: r.ml,
+              kind: r.kind,
+              icon_en: `reg-lbl-en-${r.id}`,
+              icon_ml: `reg-lbl-ml-${r.id}`,
+            },
+            geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+          })),
+        },
+      });
+    }
+    if (!this.map.getLayer("kerala-region-labels")) {
+      this.map.addLayer({
+        id: "kerala-region-labels",
+        type: "symbol",
+        source: "kerala-regions",
+        minzoom: 5.5,
+        maxzoom: 13.6,
+        layout: {
+          "icon-image": this.lang === "ml" ? ["get", "icon_ml"] : ["get", "icon_en"],
+          "icon-size": buildRegionLabelsIconSizeExpr(),
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       });
     }
@@ -2070,7 +2143,7 @@ export class AshareeriMapEngine {
           id: String(p.id ?? ""),
           name: String(p.name ?? "KIIFB Project"),
           department: String(p.department ?? ""),
-          sector: (p.sector as "school" | "hospital" | "road" | "water" | "power" | "infra") ?? "infra",
+          sector: (p.sector as KiifbSector) ?? "infra",
           district: String(p.district ?? ""),
           lac: String(p.lac ?? ""),
           spv: String(p.spv ?? ""),

@@ -726,13 +726,13 @@ export function CivicAlmanac({
               </section>
             )}
 
-            {/* Forest Land, Protected ST Settlements & Human-Wildlife Conflict Summary */}
+            {/* Forest Land, Indigenous Forest Rights & Human-Wildlife Safety Summary */}
             {ind.forest_st_conflicts && (
               <section className="px-4 py-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                     <Trees className="h-3.5 w-3.5 text-[#15803d]" />
-                    {isMl ? "വനഭൂമി, പട്ടികവർഗ (ST) സംരക്ഷണം & വന്യജീവി സംഘർഷം" : "Kerala Forest Land, ST / FRA & Wildlife Conflicts"}
+                    {isMl ? "വനഭൂമി, ഗോത്ര വനാവകാശ സംരക്ഷണം & വന്യജീവി സുരക്ഷ" : "Forests, Indigenous Forest Rights & Wildlife Safety"}
                   </span>
                   <a
                     href={ind.forest_st_conflicts.forest_portal_url}
@@ -765,7 +765,7 @@ export function CivicAlmanac({
                 </div>
                 <p className="m-0 text-[11px] leading-snug text-[var(--ink-secondary)]">
                   {isMl
-                    ? "2024 മാർച്ചിൽ വന്യജീവി-മനുഷ്യ സംഘർഷം സംസ്ഥാന സവിശേഷ ദുരന്തമായി പ്രഖ്യാപിച്ചു. ഇടമലക്കുടി, അട്ടപ്പാടി, അതിരപ്പിള്ളി, നിലമ്പൂർ, ആറളം തുടങ്ങിയ ST/PVTG ഊരുകൾ വനാവകാശ നിയമം 2006 (FRA) പ്രകാരം സംരക്ഷിക്കപ്പെടുന്നു."
+                    ? "2024 മാർച്ചിൽ വന്യജീവി-മനുഷ്യ സംഘർഷം സംസ്ഥാന സവിശേഷ ദുരന്തമായി പ്രഖ്യാപിച്ചു. ഇടമലക്കുടി, അട്ടപ്പാടി, അതിരപ്പിള്ളി, നിലമ്പൂർ, ആറളം തുടങ്ങിയ ഗോത്ര സമൂഹ ഊരുകൾ വനാവകാശ നിയമം 2006 (FRA) പ്രകാരം സംരക്ഷിക്കപ്പെടുന്നു."
                     : `${ind.forest_st_conflicts.state_disaster_note} ${ind.forest_st_conflicts.fra_st_note}`}{" "}
                   <a
                     href={ind.forest_st_conflicts.stdd_portal_url}
@@ -773,7 +773,7 @@ export function CivicAlmanac({
                     rel="noopener noreferrer"
                     className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                   >
-                    {isMl ? "STDD കേരള ↗" : "STDD Kerala ↗"}
+                    {isMl ? "ഗോത്ര വികസന വകുപ്പ് ↗" : "Tribal Dev. Dept ↗"}
                   </a>
                 </p>
               </section>

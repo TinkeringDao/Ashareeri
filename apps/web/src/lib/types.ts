@@ -1,6 +1,16 @@
 export type ThemeMode = "daylight" | "tactical";
 export type Language = "en" | "ml";
 export type BasemapMode = "vector" | "satellite";
+export type KiifbSector =
+  | "school"
+  | "hospital"
+  | "road"
+  | "water"
+  | "power"
+  | "coastal"
+  | "forest"
+  | "it"
+  | "infra";
 
 export type CivicStatusKey =
   | "active_dlp"
@@ -667,7 +677,7 @@ export type SelectedEntity =
       id: string;
       name: string;
       department: string;
-      sector?: "school" | "hospital" | "road" | "water" | "power" | "infra";
+      sector?: KiifbSector;
       district: string;
       lac: string;
       spv: string;
