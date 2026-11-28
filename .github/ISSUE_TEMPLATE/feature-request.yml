@@ -1,0 +1,41 @@
+name: Feature or Data Source Request
+description: Propose a new public Kerala dataset, map icon layer, or citizen-friendly UI improvement.
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ashareeri integrates **only** non-partisan, publicly disclosed government or open-license datasets (RTI Act Sec. 4, GODL-India, ODbL 1.0, CC BY 4.0) with zero citizen PII.
+  - type: textarea
+    id: citizen_need
+    attributes:
+      label: What everyday Kerala citizen question does this solve?
+      placeholder: Example — Let residents check nearest Supplyco Maveli store or check if their village completed Ente Bhoomi resurvey.
+    validations:
+      required: true
+  - type: input
+    id: source_url
+    attributes:
+      label: Official Public Data Source URL (if requesting a dataset)
+      placeholder: https://...kerala.gov.in/...
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - New Map Layer / Iconography
+        - Civic Almanac / Calendar / Prices
+        - Layman Plain-Language Explainer
+        - Malayalam Accessibility
+        - Search / Address Lookup
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: license_check
+    attributes:
+      label: Open-Data & Zero-PII Confirmation
+      options:
+        - label: The requested source is public/statutory (no paywall, no CAPTCHA bypass, no citizen PII).
+          required: true

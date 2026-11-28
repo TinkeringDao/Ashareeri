@@ -1,0 +1,33 @@
+name: Public Data Correction / Broken Portal Link
+description: Flag an outdated statistic, misspelled ward/place name, or broken official government link.
+title: "[Data]: "
+labels: ["data-correction", "needs-triage"]
+body:
+  - type: input
+    id: record_id
+    attributes:
+      label: Record Name / Code (Ward, Taluk, Dam, Project, or Indicator)
+      placeholder: Example — KIIFB PWD003-18 or Ward 43 Kollam
+    validations:
+      required: true
+  - type: input
+    id: official_url
+    attributes:
+      label: Authoritative Primary Source URL (.gov.in / .nic.in / OSM)
+      placeholder: https://...
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: Factual Correction Needed
+      description: Cite the exact official figure, date, or spelling from the primary portal.
+    validations:
+      required: true
+  - type: checkboxes
+    id: factual_check
+    attributes:
+      label: Neutrality & Zero-PII Check
+      options:
+        - label: This correction cites verifiable public records only and contains zero personal contact details or defamatory commentary.
+          required: true

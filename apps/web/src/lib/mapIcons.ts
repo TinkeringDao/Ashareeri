@@ -1,0 +1,474 @@
+import type { Map as MapLibreMap, StyleImageInterface } from "maplibre-gl";
+import type { DistrictMeta, ThemeMode } from "./types";
+
+/**
+ * OSIB-inspired (osintbuddy/osib-icons, MIT 24x24 2px-stroke geometry) dual-mode
+ * HiDPI civic & OSINT map iconography — pairing crisp static vector badges with
+ * GPU-accelerated WebGL animated beacons for live civic hotspots (Mullaperiyar Watch,
+ * Active Pooram/Festivals, and Safe Kerala AI Cameras).
+ */
+export type MapIconId =
+  | "icon-aircraft"
+  | "icon-airport"
+  | "icon-port"
+  | "icon-jetty"
+  | "icon-waste"
+  | "icon-psu-factory"
+  | "icon-solar"
+  | "icon-ksrtc"
+  | "icon-ai-camera"
+  | "icon-dam"
+  | "icon-mullaperiyar-anim"
+  | "icon-festival-anim"
+  | "icon-university"
+  | "icon-ecology"
+  | "icon-landslide"
+  | "icon-kiifb-school"
+  | "icon-kiifb-hospital"
+  | "icon-kiifb-road"
+  | "icon-kiifb-water"
+  | "icon-kiifb-power"
+  | "icon-kiifb-infra"
+  | "icon-kiifb-completed"
+  | "icon-kiifb-stalled"
+  | "icon-focus-pin";
+
+interface IconSpec {
+  id: MapIconId;
+  bg: string;
+  ring: string;
+  fg: string;
+  glyph: string;
+  shape: "circle" | "shield" | "triangle" | "pin" | "hex";
+}
+
+function buildSvgDataUrl(spec: IconSpec): string {
+  const { bg, ring, fg, glyph, shape } = spec;
+  let container = "";
+  if (shape === "triangle") {
+    container = `<path d="M18 3 L33 30 Q34 32 32 32 L4 32 Q2 32 3 30 Z" fill="${bg}" stroke="${ring}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  } else if (shape === "shield") {
+    container = `<path d="M18 3 L31 8 V17 C31 25 25 30.5 18 33 C11 30.5 5 25 5 17 V8 Z" fill="${bg}" stroke="${ring}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  } else if (shape === "hex") {
+    container = `<path d="M18 2.8 L31.2 10.4 V25.6 L18 33.2 L4.8 25.6 V10.4 Z" fill="${bg}" stroke="${ring}" stroke-width="2.4" stroke-linejoin="round"/>`;
+  } else if (shape === "pin") {
+    container = `<path d="M18 2 C10.8 2 5 7.8 5 15 C5 23.5 18 35 18 35 C18 35 31 23.5 31 15 C31 7.8 25.2 2 18 2 Z" fill="${bg}" stroke="${ring}" stroke-width="2.4"/>`;
+  } else {
+    container = `<circle cx="18" cy="18" r="14.5" fill="${bg}" stroke="${ring}" stroke-width="2.4"/>`;
+  }
+
+  // Embed clean 24x24 OSIB stroke geometry scaled & centered inside 36x36 badge
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 36 36">${container}<g transform="translate(8,8) scale(0.833)" fill="none" stroke="${fg}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${glyph}</g></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function getStaticSpecs(theme: ThemeMode): IconSpec[] {
+  const isDark = theme === "tactical";
+  const ring = isDark ? "#090F15" : "#FFFFFF";
+  const fg = isDark ? "#090F15" : "#FFFFFF";
+
+  return [
+    {
+      // Live ADS-B Aircraft (WorldView / God's Eye north-pointing jet silhouette for icon-rotate)
+      id: "icon-aircraft",
+      bg: isDark ? "#38D4DE" : "#0B5D63",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M12 2l2.2 6.8L21 11.5v2.2l-6.8-1.5L13.5 18l2.5 1.8V21l-4-1l-4 1v-1.2l2.5-1.8l-.7-5.8L3 13.7v-2.2l6.8-2.7L12 2z" fill="${fg}" stroke="none"/>`,
+    },
+    {
+      // Kerala Airport / Naval Air Station hexagon
+      id: "icon-airport",
+      bg: isDark ? "#74B9FF" : "#154C8A",
+      ring,
+      fg,
+      shape: "hex",
+      glyph: `<path d="M12 3l1.8 6L20 11.5v1.8l-6.2-1.2L13.3 17.5l2.2 1.5V20.2L12 19.3l-3.5.9V19l2.2-1.5l-.5-5.4L4 13.3v-1.8L10.2 9L12 3z" fill="${fg}" stroke="none"/>`,
+    },
+    {
+      // Major/Minor Seaport & Fishing Harbour anchor shield
+      id: "icon-port",
+      bg: isDark ? "#5EE2E8" : "#0B5D63",
+      ring,
+      fg,
+      shape: "shield",
+      glyph: `<circle cx="12" cy="5.5" r="2"/><path d="M12 7.5V20M5 13c0 4 3 7 7 7s7-3 7-7M8.5 10.5h7"/>`,
+    },
+    {
+      // Water Metro Terminal & SWTD Public Boat Jetty
+      id: "icon-jetty",
+      bg: isDark ? "#38D4DE" : "#0E7490",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M3 16l2 3h14l2-3H3zM6 16l1.5-6h9L18 16M10 10V7h4v3"/>`,
+    },
+    {
+      // Public Waste Management Facility / MCF / RRF / Brahmapuram
+      id: "icon-waste",
+      bg: isDark ? "#F5AE52" : "#8A4500",
+      ring,
+      fg,
+      shape: "hex",
+      glyph: `<path d="M7 19H4.8a1.8 1.8 0 0 1-1.5-2.7L6 11m4-6l1.2-2a1.8 1.8 0 0 1 3.1 0L17 7.5M18 12l2.2 3.8A1.8 1.8 0 0 1 18.7 19H14M10 19h4"/>`,
+    },
+    {
+      // State PSU Factory / KINFRA / KSIDC Industrial Park
+      id: "icon-psu-factory",
+      bg: isDark ? "#CFA0F0" : "#5B2C7A",
+      ring,
+      fg,
+      shape: "hex",
+      glyph: `<path d="M3 20h18V9l-5 3V9l-5 3V4H6v8l-3 2v6z"/>`,
+    },
+    {
+      // Public Solar Farms & Renewable Energy Parks (Kasaragod 200MW, NTPC Kayamkulam, CIAL, Banasura)
+      id: "icon-solar",
+      bg: isDark ? "#E6C96E" : "#B45309",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>`,
+    },
+    {
+      // KSRTC Public Bus Depot & Mobility Hub
+      id: "icon-ksrtc",
+      bg: isDark ? "#EF8362" : "#9A3412",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 17v2M16 17v2M8.5 14h.01M15.5 14h.01"/>`,
+    },
+    {
+      // OSIB camera outline
+      id: "icon-ai-camera",
+      bg: isDark ? "#38D4DE" : "#0B5D63",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2"/><circle cx="12" cy="13" r="3"/>`,
+    },
+    {
+      // Dam water droplet shield
+      id: "icon-dam",
+      bg: isDark ? "#CFA0F0" : "#5B2C7A",
+      ring,
+      fg,
+      shape: "shield",
+      glyph: `<path d="M12 3.5C12 3.5 6 10.5 6 14.5a6 6 0 0 0 12 0C18 10.5 12 3.5 12 3.5Z" fill="${fg}" stroke="none"/>`,
+    },
+    {
+      // University campus hexagon with mortarboard
+      id: "icon-university",
+      bg: isDark ? "#74B9FF" : "#1D4E89",
+      ring,
+      fg,
+      shape: "hex",
+      glyph: `<path d="M22 9l-10-4l-10 4l10 4l10-4v6"/><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"/>`,
+    },
+    {
+      // Miyawaki Urban Forest / Permaculture / Soil Hub (OSIB leaf/sprout)
+      id: "icon-ecology",
+      bg: isDark ? "#6CE09C" : "#1A6B3C",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M5 21c.5-4.5 2.5-8 7-10"/><path d="M9 18c6.2 0 10-3.3 10-12c-7.5 0-11.5 2.8-11.5 8.5c0 1.4.5 2.6 1.5 3.5z"/>`,
+    },
+    {
+      // Landslide hazard triangle
+      id: "icon-landslide",
+      bg: isDark ? "#F5AE52" : "#8A4500",
+      ring,
+      fg,
+      shape: "triangle",
+      glyph: `<path d="M12 8v5"/><circle cx="12" cy="17.2" r="1.1" fill="${fg}" stroke="none"/>`,
+    },
+    {
+      // KIIFB School / College
+      id: "icon-kiifb-school",
+      bg: isDark ? "#74B9FF" : "#154C8A",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M22 9l-10-4l-10 4l10 4l10-4v6"/><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"/>`,
+    },
+    {
+      // KIIFB Hospital / Health
+      id: "icon-kiifb-hospital",
+      bg: isDark ? "#6CE09C" : "#165B33",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M12 5v14M5 12h14" stroke-width="3.2"/>`,
+    },
+    {
+      // KIIFB Road / Bridge
+      id: "icon-kiifb-road",
+      bg: isDark ? "#F28466" : "#B84A27",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M4 19l4-14M16 5l4 14M12 8v-2M12 13v-2M12 18v-2"/>`,
+    },
+    {
+      // KIIFB Water / KWA / Irrigation
+      id: "icon-kiifb-water",
+      bg: isDark ? "#5EE2E8" : "#0E7C7B",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M12 4C12 4 6.5 10.5 6.5 14.3a5.5 5.5 0 0 0 11 0C17.5 10.5 12 4 12 4Z"/>`,
+    },
+    {
+      // KIIFB Power / KSEB
+      id: "icon-kiifb-power",
+      bg: isDark ? "#E6C96E" : "#8A6500",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M13 3l-8 10h7l-1 8l8-10h-7z" fill="${fg}" stroke="none"/>`,
+    },
+    {
+      // KIIFB General Civic Building
+      id: "icon-kiifb-infra",
+      bg: isDark ? "#74B9FF" : "#2D5A7B",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M3 21h18M5 21V9l7-4l7 4v12M9 21v-5h6v5"/>`,
+    },
+    {
+      id: "icon-kiifb-completed",
+      bg: isDark ? "#6CE09C" : "#165B33",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M5 12l5 5l10-10" stroke-width="3"/>`,
+    },
+    {
+      id: "icon-kiifb-stalled",
+      bg: isDark ? "#F28466" : "#8E3B23",
+      ring,
+      fg,
+      shape: "circle",
+      glyph: `<path d="M9 6v12M15 6v12" stroke-width="3"/>`,
+    },
+    {
+      id: "icon-focus-pin",
+      bg: isDark ? "#EF8362" : "#B84A27",
+      ring,
+      fg: "#FFFFFF",
+      shape: "pin",
+      glyph: `<circle cx="12" cy="10" r="4" fill="#FFFFFF" stroke="none"/>`,
+    },
+  ];
+}
+
+/**
+ * Creates a GPU-accelerated pulsing MapLibre StyleImageInterface icon for live beacons
+ * (Mullaperiyar Dam Watch & Active Kerala Pooram/Fireworks Venues).
+ */
+function createAnimatedBeaconImage(
+  map: MapLibreMap,
+  opts: { primary: string; ring: string; glyphType: "dam-watch" | "fireworks"; periodMs: number },
+): StyleImageInterface {
+  const size = 96;
+  const reducedMotion =
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const image: StyleImageInterface & { context?: CanvasRenderingContext2D | null } = {
+    width: size,
+    height: size,
+    data: new Uint8Array(size * size * 4),
+
+    onAdd() {
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      this.context = canvas.getContext("2d", { willReadFrequently: true });
+    },
+
+    render() {
+      const ctx = this.context;
+      if (!ctx) return false;
+      const t = reducedMotion ? 0.35 : (performance.now() % opts.periodMs) / opts.periodMs;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const cx = size / 2;
+      const cy = size / 2;
+
+      ctx.clearRect(0, 0, size, size);
+
+      // Expanding organic sonar/spark pulse ring
+      const outerR = 19 + eased * 25;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.fillStyle = opts.primary;
+      ctx.globalAlpha = Math.max(0, (1 - t) * 0.28);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = opts.primary;
+      ctx.globalAlpha = Math.max(0, (1 - t) * 0.8);
+      ctx.stroke();
+
+      // Solid core badge
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fillStyle = opts.primary;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = opts.ring;
+      ctx.stroke();
+
+      // Crisp inner OSIB-style vector emblem
+      ctx.strokeStyle = "#FFFFFF";
+      ctx.fillStyle = "#FFFFFF";
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      if (opts.glyphType === "dam-watch") {
+        // Wave + dam crest mark
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy + 5);
+        ctx.lineTo(cx - 5, cy - 6);
+        ctx.lineTo(cx + 5, cy - 6);
+        ctx.lineTo(cx + 8, cy + 5);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy + 1);
+        ctx.quadraticCurveTo(cx - 3.5, cy - 2, cx, cy + 1);
+        ctx.quadraticCurveTo(cx + 3.5, cy + 4, cx + 7, cy + 1);
+        ctx.stroke();
+      } else {
+        // Architectural Statutory Devaswom / Civic Institution pillared roof emblem (zero AI sparkle stars)
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy - 2);
+        ctx.lineTo(cx, cy - 8);
+        ctx.lineTo(cx + 8, cy - 2);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 6, cy - 2);
+        ctx.lineTo(cx - 6, cy + 6);
+        ctx.moveTo(cx, cy - 2);
+        ctx.lineTo(cx, cy + 6);
+        ctx.moveTo(cx + 6, cy - 2);
+        ctx.lineTo(cx + 6, cy + 6);
+        ctx.moveTo(cx - 8.5, cy + 6.5);
+        ctx.lineTo(cx + 8.5, cy + 6.5);
+        ctx.stroke();
+      }
+
+      this.data = ctx.getImageData(0, 0, size, size).data;
+      if (!reducedMotion) {
+        map.triggerRepaint();
+      }
+      return true;
+    },
+  };
+  return image;
+}
+
+function loadSvgImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image(72, 72);
+    img.onload = () => resolve(img);
+    img.onerror = (err) => reject(err);
+    img.src = dataUrl;
+  });
+}
+
+export async function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): Promise<void> {
+  const isDark = theme === "tactical";
+  const ring = isDark ? "#090F15" : "#FFFFFF";
+
+  // 1. Register GPU-animated WebGL beacons (Mullaperiyar Watch & Pooram/Festivals)
+  const animBeacons: Array<{ id: MapIconId; spec: StyleImageInterface }> = [
+    {
+      id: "icon-mullaperiyar-anim",
+      spec: createAnimatedBeaconImage(map, {
+        primary: isDark ? "#F5AE52" : "#B84A27",
+        ring,
+        glyphType: "dam-watch",
+        periodMs: 1800,
+      }),
+    },
+    {
+      id: "icon-festival-anim",
+      spec: createAnimatedBeaconImage(map, {
+        primary: isDark ? "#E6C96E" : "#A66300",
+        ring,
+        glyphType: "fireworks",
+        periodMs: 2400,
+      }),
+    },
+  ];
+  for (const b of animBeacons) {
+    if (map.hasImage(b.id)) map.removeImage(b.id);
+    map.addImage(b.id, b.spec, { pixelRatio: 2 });
+  }
+
+  // 2. Register crisp static HiDPI OSIB-inspired vector icons
+  const specs = getStaticSpecs(theme);
+  await Promise.all(
+    specs.map(async (spec) => {
+      try {
+        const img = await loadSvgImage(buildSvgDataUrl(spec));
+        if (map.hasImage(spec.id)) {
+          map.removeImage(spec.id);
+        }
+        map.addImage(spec.id, img, { pixelRatio: 2 });
+      } catch {
+        // Non-fatal fallback
+      }
+    }),
+  );
+}
+
+/**
+ * Renders crisp HarfBuzz-shaped Malayalam (or English) map label sprites via browser 2D Canvas
+ * so complex Malayalam conjuncts & atomic chillus render cleanly in WebGL (bypassing PBF glyph gaps).
+ */
+export function registerDistrictLabelSprites(
+  map: MapLibreMap,
+  districts: DistrictMeta[],
+  theme: ThemeMode,
+): void {
+  const isDark = theme === "tactical";
+  const fg = isDark ? "#EEF4F9" : "#12242A";
+  const halo = isDark ? "rgba(9, 15, 21, 0.94)" : "rgba(251, 252, 249, 0.96)";
+
+  for (const d of districts) {
+    for (const [suffix, text, font] of [
+      ["ml", d.name_ml, '600 26px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'],
+      ["en", d.name, '600 24px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],
+    ] as const) {
+      const id = `dist-lbl-${suffix}-${d.lsgd_id}`;
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      ctx.font = font;
+      const metrics = ctx.measureText(text);
+      const padX = 16;
+      const w = Math.max(64, Math.ceil(metrics.width) + padX * 2);
+      const h = 48;
+      canvas.width = w;
+      canvas.height = h;
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = halo;
+      ctx.strokeText(text, w / 2, h / 2);
+      ctx.fillStyle = fg;
+      ctx.fillText(text, w / 2, h / 2);
+      const imgData = ctx.getImageData(0, 0, w, h);
+      if (map.hasImage(id)) map.removeImage(id);
+      map.addImage(id, imgData, { pixelRatio: 2 });
+    }
+  }
+}

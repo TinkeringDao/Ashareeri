@@ -1,0 +1,48 @@
+name: Bug Report
+description: Report a broken map layer, search miss, UI glitch, or Malayalam text issue so maintainers can review and fix it.
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve **Ashareeri**.
+        **Privacy rule (DPDP Act 2023):** Never paste personal mobile numbers, Aadhaar numbers, private home numbers, or personal emails into a public GitHub issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly in plain English or Malayalam.
+      placeholder: Example — Searching "Mundakkal" did not show Ward 43, or satellite view missed street labels.
+    validations:
+      required: true
+  - type: input
+    id: location_context
+    attributes:
+      label: Affected Ward / Street / Layer / Coordinates (optional)
+      placeholder: Example — Ward 43 Kollam (8.8710°N, 76.6045°E), PWD Roads layer
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Map / Layers / Icons
+        - Search & Geocoding (Wards / Streets)
+        - Layman Inspector / RTI Drawer
+        - Malayalam Translation / Orthography
+        - Satellite / 3D Terrain / Globe
+        - Data Sync / Upstream Portal Link
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce & Browser/Device
+      placeholder: 1. Open map... 2. Click... (Browser + Desktop/Mobile)
+  - type: checkboxes
+    id: pii_check
+    attributes:
+      label: Privacy & Neutrality Confirmation
+      options:
+        - label: I confirm this report contains zero citizen PII (no personal phone numbers, Aadhaar, or private emails).
+          required: true

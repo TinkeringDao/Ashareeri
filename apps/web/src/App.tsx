@@ -1,0 +1,811 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Globe, IndianRupee, Languages, Map as MapIcon, Moon, Mountain, Satellite, Sun } from "lucide-react";
+import { CivicAlmanac } from "./components/CivicAlmanac";
+import { CivicInspector } from "./components/CivicInspector";
+import { LayerRail } from "./components/LayerRail";
+import { normalizeProjectStatus } from "./lib/formatters";
+import { COPY } from "./lib/i18n";
+import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
+import { AshareeriMapEngine } from "./lib/mapEngine";
+import { keralaPhoneticKey, normalizeMalayalamChillus, normalizeSearchText } from "./lib/plainLanguage";
+import type {
+  BasemapMode,
+  CivicChangeEntry,
+  Language,
+  LayerId,
+  LsgiIndexItem,
+  ReverseAddress,
+  SearchHit,
+  SelectedEntity,
+  StateSummary,
+  TalukIndexItem,
+  ThemeMode,
+  WardIndexRow,
+} from "./lib/types";
+
+const INITIAL_LAYERS: Record<LayerId, boolean> = {
+  "rain-radar": true,
+  "live-flights": true,
+  airports: true,
+  maritime: true,
+  seamarks: false,
+  ksrtc: true,
+  lsgi: true,
+  taluks: false,
+  nilaavu: false,
+  "pwd-roads": true,
+  "nhai-highways": true,
+  "kiifb-corridors": true,
+  "kiifb-projects": true,
+  "public-industry": true,
+  universities: true,
+  ecology: true,
+  festivals: true,
+  "ai-cameras": true,
+  dams: true,
+  landslides: false,
+};
+
+type PointFC = {
+  features: Array<{ properties: Record<string, unknown>; geometry: { coordinates: [number, number] } }>;
+};
+
+type LineFC = {
+  features: Array<{ properties: Record<string, unknown>; geometry: { coordinates: Array<[number, number]> } }>;
+};
+
+export function App() {
+  const mapHostRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<AshareeriMapEngine | null>(null);
+
+  const [theme, setTheme] = useState<ThemeMode>("daylight");
+  const [basemap, setBasemap] = useState<BasemapMode>("vector");
+  const [globe, setGlobe] = useState(false);
+  const [terrain, setTerrain] = useState(false);
+  const [lang, setLang] = useState<Language>("en");
+  const [almanacOpen, setAlmanacOpen] = useState(false);
+  const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(INITIAL_LAYERS);
+
+  const [summary, setSummary] = useState<StateSummary | null>(null);
+  const [changelog, setChangelog] = useState<CivicChangeEntry[]>([]);
+  const [searchCorpus, setSearchCorpus] = useState<SearchHit[]>([]);
+  const [festivalHits, setFestivalHits] = useState<SearchHit[]>([]);
+  const [damHits, setDamHits] = useState<SearchHit[]>([]);
+  const [selected, setSelected] = useState<SelectedEntity | null>(null);
+  const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
+
+  const t = COPY[lang];
+  const kollavarsham = useMemo(() => toKollavarsham(new Date()), []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
+  }, [theme]);
+
+  // Load verified Kerala public-data manifests & build instant 25,000+ record phonetic search index
+  useEffect(() => {
+    let active = true;
+    const safeJson = <T,>(url: string, fallback: T): Promise<T> =>
+      fetch(url)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : fallback))
+        .catch(() => fallback);
+
+    Promise.all([
+      fetch("/data/state-summary.json").then((r) => r.json() as Promise<StateSummary>),
+      safeJson<CivicChangeEntry[]>("/data/changelog.json", []),
+      safeJson<LsgiIndexItem[]>("/data/lsgi-index.json", []),
+      safeJson<TalukIndexItem[]>("/data/taluks-index.json", []),
+      safeJson<WardIndexRow[]>("/data/wards-index.json", []),
+      safeJson<PointFC>("/data/airports.geojson", { features: [] }),
+      safeJson<PointFC>("/data/maritime.geojson", { features: [] }),
+      safeJson<PointFC>("/data/ksrtc-hubs.geojson", { features: [] }),
+      safeJson<PointFC>("/data/public-industry.geojson", { features: [] }),
+      safeJson<LineFC>("/data/nhai-highways.geojson", { features: [] }),
+      safeJson<PointFC>("/data/universities.geojson", { features: [] }),
+      safeJson<PointFC>("/data/ecology.geojson", { features: [] }),
+      safeJson<PointFC>("/data/festivals.geojson", { features: [] }),
+      safeJson<PointFC>("/data/kiifb-projects.geojson", { features: [] }),
+      safeJson<PointFC>("/data/ai-cameras.geojson", { features: [] }),
+      safeJson<PointFC>("/data/dams.geojson", { features: [] }),
+    ])
+      .then(([sum, changes, lsgis, taluks, wards, airports, maritime, ksrtcHubs, pubInd, nhai, univs, eco, fests, kiifb, cams, dams]) => {
+        if (!active) return;
+        setSummary(sum);
+        setChangelog(changes);
+        const hits: SearchHit[] = [];
+
+        const pushHit = (hit: SearchHit) => {
+          hit.searchNorm = normalizeSearchText(`${hit.title} ${hit.subtitle}`);
+          hit.searchPhonetic = keralaPhoneticKey(hit.title);
+          hits.push(hit);
+        };
+
+        for (const d of sum.districts) {
+          pushHit({
+            id: `dist-${d.lsgd_id}`,
+            title: `${d.name} (${d.name_ml})`,
+            subtitle: `District, LGD ${d.lgd_code}, Nilaavu LED ${d.nilaavu_pct}%`,
+            kind: "district",
+            lon: d.lon,
+            lat: d.lat,
+            zoom: 10.4,
+          });
+        }
+
+        for (const tk of taluks) {
+          pushHit({
+            id: tk.id,
+            title: `${tk.name} Taluk`,
+            subtitle: `Revenue Taluk, ${tk.district} District`,
+            kind: "taluk",
+            lon: tk.lon,
+            lat: tk.lat,
+            zoom: 11.4,
+            payload: {
+              kind: "taluk",
+              id: tk.id,
+              name: tk.name,
+              district: tk.district,
+              lon: tk.lon,
+              lat: tk.lat,
+            },
+          });
+        }
+
+        for (const l of lsgis) {
+          const mlClean = normalizeMalayalamChillus(l.name_ml);
+          pushHit({
+            id: l.id,
+            title: mlClean ? `${l.name} (${mlClean})` : l.name,
+            subtitle: `${l.lsg_type}, ${l.district}`,
+            kind: "lsgi",
+            lon: l.lon,
+            lat: l.lat,
+            zoom: 12.6,
+            payload: {
+              kind: "lsgi",
+              id: l.id,
+              name: l.name,
+              nameMl: mlClean,
+              district: l.district,
+              lsgType: l.lsg_type,
+              wikidata: l.wikidata,
+              lon: l.lon,
+              lat: l.lat,
+            },
+          });
+        }
+
+        for (const w of wards) {
+          const mlClean = normalizeMalayalamChillus(w.ml);
+          pushHit({
+            id: w.id,
+            title: mlClean ? `${w.n} (${mlClean})` : w.n,
+            subtitle: `Ward ${w.w}, ${w.l} (${w.t}), ${w.d}`,
+            kind: "ward",
+            lon: w.x,
+            lat: w.y,
+            zoom: 15.2,
+            payload: {
+              kind: "ward",
+              id: w.id,
+              wardNo: w.w,
+              wardName: w.n,
+              wardNameMl: mlClean,
+              lsgiName: w.l,
+              lsgType: w.t,
+              district: w.d,
+              lbCode: w.c,
+              lon: w.x,
+              lat: w.y,
+            },
+          });
+        }
+
+        for (const f of airports.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: `${String(p.name ?? "")} (${String(p.iata ?? "")})`,
+            subtitle: `${String(p.category ?? "Airport")}, ${String(p.district ?? "")}`,
+            kind: "airport",
+            lon,
+            lat,
+            zoom: 13.5,
+            payload: {
+              kind: "airport",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "Kerala Airport"),
+              nameMl: mlClean,
+              iata: String(p.iata ?? ""),
+              icao: String(p.icao ?? ""),
+              category: String(p.category ?? "Airport"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://www.aai.aero/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of maritime.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "Maritime")}, ${String(p.district ?? "")}`,
+            kind: "maritime",
+            lon,
+            lat,
+            zoom: 14.4,
+            payload: {
+              kind: "maritime",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "Maritime Hub"),
+              nameMl: mlClean,
+              subKind: (p.kind_sub as "port" | "harbour" | "water-metro" | "jetty") ?? "jetty",
+              category: String(p.category ?? "Maritime"),
+              authority: String(p.authority ?? "Kerala Maritime Board"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://keralamaritimeboard.org/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of ksrtcHubs.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `KSRTC Bus Terminal, ${String(p.district ?? "")}`,
+            kind: "ksrtc",
+            lon,
+            lat,
+            zoom: 14.5,
+            payload: {
+              kind: "ksrtc",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "KSRTC Terminal"),
+              nameMl: mlClean,
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              stopsTotal: Number(p.stops_total ?? 463),
+              routesTotal: Number(p.routes_total ?? 24944),
+              sourceUrl: String(p.source_url ?? "https://onlineksrtcswift.com/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of pubInd.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "Public Facility")}, ${String(p.district ?? "")}`,
+            kind: "public-industry",
+            lon,
+            lat,
+            zoom: 14.2,
+            payload: {
+              kind: "public-industry",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "Public Facility"),
+              nameMl: mlClean,
+              subKind: (p.kind_sub as "waste" | "psu-factory" | "industrial-park" | "solar-farm") ?? "psu-factory",
+              category: String(p.category ?? "Public Facility"),
+              authority: String(p.authority ?? "Government of Kerala"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://spb.kerala.gov.in/economic-review/ER2024/43.php?pid=43"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of nhai.features) {
+          const p = f.properties;
+          const pts = f.geometry.coordinates;
+          const mid = pts[Math.floor(pts.length / 2)] ?? [76.27, 10.45];
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: String(p.name ?? "National Highway"),
+            subtitle: `${String(p.route_code ?? "NHAI")} · ${String(p.authority ?? "NHAI")}`,
+            kind: "nhai-highway",
+            lon: mid[0],
+            lat: mid[1],
+            zoom: 9.2,
+            payload: {
+              kind: "nhai-highway",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "National Highway"),
+              nameMl: mlClean,
+              routeCode: String(p.route_code ?? "NH-66"),
+              authority: String(p.authority ?? "NHAI (MoRTH)"),
+              district: String(p.district ?? "Kerala"),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://nhai.gov.in/"),
+              lon: mid[0],
+              lat: mid[1],
+            },
+          });
+        }
+
+        for (const f of univs.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "University")}, ${String(p.district ?? "")}`,
+            kind: "university",
+            lon,
+            lat,
+            zoom: 14.2,
+            payload: {
+              kind: "university",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? ""),
+              nameMl: mlClean,
+              category: String(p.category ?? "University"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://highereducation.kerala.gov.in/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of eco.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "Ecology")}, ${String(p.district ?? "")}`,
+            kind: "ecology",
+            lon,
+            lat,
+            zoom: 14.0,
+            payload: {
+              kind: "ecology",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? ""),
+              nameMl: mlClean,
+              category: String(p.category ?? "Ecology"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://keralasoils.gov.in/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        const fList: SearchHit[] = [];
+        for (const f of fests.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const fHit: SearchHit = {
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            subtitle: `${String(p.schedule ?? "")}, ${String(p.district ?? "")}`,
+            kind: "festival",
+            lon,
+            lat,
+            zoom: 14.2,
+            payload: {
+              kind: "festival",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? ""),
+              nameMl: mlClean,
+              category: String(p.category ?? "Festival"),
+              district: String(p.district ?? ""),
+              schedule: String(p.schedule ?? ""),
+              status: String(p.status ?? ""),
+              hasFireworks: Boolean(p.has_fireworks),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://www.keralatourism.org/"),
+              lon,
+              lat,
+            },
+          };
+          pushHit(fHit);
+          fList.push(fHit);
+        }
+        setFestivalHits(fList);
+
+        for (const f of kiifb.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const statusRaw = String(p.status_raw ?? "Approved");
+          pushHit({
+            id: String(p.id ?? ""),
+            title: String(p.name ?? ""),
+            subtitle: `${String(p.department ?? "KIIFB")}, ${String(p.district ?? "")}`,
+            kind: "kiifb-project",
+            lon,
+            lat,
+            zoom: 15.0,
+            payload: {
+              kind: "kiifb-project",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "KIIFB Project"),
+              department: String(p.department ?? ""),
+              sector: (p.sector as "school" | "hospital" | "road" | "water" | "power" | "infra") ?? "infra",
+              district: String(p.district ?? ""),
+              lac: String(p.lac ?? ""),
+              spv: String(p.spv ?? ""),
+              amountCr: p.amount_cr !== undefined && p.amount_cr !== null ? Number(p.amount_cr) : null,
+              expenditureCr: p.expenditure_cr !== undefined && p.expenditure_cr !== null ? Number(p.expenditure_cr) : null,
+              statusRaw,
+              statusKey: normalizeProjectStatus(statusRaw),
+              sourceUrl: String(p.source_url ?? "https://gis.kiifb.org/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of cams.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          pushHit({
+            id: String(p.id ?? ""),
+            title: String(p.location ?? p.id ?? ""),
+            subtitle: `Safe Kerala AI Camera, ${String(p.district ?? "")}`,
+            kind: "ai-camera",
+            lon,
+            lat,
+            zoom: 15.8,
+            payload: {
+              kind: "ai-camera",
+              id: String(p.id ?? ""),
+              location: String(p.location ?? p.id ?? ""),
+              district: String(p.district ?? ""),
+              camType: String(p.cam_type ?? "AICS"),
+              sourceUrl: String(p.source_url ?? "https://mvd.kerala.gov.in/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        const dList: SearchHit[] = [];
+        for (const f of dams.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const pct = p.storage_pct !== undefined && p.storage_pct !== null ? Number(p.storage_pct) : null;
+          const dHit: SearchHit = {
+            id: String(p.id ?? ""),
+            title: String(p.name ?? ""),
+            subtitle: `${String(p.district ?? "")}${pct !== null ? ` · ${pct}% full` : ""} (${String(p.source ?? "KSDMA")})`,
+            kind: "dam",
+            lon,
+            lat,
+            zoom: 12.6,
+            payload: {
+              kind: "dam",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "Kerala Dam"),
+              district: String(p.district ?? ""),
+              source: String(p.source ?? "KSEB"),
+              isMullaperiyar: Boolean(p.is_mullaperiyar),
+              storagePct: pct,
+              waterLevel: p.water_level !== undefined && p.water_level !== null ? Number(p.water_level) : null,
+              frl: p.frl !== undefined && p.frl !== null ? Number(p.frl) : null,
+              alert: String(p.alert ?? "Normal"),
+              date: String(p.date ?? ""),
+              remarks: String(p.remarks ?? ""),
+              sourceUrl: String(p.source_url ?? "https://sdma.kerala.gov.in/dam-water-level/"),
+              lon,
+              lat,
+            },
+          };
+          pushHit(dHit);
+          dList.push(dHit);
+        }
+        setDamHits(dList);
+        setSearchCorpus(hits);
+      })
+      .catch(() => {
+        // Non-fatal if static data not synced yet
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapHostRef.current || !summary || engineRef.current) return;
+    const engine = new AshareeriMapEngine({
+      container: mapHostRef.current,
+      theme,
+      basemap,
+      lang,
+      globe,
+      terrain,
+      visibleLayers,
+      districts: summary.districts,
+      callbacks: {
+        onSelect: (entity) => {
+          setAlmanacOpen(false);
+          setSelected(entity);
+        },
+        onBlankClick: (lon, lat) => {
+          setAlmanacOpen(false);
+          fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`)
+            .then((r) => (r.ok ? (r.json() as Promise<ReverseAddress>) : ({ available: false } as ReverseAddress)))
+            .then((rev: ReverseAddress) => {
+              if (!rev.available || !rev.displayName) return;
+              const name =
+                [rev.houseNumber, rev.street].filter(Boolean).join(" ") ||
+                rev.locality ||
+                rev.displayName.split(",")[0] ||
+                "Kerala Street";
+              setSelected({
+                kind: "place",
+                id: `rev-${lat.toFixed(4)}-${lon.toFixed(4)}`,
+                name,
+                displayName: rev.displayName,
+                category: rev.street ? "street" : "locality",
+                street: rev.street ?? "",
+                houseNumber: rev.houseNumber ?? "",
+                postcode: rev.postcode ?? "",
+                district: rev.district ?? "",
+                localBody: rev.locality ?? "",
+                lon,
+                lat,
+              });
+            })
+            .catch(() => {
+              // ignore reverse geocode network error
+            });
+        },
+        onCursorMove: (coords) => setCursor(coords),
+      },
+    });
+    engineRef.current = engine;
+    return () => {
+      engine.destroy();
+      engineRef.current = null;
+    };
+    // Mount once after summary arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary]);
+
+  useEffect(() => {
+    engineRef.current?.setThemeAndBasemap(theme, basemap);
+  }, [theme, basemap]);
+
+  useEffect(() => {
+    engineRef.current?.setLanguage(lang);
+  }, [lang]);
+
+  useEffect(() => {
+    engineRef.current?.setGlobe(globe);
+  }, [globe]);
+
+  useEffect(() => {
+    engineRef.current?.setTerrain(terrain);
+  }, [terrain]);
+
+  const handleToggleLayer = useCallback((id: LayerId) => {
+    setVisibleLayers((prev) => {
+      const next = !prev[id];
+      engineRef.current?.setLayerVisibility(id, next);
+      return { ...prev, [id]: next };
+    });
+  }, []);
+
+  const handleSelectHit = useCallback(
+    (hit: SearchHit) => {
+      setAlmanacOpen(false);
+      // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure Dams layer is ON
+      const resolvedHit =
+        !hit.payload && (hit.id === "Mullaperiyar" || hit.id === "mullaperiyar-watch")
+          ? damHits.find((d) => d.id === "mullaperiyar-watch") ?? hit
+          : hit;
+
+      if (resolvedHit.payload?.kind === "dam" && !visibleLayers.dams) {
+        setVisibleLayers((prev) => ({ ...prev, dams: true }));
+        engineRef.current?.setLayerVisibility("dams", true);
+      }
+
+      engineRef.current?.setFocusMarker(resolvedHit.lon, resolvedHit.lat, resolvedHit.title);
+      engineRef.current?.flyTo(resolvedHit.lon, resolvedHit.lat, resolvedHit.zoom);
+      if (resolvedHit.payload) setSelected(resolvedHit.payload);
+    },
+    [damHits, visibleLayers.dams],
+  );
+
+  const handleResetView = useCallback(() => {
+    engineRef.current?.resetView();
+    setSelected(null);
+  }, []);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      {/* 100% Edge-to-Edge Full-Bleed MapLibre GL JS v5 Canvas */}
+      <main className="relative h-full w-full">
+        <div ref={mapHostRef} className="h-full w-full" />
+
+        {theme === "tactical" && (
+          <div className="tactical-reticle" aria-hidden="true">
+            <svg width="64" height="64" viewBox="0 0 64 64" fill="none">
+              <circle cx="32" cy="32" r="20" stroke="#38D4DE" strokeWidth="1" strokeDasharray="3 4" />
+              <line x1="32" y1="4" x2="32" y2="16" stroke="#38D4DE" strokeWidth="1" />
+              <line x1="32" y1="48" x2="32" y2="60" stroke="#38D4DE" strokeWidth="1" />
+              <line x1="4" y1="32" x2="16" y2="32" stroke="#38D4DE" strokeWidth="1" />
+              <line x1="48" y1="32" x2="60" y2="32" stroke="#38D4DE" strokeWidth="1" />
+            </svg>
+          </div>
+        )}
+      </main>
+
+      {/* Top-Left Unified Brand, Universal Search & Collapsible Layers Dock */}
+      <LayerRail
+        lang={lang}
+        summary={summary}
+        searchCorpus={searchCorpus}
+        visibleLayers={visibleLayers}
+        onToggleLayer={handleToggleLayer}
+        onSelectHit={handleSelectHit}
+        onResetView={handleResetView}
+      />
+
+      {/* Top-Right Single Unified Instrument Dock (Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
+      <nav
+        aria-label="Map view and almanac controls"
+        className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
+      >
+        {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => {
+            setAlmanacOpen((v) => !v);
+            if (!almanacOpen) setSelected(null);
+          }}
+          aria-pressed={almanacOpen}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            almanacOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <IndianRupee className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">
+            {lang === "ml"
+              ? `ബജറ്റ് · ${kollavarsham.monthMl} ${kollavarsham.day}`
+              : `Taxpayer Budget · ${kollavarsham.monthEn} ${kollavarsham.day}`}
+          </span>
+        </button>
+
+        {/* Map vs Hybrid Satellite (with crisp street labels) */}
+        <button
+          type="button"
+          onClick={() => setBasemap((b) => (b === "vector" ? "satellite" : "vector"))}
+          aria-pressed={basemap === "satellite"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            basemap === "satellite"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          {basemap === "vector" ? <Satellite className="h-3.5 w-3.5" /> : <MapIcon className="h-3.5 w-3.5" />}
+          <span className="hidden md:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
+        </button>
+
+        {/* Western Ghats 3D Terrain */}
+        <button
+          type="button"
+          onClick={() => setTerrain((v) => !v)}
+          aria-pressed={terrain}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            terrain
+              ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Mountain className="h-3.5 w-3.5" />
+          <span className="hidden xl:inline">{t.terrain}</span>
+        </button>
+
+        {/* 3D Globe */}
+        <button
+          type="button"
+          onClick={() => setGlobe((g) => !g)}
+          aria-pressed={globe}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            globe
+              ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5" />
+        </button>
+
+        {/* Civic Daylight <-> Tactical OSINT */}
+        <button
+          type="button"
+          onClick={() => setTheme((prev) => (prev === "daylight" ? "tactical" : "daylight"))}
+          aria-label={theme === "daylight" ? t.tactical : t.daylight}
+          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+        >
+          {theme === "daylight" ? (
+            <Moon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          ) : (
+            <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          )}
+        </button>
+
+        {/* Bilingual EN / മലയാളം (updates BOTH UI and Map Labels!) */}
+        <button
+          type="button"
+          onClick={() => setLang((l) => (l === "en" ? "ml" : "en"))}
+          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-3 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+        >
+          <Languages className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <span>{lang === "en" ? "മലയാളം" : "EN"}</span>
+        </button>
+      </nav>
+
+      {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
+      <CivicAlmanac
+        open={almanacOpen}
+        lang={lang}
+        summary={summary}
+        changelog={changelog}
+        festivals={festivalHits}
+        dams={damHits}
+        cursor={cursor}
+        onClose={() => setAlmanacOpen(false)}
+        onJumpTo={handleSelectHit}
+      />
+
+      {/* Right Contextual Editorial Dossier */}
+      {!almanacOpen && (
+        <CivicInspector
+          entity={selected}
+          summary={summary}
+          lang={lang}
+          onClose={() => {
+            setSelected(null);
+            engineRef.current?.clearFocusMarker();
+          }}
+        />
+      )}
+
+      {/* Quiet Bottom-Left Coordinate & Last-Refreshed Whisper Pill */}
+      <div className="atlas-float fixed bottom-3 left-3 z-20 flex h-[26px] items-center gap-2.5 rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
+        <span className="tabular-nums font-medium text-[var(--ink-primary)]">
+          {cursor.lat.toFixed(4)}°N {cursor.lon.toFixed(4)}°E
+        </span>
+        <span className="tabular-nums text-[var(--ink-muted)]">z{cursor.zoom.toFixed(1)}</span>
+        {summary?.retrieved_at && (
+          <span className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] sm:inline">
+            Refreshed {formatLastRefreshed(summary.retrieved_at)}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,58 @@
+name: Sync Kerala Public Civic Feeds & Change-Log
+
+on:
+  schedule:
+    # Runs every 6 hours to detect upstream changes in KIIFB, Dams, and public directories
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync-and-verify:
+    name: sync-and-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Run public open-data sync & automated diff changelog
+        run: python3 scripts/sync_phase1_data.py
+
+      - name: Enforce zero-PII DPDP Act 2023 audit on synced public JSONs
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          data_dir = pathlib.Path("apps/web/public/data")
+          phone_re = re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)")
+          hits = []
+          for p in data_dir.glob("*.json*"):
+              if p.name == "state-summary.json":
+                  # Ignore official statutory helpline numbers like KSEB WhatsApp 9496001912
+                  text = p.read_text(encoding="utf-8", errors="replace").replace("9496001912", "")
+              else:
+                  text = p.read_text(encoding="utf-8", errors="replace")
+              if phone_re.search(text):
+                  hits.append(p.name)
+          if hits:
+              print("PII audit failed on:", hits)
+              sys.exit(1)
+          print("DPDP Act 2023 zero-PII check passed across all synced snapshots.")
+          PY
+
+      - name: Upload refreshed public civic snapshot artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ashareeri-civic-data-snapshot
+          path: apps/web/public/data/
+          retention-days: 7

@@ -1,0 +1,854 @@
+import { formatCount, formatInrFromCrores, STATUS_EXPLAINERS } from "./formatters";
+import type { DistrictMeta, Language, LiveMarineTelemetry, LiveTelemetry, SearchHit, SelectedEntity } from "./types";
+
+/**
+ * Normalize legacy Malayalam ZWJ chillu encodings (e.g. ല്\u200d -> ൽ) into modern
+ * atomic Unicode chillus so official government tables match user Malayalam input.
+ */
+export function normalizeMalayalamChillus(input: string): string {
+  return input
+    .replace(/\u0D23\u0D4D\u200D/g, "ൺ")
+    .replace(/\u0D28\u0D4D\u200D/g, "ൻ")
+    .replace(/\u0D30\u0D4D\u200D/g, "ർ")
+    .replace(/\u0D32\u0D4D\u200D/g, "ൽ")
+    .replace(/\u0D33\u0D4D\u200D/g, "ൾ")
+    .replace(/\u200C|\u200D/g, "")
+    .trim();
+}
+
+/**
+ * Produces a Manglish-tolerant phonetic key for Kerala place names.
+ * Example: "Mundakkal", "Mundekkal", "Mundackal", and "Mundakal" all map to "mndkl",
+ * bridging official Delimitation spellings with everyday Kerala spellings.
+ */
+export function keralaPhoneticKey(input: string): string {
+  const clean = normalizeMalayalamChillus(input)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0D00-\u0D7F\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const latinPart = clean
+    .replace(/[\u0D00-\u0D7F]+/g, " ")
+    .replace(/ck/g, "k")
+    .replace(/zh/g, "l")
+    .replace(/th/g, "t")
+    .replace(/dh/g, "d")
+    .replace(/ph/g, "f")
+    .replace(/bh/g, "b")
+    .replace(/gh/g, "g")
+    .replace(/kh/g, "k")
+    .replace(/ch/g, "c")
+    .replace(/sh/g, "s")
+    .replace(/([a-z])\1+/g, "$1")
+    .replace(/[aeiouy]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const mlPart = clean
+    .replace(/[a-z0-9]+/g, " ")
+    .replace(/യ്ക്ക/g, "ക്ക")
+    .replace(/യ്ക/g, "ക")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return [latinPart, mlPart].filter(Boolean).join(" ").trim();
+}
+
+export function normalizeSearchText(input: string): string {
+  return normalizeMalayalamChillus(input).toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Ranks local Kerala search hits so exact/prefix matches beat substring matches
+ * and Manglish/Malayalam phonetic variants (Mundakkal <-> Mundekkal) surface cleanly.
+ */
+export function searchKeralaCorpus(corpus: SearchHit[], rawQuery: string, limit = 12): SearchHit[] {
+  const qNorm = normalizeSearchText(rawQuery);
+  if (qNorm.length < 2) return [];
+  const qPhon = keralaPhoneticKey(rawQuery);
+
+  const scored: Array<{ score: number; hit: SearchHit }> = [];
+
+  for (const item of corpus) {
+    const textNorm = item.searchNorm ?? normalizeSearchText(`${item.title} ${item.subtitle}`);
+    const titleNorm = normalizeSearchText(item.title);
+    const textPhon = item.searchPhonetic ?? keralaPhoneticKey(item.title);
+
+    let score = 0;
+    if (titleNorm === qNorm || titleNorm.startsWith(`${qNorm} `)) {
+      score = 100;
+    } else if (titleNorm.startsWith(qNorm)) {
+      score = 88;
+    } else if (titleNorm.includes(qNorm)) {
+      score = 72;
+    } else if (qPhon.length >= 3 && (textPhon === qPhon || textPhon.startsWith(qPhon))) {
+      // Catches Kerala spelling shifts like "Mundakkal" -> "Mundekkal" (Kollam Corp Ward 43)
+      score = 80;
+    } else if (qPhon.length >= 4 && textPhon.includes(qPhon)) {
+      score = 60;
+    } else if (textNorm.includes(qNorm)) {
+      score = 45;
+    }
+
+    if (score > 0) {
+      // Slightly prefer civic administrative units (district, lsgi, ward) over distant substring hits
+      if (item.kind === "district") score += 6;
+      else if (item.kind === "lsgi") score += 4;
+      else if (item.kind === "ward") score += 3;
+      scored.push({ score, hit: item });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.hit.title.localeCompare(b.hit.title));
+  return scored.slice(0, limit).map((s) => s.hit);
+}
+
+const AGENCY_PLAIN_MAP: Record<string, { en: string; ml: string }> = {
+  PWD: {
+    en: "Kerala Public Works Department (State highways, major roads, bridges & public buildings)",
+    ml: "കേരള പൊതുമരാമത്ത് വകുപ്പ് (സംസ്ഥാന പാതകൾ, പ്രധാന റോഡുകൾ, പാലങ്ങൾ, സർക്കാർ കെട്ടിടങ്ങൾ)",
+  },
+  KRFB: {
+    en: "Kerala Road Fund Board (manages major KIIFB-funded road widening & highway upgrades)",
+    ml: "കേരള റോഡ് ഫണ്ട് ബോർഡ് (കിഫ്ബി ധനസഹായമുള്ള പ്രധാന റോഡ് വികസനവും നവീകരണവും)",
+  },
+  KWA: {
+    en: "Kerala Water Authority (drinking water pipelines, treatment plants & public taps)",
+    ml: "കേരള വാട്ടർ അതോറിറ്റി (കുടിവെള്ള പൈപ്പുകളും ജലവിതരണ പദ്ധതികളും)",
+  },
+  KSEB: {
+    en: "Kerala State Electricity Board (power lines, substations, transformers & hydro dams)",
+    ml: "കേരള സംസ്ഥാന വൈദ്യുതി ബോർഡ് (വൈദ്യുതി വിതരണവും ജലവൈദ്യുത പദ്ധതികളും)",
+  },
+  KIIFB: {
+    en: "Kerala Infrastructure Investment Fund Board (State fund financing large roads, schools & hospitals)",
+    ml: "കേരള അടിസ്ഥാന സൗകര്യ നിക്ഷേപ നിധി ബോർഡ് — വലിയ റോഡുകൾ, സ്കൂളുകൾ, ആശുപത്രികൾ എന്നിവയ്ക്ക് പണം നൽകുന്ന സംസ്ഥാന സംവിധാനം",
+  },
+  KITE: {
+    en: "Kerala Infrastructure and Technology for Education (public school smart classrooms & labs)",
+    ml: "കൈറ്റ് (പൊതുവിദ്യാലയങ്ങളിലെ സ്മാർട്ട് ക്ലാസ് മുറികളും ലാബുകളും)",
+  },
+  INKEL: {
+    en: "INKEL Ltd (Kerala government-backed infrastructure implementation agency)",
+    ml: "ഇങ്കൽ (കേരള സർക്കാർ പിന്തുണയുള്ള അടിസ്ഥാന സൗകര്യ നിർമാണ ഏജൻസി)",
+  },
+  KSEBL: {
+    en: "Kerala State Electricity Board Ltd",
+    ml: "കേരള സംസ്ഥാന വൈദ്യുതി ബോർഡ്",
+  },
+  HEALTH: {
+    en: "Kerala Health & Family Welfare Department (Taluk/District hospitals, medical colleges & clinics)",
+    ml: "ആരോഗ്യ വകുപ്പ് (സർക്കാർ ആശുപത്രികൾ, മെഡിക്കൽ കോളേജുകൾ, പ്രാഥമികാരോഗ്യ കേന്ദ്രങ്ങൾ)",
+  },
+  EDUCATION: {
+    en: "General / Higher Education Department (government schools, colleges & laboratories)",
+    ml: "വിദ്യാഭ്യാസ വകുപ്പ് (സർക്കാർ സ്കൂളുകൾ, കോളേജുകൾ, ലാബുകൾ)",
+  },
+  IRRIGATION: {
+    en: "Irrigation Department (canals, check dams, coastal seawalls & flood protection)",
+    ml: "ജലസേചന വകുപ്പ് (കനാലുകൾ, തടയണകൾ, കടൽഭിത്തികൾ, പ്രളയപ്രതിരോധം)",
+  },
+  LSGD: {
+    en: "Local Self Government Department (Panchayats, Municipalities & Corporations)",
+    ml: "തദ്ദേശ സ്വയംഭരണ വകുപ്പ് (പഞ്ചായത്തുകൾ, നഗരസഭകൾ, കോർപറേഷനുകൾ)",
+  },
+};
+
+export function decodeAgency(raw: string, lang: Language): string | null {
+  const upper = raw.toUpperCase();
+  for (const [code, desc] of Object.entries(AGENCY_PLAIN_MAP)) {
+    if (upper.includes(code)) {
+      return lang === "ml" ? desc.ml : desc.en;
+    }
+  }
+  return null;
+}
+
+export interface CitizenBrief {
+  summaryTitle: string;
+  plainHeadline: string;
+  bullets: Array<{ label: string; text: string }>;
+  jargonTerms: Array<{ term: string; meaning: string }>;
+}
+
+/**
+ * Translates raw government registers into layman-friendly, zero-jargon English
+ * and accurate Malayalam explanations before technical details are expanded on demand.
+ */
+export function buildCitizenBrief(
+  entity: SelectedEntity,
+  lang: Language,
+  distMeta: DistrictMeta | null,
+): CitizenBrief {
+  const isMl = lang === "ml";
+  const summaryTitle = isMl ? "ലളിതമായി പറഞ്ഞാൽ" : "In Simple Words";
+
+  if (entity.kind === "aircraft") {
+    const altTxt = entity.onGround
+      ? isMl ? "നിലത്ത് (On Ground)" : "On ground"
+      : entity.altitudeFt !== null
+        ? `${formatCount(entity.altitudeFt)} ft`
+        : "—";
+    const spdTxt = entity.speedKts !== null ? `${entity.speedKts} kts (~${Math.round(entity.speedKts * 1.852)} km/h)` : "—";
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `കേരള ആകാശത്ത് തത്സമയം പറക്കുന്ന വിമാനം: ${entity.callsign}${entity.aircraftType ? ` (${entity.aircraftType})` : ""}.`
+        : `Live aircraft tracked over Kerala airspace: ${entity.callsign}${entity.aircraftType ? ` (${entity.aircraftType})` : ""}.`,
+      bullets: [
+        {
+          label: isMl ? "തത്സമയ ഉയരവും വേഗവും" : "Live altitude, speed & heading",
+          text: isMl
+            ? `ഉയരം: ${altTxt} · വേഗം: ${spdTxt} · ദിശ: ${entity.heading}° (തത്സമയ ADS-B സിഗ്നൽ: ${entity.source}).`
+            : `Altitude: ${altTxt} · Ground speed: ${spdTxt} · Heading: ${entity.heading}° (Live open ADS-B feed: ${entity.source}).`,
+        },
+        {
+          label: isMl ? "വ്യോമയാന നിയന്ത്രണം" : "Airspace oversight",
+          text: isMl
+            ? "എയർപോർട്ട്സ് അതോറിറ്റി ഓഫ് ഇന്ത്യ (AAI) എയർ ട്രാഫിക് കൺട്രോളും ഡി.ജി.സി.എയും (DGCA) ആണ് വ്യോമഗതാഗത സുരക്ഷ നിയന്ത്രിക്കുന്നത്."
+            : "Airspace separation and safety are governed by Airports Authority of India (ATC) and DGCA.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: "ADS-B",
+          meaning: isMl
+            ? "വിമാനങ്ങൾ സ്വയം പ്രക്ഷേപണം ചെയ്യുന്ന തുറന്ന ജി.പി.എസ് ലൊക്കേഷൻ, ഉയരം, വേഗത സിഗ്നൽ."
+            : "Automatic Dependent Surveillance–Broadcast — open GPS position, altitude, and velocity broadcasts from aircraft.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "airport") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${entity.iata} / ${entity.icao}).`
+        : `${entity.name} (${entity.iata} / ${entity.icao}) in ${entity.district} District — ${entity.category}.`,
+      bullets: [
+        {
+          label: isMl ? "വിമാനത്താവള വിവരങ്ങൾ" : "Operations & public governance",
+          text: entity.notes,
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "maritime") {
+    const subLabel =
+      entity.subKind === "water-metro"
+        ? isMl ? "കൊച്ചി വാട്ടർ മെട്രോ ടെർമിനൽ" : "Kochi Water Metro electric ferry terminal"
+        : entity.subKind === "jetty"
+          ? isMl ? "സംസ്ഥാന ജലഗതാഗത ബോട്ട് ജെട്ടി" : "SWTD public backwater boat jetty"
+          : entity.subKind === "harbour"
+            ? isMl ? "മത്സ്യബന്ധന തുറമുഖം" : "Public fishing harbour"
+            : isMl ? "തുറമുഖം" : "Commercial seaport";
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${subLabel}) — ചുമതല: ${entity.authority}.`
+        : `${entity.name} (${subLabel}) in ${entity.district} District — managed by ${entity.authority}.`,
+      bullets: [
+        {
+          label: isMl ? "പ്രവർത്തനവും പൊതു സേവനങ്ങളും" : "Role & coastal activity",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "കപ്പൽ ഗതാഗതവും കടൽ സുരക്ഷയും" : "Live vessel traffic & sea alerts",
+          text: isMl
+            ? "താഴെയുള്ള തത്സമയ തിരമാല-സമുദ്ര താപനില വിവരങ്ങളും ഓപ്പൺസീമാപ്പ് കടൽ അടയാളങ്ങളും ലൈവ് AIS ഷിപ്പ് റഡാർ ലിങ്കുകളും പരിശോധിക്കാം."
+            : "Inspect live Arabian Sea wave height, swell & currents below, switch on Nautical Seamarks, or open live port AIS vessel radar directly.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: "AIS / OpenSeaMap",
+          meaning: isMl
+            ? "കപ്പലുകളുടെ തത്സമയ സ്ഥാനം (AIS) കാണിക്കുന്ന സംവിധാനവും തുറമുഖ/ലൈറ്റ്ഹൗസ് അടയാളങ്ങളും."
+            : "Automatic Identification System for maritime vessel traffic, paired with open nautical seamarks (buoys, lighthouses, harbour approaches).",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "nhai-highway") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `കേന്ദ്ര സർക്കാർ (NHAI / MoRTH) വികസിപ്പിക്കുന്ന ${entity.routeCode} ദേശീയപാത ഇടനാഴിയാണ് ഇത്.`
+        : `Union Government National Highway upgrade corridor (${entity.routeCode}) — ${entity.name}.`,
+      bullets: [
+        {
+          label: isMl ? "പദ്ധതി വിവരങ്ങളും ഫണ്ടിംഗും" : "Upgrade scope & Union-State cost sharing",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "പരാതിയും വിവരാവകാശവും" : "Who to contact & Central RTI",
+          text: isMl
+            ? "ദേശീയപാത അറ്റകുറ്റപ്പണി, ടോൾ നിരക്ക്, സർവീസ് റോഡ് എന്നിവ കേന്ദ്ര NHAI പ്രോജക്ട് ഡയറക്ടറുടെ (PIU) കീഴിലാണ് (ഹെൽപ്‌ലൈൻ 1033; rtionline.gov.in)."
+            : "Maintenance, toll tariffs, service roads, and safety barriers are handled by NHAI Project Implementation Units (Helpline: 1033 · Central RTI: rtionline.gov.in).",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: "NH-66 / NH-544 (Old NH-47)",
+          meaning: isMl
+            ? "പഴയ NH-47, NH-17 പാതകളെ പുനർനാമകരണം ചെയ്ത് ആറുവരിയാക്കുന്ന കേരളത്തിലെ പ്രധാന കേന്ദ്ര ദേശീയപാതകൾ."
+            : "India's renumbered National Highways across Kerala: coastal NH-66 (old NH-17 & south NH-47) and Salem–Kochi NH-544 (old NH-47).",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "ksrtc") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} — കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപറേഷൻ (KSRTC).`
+        : `${entity.name} in ${entity.district} District — part of Kerala's public KSRTC / Swift bus network.`,
+      bullets: [
+        {
+          label: isMl ? "ഡിപ്പോ വിവരങ്ങളും റൂട്ടുകളും" : "Depot services & live network",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "തത്സമയ KSRTC സ്വിഫ്റ്റ് കണക്ക്" : "Synced KSRTC Swift coverage",
+          text: isMl
+            ? `സംസ്ഥാനവ്യാപകമായി ${formatCount(entity.stopsTotal)} സ്റ്റോപ്പുകളും ${formatCount(entity.routesTotal)} അന്തർജില്ലാ/അന്തർസംസ്ഥാന റൂട്ടുകളും ഓൺലൈൻ സ്വിഫ്റ്റ് ശൃംഖലയിലുണ്ട്.`
+            : `Live KSRTC Swift feed lists ${formatCount(entity.stopsTotal)} active stops/depots and ${formatCount(entity.routesTotal)} origin-destination bus corridors across Kerala & interstate routes.`,
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "public-industry") {
+    const kindNote =
+      entity.subKind === "waste"
+        ? isMl ? "പൊതു മാലിന്യ സംസ്കരണ കേന്ദ്രം" : "Taxpayer-funded public waste management facility"
+        : entity.subKind === "solar-farm"
+          ? isMl ? "പൊതുമേഖലാ സോളാർ / പുനരുപയോഗ ഊർജ പാർക്ക്" : "Public utility-scale solar / renewable energy farm"
+          : entity.subKind === "industrial-park"
+            ? isMl ? "പൊതുമേഖലാ ഇൻഡസ്ട്രിയൽ പാർക്ക് (KINFRA / KSIDC)" : "Public industrial infrastructure park (KINFRA / KSIDC)"
+            : isMl ? "പൊതുമേഖലാ ഫാക്ടറി (PSU)" : "Public Sector Undertaking (PSU) factory";
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${kindNote}) — ${entity.authority}.`
+        : `${entity.name} (${kindNote}) in ${entity.district} District — administered by ${entity.authority}.`,
+      bullets: [
+        {
+          label: isMl ? "നികുതിദായക പ്രാധാന്യം" : "Taxpayer & public impact",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "ഓഡിറ്റും മലിനീകരണ നിരീക്ഷണവും" : "Public audit & pollution oversight",
+          text: isMl
+            ? "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകൾ സി.എ.ജിയും (CAG) സാമ്പത്തിക അവലോകനവും പരിശോധിക്കുന്നു; മാലിന്യ/വായു നിലവാരം KSPCB നിരീക്ഷിക്കുന്നു."
+            : "Subject to RTI Act 2005, CAG / State Economic Review financial audits, and Kerala State Pollution Control Board (KSPCB) environmental compliance.",
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "ecology") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ പരിസ്ഥിതി / കൃഷി കേന്ദ്രം: ${entity.nameMl || entity.name} (${entity.category}).`
+        : `${entity.name} (${entity.category}) in ${entity.district} District.`,
+      bullets: [
+        {
+          label: isMl ? "ഇത് എന്തിന് പ്രധാനമാണ്?" : "Ecological & farming value",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "മണ്ണ് പരിശോധനയും കൃഷി സേവനങ്ങളും" : "Soil fertility & Krishi Bhavan services",
+          text: isMl
+            ? "കേരളത്തിലെ 65% മണ്ണും അമ്ലത്വമുള്ള ചെങ്കൽമണ്ണാണ് (pH 4.5–5.8). നിങ്ങളുടെ സ്ഥലത്തെ മണ്ണ് പരിശോധിക്കാൻ keralasoils.gov.in അല്ലെങ്കിൽ പ്രാദേശിക കൃഷിഭവൻ (AIMS) സന്ദർശിക്കാം."
+            : "Around 65% of Kerala's laterite soils are naturally acidic (pH 4.5–5.8). Farmers and homeowners can check Soil Health Cards and lime/organic recommendations via keralasoils.gov.in or local Krishi Bhavan (AIMS).",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "മിയാവാക്കി വനം (Miyawaki)" : "Miyawaki Micro-Forest",
+          meaning: isMl
+            ? "ചെറിയ സ്ഥലത്ത് തദ്ദേശീയ മരങ്ങൾ ഇടതിങ്ങി നട്ട് 2–3 വർഷം കൊണ്ട് സ്വയം വളരുന്ന സ്വാഭാവിക വനം സൃഷ്ടിക്കുന്ന രീതി."
+            : "Ultra-dense planting of native multi-layer species that grows a self-sustaining cooling micro-forest up to 10× faster in urban plots.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "taluk") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.name} റവന്യൂ താലൂക്കാണ് ഇത്.`
+        : `${entity.name} Revenue Taluk in ${entity.district} District — the administrative hub for land records, certificates, and disaster relief.`,
+      bullets: [
+        {
+          label: isMl ? "താലൂക്ക് ഓഫീസ് ചുമതലകൾ" : "What public services are handled here?",
+          text: isMl
+            ? "ഭൂനികുതി, പോക്കുവരവ്, എന്റെ ഭൂമി ഡിജിറ്റൽ റീസർവേ, ഇ-ഡിസ്ട്രിക്റ്റ് വരുമാന/ജാതി/കൈവശ സർട്ടിഫിക്കറ്റുകൾ, പ്രകൃതിക്ഷോഭ നഷ്ടപരിഹാരം എന്നിവ താലൂക്ക് തഹസിൽദാരുടെ കീഴിലാണ്."
+            : "Land tax, mutation, Ente Bhoomi digital resurvey camps, eDistrict income/caste/possession certificates, and Taluk disaster control rooms are managed under the Tahsildar.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "എന്റെ ഭൂമി (Ente Bhoomi)" : "Ente Bhoomi Digital Resurvey",
+          meaning: isMl
+            ? "കേരളത്തിലെ വില്ലേജുകളിൽ അത്യാധുനിക സർവേയിലൂടെ ഡിജിറ്റൽ ഭൂരേഖകൾ തയ്യാറാക്കുന്ന സർക്കാർ പോർട്ടൽ."
+            : "Kerala's official digital land-record portal showing surveyed villages (Section 9(2) maps) and boundary grievance camps.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "university") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${entity.category}) ക്യാമ്പസാണ് ഇത്.`
+        : `${entity.name} (${entity.category}) located in ${entity.district} District.`,
+      bullets: [
+        {
+          label: isMl ? "ക്യാമ്പസ് വിവരങ്ങൾ" : "Academic overview",
+          text: entity.notes,
+        },
+        {
+          label: isMl ? "വിദ്യാർത്ഥികൾക്കുള്ള പൊതുരേഖകൾ" : "Public accountability & RTI",
+          text: isMl
+            ? "പരീക്ഷാ ഫലങ്ങൾ, അഫിലിയേഷൻ, ഫീസ് ഘടന, സർക്കാർ ഗ്രാന്റുകൾ എന്നിവ സർവകലാശാലയുടെ ഔദ്യോഗിക വെബ്സൈറ്റിലും വിവരാവകാശ (RTI) വഴിയും പരിശോധിക്കാം."
+            : "Public universities are covered under RTI Act 2005 for admission seats, affiliated college lists, fee structures, and public grants.",
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "festival") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ പ്രധാന പൊതു ഉത്സവം: ${entity.nameMl || entity.name} (${entity.schedule}).`
+        : `${entity.name} in ${entity.district} District — ${entity.schedule} (${entity.status}).`,
+      bullets: [
+        {
+          label: isMl ? "ഉത്സവ വിവരങ്ങളും സുരക്ഷയും" : "Schedule & civic advisory",
+          text: entity.notes,
+        },
+        ...(entity.hasFireworks
+          ? [
+              {
+                label: isMl ? "വെടിക്കെട്ട് സുരക്ഷാ നിയമങ്ങൾ (PESO)" : "Fireworks (Vedikkettu) public safety rules",
+                text: isMl
+                  ? "പെസോ (PESO) & ജില്ലാ കളക്ടറുടെ മുൻകൂർ അനുമതി, രാത്രി 10 മുതൽ രാവിലെ 6 വരെയുള്ള ശബ്ദ നിയന്ത്രണം, 125 dB(AI) ശബ്ദപരിധി, സുരക്ഷിത കാണൽ ദൂരം എന്നിവ നിർബന്ധമാണ്."
+                  : "Public fireworks require prior PESO and District Magistrate licensing, observe the 125 dB(AI) noise ceiling, restricted night hours, and mandatory crowd safety barricades.",
+              },
+            ]
+          : []),
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "ward") {
+    const cleanMl = normalizeMalayalamChillus(entity.wardNameMl);
+    const localLabel = `${entity.lsgiName} ${entity.lsgType}`;
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${entity.lsgiName} (${entity.lsgType}) തദ്ദേശ സ്ഥാപനത്തിന്റെ വാർഡ് ${entity.wardNo} (${cleanMl || entity.wardName}) ആണിത്.`
+        : `This is Ward ${entity.wardNo} (${entity.wardName}) inside ${localLabel}, ${entity.district} District.`,
+      bullets: [
+        {
+          label: isMl ? "ഇവിടെ ആരാണ് ചുമതലക്കാർ?" : "Who runs local civic services here?",
+          text: isMl
+            ? `വാർഡിലെ ഉൾറോഡുകൾ, തെരുവുവിളക്കുകൾ, ഓടകൾ, മാലിന്യ ശേഖരണം, കുടിവെള്ളം എന്നിവയുടെ നേരിട്ടുള്ള ചുമതല ${entity.lsgiName} തദ്ദേശ സ്ഥാപനത്തിനും വാർഡ് മെമ്പർക്കും/കൗൺസിലർക്കുമാണ്.`
+            : `Local inner streets, streetlights, drains, waste collection, and ward-level works are managed by ${localLabel} and your elected Ward Member / Councillor.`,
+        },
+        {
+          label: isMl ? "പണം എങ്ങനെ പരിശോധിക്കാം?" : "How can you check public spending?",
+          text: isMl
+            ? "തദ്ദേശ വകുപ്പിന്റെ സുലേഖ (Sulekha) പോർട്ടലിൽ ഈ വാർഡിൽ അനുവദിച്ച പ്രവൃത്തികളും ചെലവഴിച്ച തുകയും പരിശോധിക്കാം. വിവരങ്ങൾ ലഭിച്ചില്ലെങ്കിൽ താഴെയുള്ള കെ-സ്മാർട്ട് വിവരാവകാശ (RTI) കരട് ഉപയോഗിക്കാം."
+            : "Every ward work sanctioned by your local body is listed in Kerala's Sulekha Plan register. If a road or streetlight work is delayed, open the K-SMART RTI draft below.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "വാർഡ് (Ward)" : "Ward / Division",
+          meaning: isMl
+            ? "ഒരു പഞ്ചായത്തിന്റെയോ നഗരസഭയുടെയോ കോർപ്പറേഷന്റെയോ ഏറ്റവും ചെറിയ ഭരണവിഭാഗം."
+            : "The smallest elected neighborhood unit inside a Grama Panchayat, Municipality, or Corporation.",
+        },
+        {
+          term: isMl ? "സുലേഖ (Sulekha)" : "Sulekha Plan Portal",
+          meaning: isMl
+            ? "കേരളത്തിലെ എല്ലാ തദ്ദേശ സ്ഥാപനങ്ങളുടെയും വാർഷിക വികസന പദ്ധതികളും ബില്ലുകളും പ്രസിദ്ധീകരിക്കുന്ന ഔദ്യോഗിക വെബ്സൈറ്റ്."
+            : "Kerala LSGD's official portal showing every local-body project sanction and bill expenditure.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "place") {
+    const addrLine = [entity.houseNumber, entity.street, entity.localBody, entity.district, entity.postcode]
+      .filter(Boolean)
+      .join(", ");
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `മാപ്പിൽ തിരഞ്ഞെടുത്ത സ്ഥലം / തെരുവ്: ${addrLine || entity.displayName}.`
+        : `Mapped Kerala street / address: ${addrLine || entity.displayName}.`,
+      bullets: [
+        {
+          label: isMl ? "ഈ പ്രദേശത്തെ റോഡുകളും സൗകര്യങ്ങളും" : "Who maintains roads & utilities here?",
+          text: isMl
+            ? "ചെറിയ ഉൾറോഡുകളും തെരുവുവിളക്കുകളും പ്രാദേശിക പഞ്ചായത്തിന്റെയോ നഗരസഭയുടെയോ കീഴിലും, നീല/പച്ച വരകളിൽ കാണുന്ന പ്രധാന റോഡുകൾ പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) കീഴിലുമാണ്."
+            : "Inner residential lanes and streetlights are maintained by your local Panchayat/Corporation; colored highway lines nearby belong to Kerala PWD or KIIFB. Click any nearby line or dot on the map to inspect its contractor and budget.",
+        },
+        {
+          label: isMl ? "അടുത്തുള്ള പദ്ധതികൾ കാണാൻ" : "How to inspect nearby public works",
+          text: isMl
+            ? "മാപ്പ് അൽപം സൂം ഔട്ട് ചെയ്ത് ചുറ്റുമുള്ള റോഡുകളിലോ ഐക്കണുകളിലോ ക്ലിക്ക് ചെയ്താൽ അവിടത്തെ കരാറുകാരനെയും ചെലവഴിച്ച തുകയെയും കാണാം."
+            : "Click any colored road line, project icon, or camera pin near this address to view its sanctioned amount, contractor warranty, and primary government source.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "ഓപ്പൺസ്ട്രീറ്റ്മാപ്പ് (OSM)" : "OpenStreetMap Street Layer",
+          meaning: isMl
+            ? "കേരളത്തിലെ തെരുവുകളും വീടുകളും സ്ഥാപനങ്ങളും കാണിക്കുന്ന സൗജന്യ പൊതുഭൂപടം."
+            : "Community-verified open map layer containing Kerala streets, lanes, junctions, buildings, and addresses.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "lsgi") {
+    const cleanMl = normalizeMalayalamChillus(entity.nameMl);
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district} ജില്ലയിലെ ${cleanMl || entity.name} (${entity.lsgType}) എന്ന തദ്ദേശ സ്വയംഭരണ സ്ഥാപനമാണ് ഇത്.`
+        : `This is ${entity.name} ${entity.lsgType} in ${entity.district} District — the local elected government for this area.`,
+      bullets: [
+        {
+          label: isMl ? "എന്തെല്ലാം ചുമതലകളുണ്ട്?" : "What does this local body manage?",
+          text: isMl
+            ? "പ്രാദേശിക റോഡുകൾ, നിലാവ് എൽ.ഇ.ഡി തെരുവുവിളക്കുകൾ, അംഗൻവാടികൾ, കുടിവെള്ളം, മാലിന്യ സംസ്കരണം, പ്രാദേശിക വികസന ഫണ്ടുകൾ എന്നിവ കൈകാര്യം ചെയ്യുന്നത് ഈ സ്ഥാപനമാണ്."
+            : "Manages local roads, Nilaavu LED streetlights, drains, waste management, drinking water, and annual local development funds.",
+        },
+        ...(distMeta
+          ? [
+              {
+                label: isMl ? "തെരുവുവിളക്ക് നില (ജില്ലാ ശരാശരി)" : "District streetlight progress",
+                text: isMl
+                  ? `${distMeta.name_ml} ജില്ലയിൽ ആവശ്യപ്പെട്ട ${formatCount(distMeta.nilaavu_demand)} നിലാവ് എൽ.ഇ.ഡി വിളക്കുകളിൽ ${formatCount(distMeta.nilaavu_done)} എണ്ണം (${distMeta.nilaavu_pct}%) സ്ഥാപിച്ചു.`
+                  : `Across ${distMeta.name} District, ${formatCount(distMeta.nilaavu_done)} of ${formatCount(distMeta.nilaavu_demand)} requested Nilaavu LED streetlights (${distMeta.nilaavu_pct}%) are reported installed.`,
+              },
+            ]
+          : []),
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "തദ്ദേശ സ്ഥാപനം (LSGI)" : "LSGI (Local Body)",
+          meaning: isMl
+            ? "ഗ്രാമപഞ്ചായത്ത്, നഗരസഭ, അല്ലെങ്കിൽ കോർപ്പറേഷൻ എന്നീ തദ്ദേശ സ്വയംഭരണ സ്ഥാപനങ്ങൾ."
+            : "Local Self-Government Institution — a Grama Panchayat, Municipality, or Municipal Corporation.",
+        },
+        {
+          term: isMl ? "നിലാവ് (Nilaavu)" : "Nilaavu LED Scheme",
+          meaning: isMl
+            ? "കേരളത്തിലെ തദ്ദേശ സ്ഥാപനങ്ങളിൽ എൽ.ഇ.ഡി തെരുവുവിളക്കുകൾ സ്ഥാപിക്കുന്ന പദ്ധതി."
+            : "Kerala's statewide program replacing old streetlights with LED lamps across local bodies.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "pwd-road") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `ഇത് കേരള പൊതുമരാമത്ത് വകുപ്പിന്റെ (PWD) കീഴിലുള്ള "${entity.roadName}" റോഡിന്റെ ഭാഗമാണ്${entity.measuredLengthKm ? ` (${entity.measuredLengthKm.toFixed(2)} കി.മീ)` : ""}.`
+        : `This is a Kerala Public Works Department (PWD) maintained road: ${entity.roadName}${entity.measuredLengthKm ? ` (${entity.measuredLengthKm.toFixed(2)} km)` : ""}.`,
+      bullets: [
+        {
+          label: isMl ? "റോഡിൽ കുഴിയുണ്ടെങ്കിൽ ആര് നന്നാക്കണം?" : "If there are potholes, who must fix them?",
+          text: isMl
+            ? "ഡി.എൽ.പി (DLP) വാറന്റി കാലാവധി സജീവമാണെങ്കിൽ, നിർമിച്ച കരാറുകാരൻ സ്വന്തം ചെലവിൽ (നികുതിദായകരുടെ അധിക പണമില്ലാതെ) റോഡ് നന്നാക്കാൻ നിയമപരമായി ബാധ്യസ്ഥനാണ്."
+            : "If this road is still inside its Defect Liability Period (DLP warranty), the contractor who built it must repair potholes at their own expense — zero extra taxpayer cost.",
+        },
+        {
+          label: isMl ? "പരാതി നൽകാൻ" : "How to report damage",
+          text: isMl
+            ? "താഴെയുള്ള PWD4U ആപ്പ് വഴി ഫോട്ടോയും ലൊക്കേഷനും സഹിതം നേരിട്ട് പരാതി നൽകാം, അല്ലെങ്കിൽ കരാർ രേഖകൾക്കായി വിവരാവകാശ (RTI) അപേക്ഷ അയയ്ക്കാം."
+            : "Use the PWD4U button below to report potholes directly to the section engineer, or expand Technical Details to see the contractor and supervising office.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "ഡി.എൽ.പി വാറന്റി (DLP)" : "DLP (Defect Liability Period)",
+          meaning: isMl
+            ? "റോഡ് പണി കഴിഞ്ഞ ശേഷം 6 മാസം മുതൽ 3 വർഷം വരെയുള്ള സൗജന്യ അറ്റകുറ്റപ്പണി വാറന്റി കാലാവധി."
+            : "A contractual warranty period (typically 6 months to 3 years) during which the road contractor must fix defects for free.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "kiifb-project") {
+    const amt = formatInrFromCrores(entity.amountCr).compact;
+    const agencyDesc = decodeAgency(`${entity.department} ${entity.spv}`, lang);
+    const st = STATUS_EXPLAINERS[entity.statusKey];
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district || "കേരള"} ജില്ലയിൽ കിഫ്ബി (KIIFB) വഴി ${amt !== "—" ? `${amt} രൂപയ്ക്ക് ` : ""}രേഖപ്പെടുത്തിയ പൊതുനിർമാണ പദ്ധതിയാണ് ഇത്.`
+        : `A state-backed KIIFB public infrastructure project in ${entity.district || "Kerala"}${amt !== "—" ? ` budgeted at ${amt}` : ""}.`,
+      bullets: [
+        {
+          label: isMl ? "ഇപ്പോഴത്തെ അവസ്ഥ" : "What is its current status?",
+          text: isMl
+            ? `${st.labelMl}: ${st.meaningMl}`
+            : `${st.labelEn}: ${st.meaningEn}`,
+        },
+        {
+          label: isMl ? "പണി നടപ്പാക്കുന്ന ഏജൻസി" : "Who is building / managing it?",
+          text:
+            agencyDesc ??
+            (isMl
+              ? `${[entity.department, entity.spv].filter(Boolean).join(" / ") || "ഔദ്യോഗിക വകുപ്പ്"} മുഖേന നടപ്പാക്കുന്ന പദ്ധതി.`
+              : `Executed by ${[entity.department, entity.spv].filter(Boolean).join(" / ") || "the designated State agency"}.`),
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "കിഫ്ബി (KIIFB)" : "KIIFB",
+          meaning: isMl
+            ? "വലിയ റോഡുകൾ, പാലങ്ങൾ, സ്കൂളുകൾ, ആശുപത്രികൾ എന്നിവ നിർമിക്കാൻ കേരള സർക്കാർ രൂപീകരിച്ച പ്രത്യേക നിക്ഷേപ ഫണ്ട്."
+            : "Kerala Infrastructure Investment Fund Board — the state body funding major roads, bridges, schools, and hospitals outside the routine annual budget.",
+        },
+        {
+          term: isMl ? "എസ്.പി.വി (SPV)" : "SPV (Special Purpose Vehicle)",
+          meaning: isMl
+            ? "പദ്ധതിയുടെ ടെൻഡറും നിർമാണവും നേരിട്ട് നടത്തുന്ന സർക്കാർ ഏജൻസി (ഉദാ: KRFB, KWA, KITE)."
+            : "The government agency appointed to tender, supervise, and build the project on the ground (such as KRFB, KWA, or KITE).",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "kiifb-corridor") {
+    const asAmt = formatInrFromCrores(entity.asCr).compact;
+    const paidAmt = formatInrFromCrores(entity.paidCr).compact;
+    const pct = entity.achievedPct !== null ? `${entity.achievedPct}%` : null;
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district || "കേരള"} ജില്ലയിലെ കിഫ്ബി റോഡ് വികസന ഇടനാഴിയാണ് ഇത്${pct ? ` — ഇതുവരെ ${pct} പണി പൂർത്തിയായി` : ""}.`
+        : `A KIIFB-funded road upgrade corridor in ${entity.district || "Kerala"}${pct ? ` — currently reported at ${pct} physical progress` : ""}.`,
+      bullets: [
+        {
+          label: isMl ? "അനുവദിച്ച തുകയും ചെലവും" : "Approved budget vs. money spent",
+          text: isMl
+            ? `അനുവദിച്ച തുക (ഭരണാനുമതി): ${asAmt}. ഇതുവരെ നൽകിയ തുക: ${paidAmt}.${entity.contractor ? ` കരാറുകാരൻ: ${entity.contractor}.` : ""}`
+            : `Approved budget (Administrative Sanction): ${asAmt}. Paid out so far: ${paidAmt}.${entity.contractor ? ` Contractor: ${entity.contractor}.` : ""}`,
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "ഭരണാനുമതി തുക (AS Amount)" : "AS Amount (Administrative Sanction)",
+          meaning: isMl
+            ? "പദ്ധതിക്കായി സർക്കാർ ആദ്യം അംഗീകരിച്ച പരമാവധി ബജറ്റ് തുക."
+            : "The official maximum budget ceiling approved by the government before work begins.",
+        },
+      ],
+    };
+  }
+
+  if (entity.kind === "ai-camera") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district || "കേരള"} ജില്ലയിലെ മോട്ടോർ വാഹന വകുപ്പിന്റെ (MVD) സേഫ് കേരള എ.ഐ ട്രാഫിക് ക്യാമറയാണ് ഇത്.`
+        : `An official Kerala Motor Vehicles Department (MVD) Safe Kerala automated traffic enforcement camera in ${entity.district || "Kerala"}.`,
+      bullets: [
+        {
+          label: isMl ? "ഇതെന്താണ് ചെയ്യുന്നത്?" : "What does this camera monitor?",
+          text: isMl
+            ? "ഹെൽമെറ്റ്, സീറ്റ് ബെൽറ്റ്, അമിതവേഗം, സിഗ്നൽ ലംഘനം തുടങ്ങിയ റോഡ് സുരക്ഷാ നിയമലംഘനങ്ങൾ കണ്ടെത്താനായി സ്ഥാപിച്ച പൊതു ക്യാമറയാണിത്. ഇതിന്റെ ലൊക്കേഷൻ വിവരം മാത്രമാണ് ഇവിടെ കാണിക്കുന്നത് (വീഡിയോ ദൃശ്യങ്ങളില്ല)."
+            : "Monitors road-safety violations such as helmet, seat-belt, red-light, or speed rules. Ashareeri shows only the official public location register — zero video feeds.",
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
+  if (entity.kind === "dam") {
+    if (entity.isMullaperiyar) {
+      return {
+        summaryTitle,
+        plainHeadline: isMl
+          ? "ഇടുക്കി ജില്ലയിലെ പെരിയാർ നദിയിലെ തന്ത്രപ്രധാനമായ മുല്ലപ്പെരിയാർ അണക്കെട്ട് നിരീക്ഷണ കേന്ദ്രമാണ് ഇത്."
+          : "Priority inter-state monitor for Mullaperiyar Dam on the Periyar River in Idukki District.",
+        bullets: [
+          {
+            label: isMl ? "നിയമപരമായ ജലനിരപ്പ് പരിധി" : "Permissible level & downstream corridor",
+            text: isMl
+              ? "സുപ്രീം കോടതി അനുവദിച്ച പരമാവധി ജലനിരപ്പ് 142 അടിയാണ് (FRL 152 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വരയിലുള്ളത്."
+              : "Supreme Court permissible level is 142 ft (FRL 152 ft; built 1895). Downstream Periyar corridor flows through Vallakkadavu, Vandiperiyar, Idukki Reservoir, Cheruthoni, Neriamangalam, and Aluva.",
+          },
+          {
+            label: isMl ? "തത്സമയ അളവ് പരിശോധിക്കാൻ" : "Verify hourly water level",
+            text: isMl
+              ? "മഴക്കാലത്തും ജലനിരപ്പ് ഉയരുമ്പോഴും KSDMA (1070 / 1077) ഔദ്യോഗിക ബുള്ളറ്റിനും സി.ഡബ്ല്യു.സി (CWC) റൂൾ കർവ് വിവരങ്ങളും നേരിട്ട് പരിശോധിക്കുക."
+              : "Check live hourly water levels and shutter advisories directly on the KSDMA official dam bulletin or CWC monitoring portal linked below (Disaster Helpline: 1070 / 1077).",
+          },
+        ],
+        jargonTerms: [
+          {
+            term: isMl ? "റൂൾ കർവ് (Rule Curve)" : "Rule Curve (CWC)",
+            meaning: isMl
+              ? "ഓരോ 10 ദിവസത്തിലും അണക്കെട്ടിൽ സുരക്ഷിതമായി നിലനിർത്താവുന്ന പരമാവധി ജലനിരപ്പ് നിശ്ചയിക്കുന്ന കേന്ദ്ര ജല കമ്മീഷൻ പട്ടിക."
+              : "The 10-day safety schedule set by the Central Water Commission capping how high water may be held during monsoon months.",
+          },
+        ],
+      };
+    }
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.district || "കേരള"} ജില്ലയിലെ ${entity.name} അണക്കെട്ടാണ് ഇത്${entity.storagePct !== null ? ` — നിലവിൽ ${entity.storagePct}% വെള്ളം നിറഞ്ഞിരിക്കുന്നു` : ""}.`
+        : `${entity.name} reservoir in ${entity.district || "Kerala"}${entity.storagePct !== null ? ` — currently at ${entity.storagePct}% storage capacity` : ""}.`,
+      bullets: [
+        {
+          label: isMl ? "ജാഗ്രത നില" : "Flood / alert stage",
+          text: isMl
+            ? `ഔദ്യോഗിക മുന്നറിയിപ്പ് നില: ${entity.alert}. പൂർണ സംഭരണശേഷി (FRL) ${entity.frl ?? "—"} മീറ്ററാണ്.`
+            : `Official alert status: ${entity.alert}. Full Reservoir Level (FRL) is ${entity.frl ?? "—"} m.`,
+        },
+      ],
+      jargonTerms: [
+        {
+          term: isMl ? "എഫ്.ആർ.എൽ (FRL)" : "FRL (Full Reservoir Level)",
+          meaning: isMl
+            ? "അണക്കെട്ടിൽ സുരക്ഷിതമായി സംഭരിക്കാവുന്ന ഏറ്റവും ഉയർന്ന ജലനിരപ്പ്."
+            : "The maximum normal water height the dam is designed to hold before shutters must be opened.",
+        },
+      ],
+    };
+  }
+
+  // GSI Landslide
+  return {
+    summaryTitle,
+    plainHeadline: isMl
+      ? `${entity.district || "കേരള"} ജില്ലയിൽ ജിയോളജിക്കൽ സർവേ ഓഫ് ഇന്ത്യ (GSI) രേഖപ്പെടുത്തിയ ഉരുൾപൊട്ടൽ / മണ്ണിടിച്ചിൽ സ്ഥലമാണ് ഇത്.`
+      : `A historical landslide or slope-failure site recorded by the Geological Survey of India (GSI) in ${entity.district || "Kerala"}.`,
+    bullets: [
+      {
+        label: isMl ? "ഇത് എന്തിന് പ്രധാനമാണ്?" : "Why is this on a civic ledger?",
+        text: isMl
+          ? "മഴക്കാല ദുരന്തനിവാരണത്തിനും, റോഡ്-കെട്ടിട നിർമാണ അനുമതികൾ സുരക്ഷിതമാണോ എന്ന് പരിശോധിക്കാനും പൊതുജനങ്ങൾക്ക് ഈ ചരിത്രരേഖ സഹായകമാണ്."
+          : "Helps citizens verify whether public roads, schools, or construction projects sit near known landslide-prone Western Ghats slopes.",
+      },
+    ],
+    jargonTerms: [],
+  };
+}
+
+/**
+ * Translates raw atmospheric, air-quality (PM2.5/US AQI), and topsoil moisture telemetry
+ * into immediately comprehensible everyday English & Malayalam guidance for citizens.
+ */
+export function summarizeTelemetryForCitizen(tel: LiveTelemetry, lang: Language): {
+  airVerdict: string;
+  rainVerdict: string;
+  soilVerdict: string;
+} {
+  const isMl = lang === "ml";
+  const aqi = tel.airQuality?.usAqi ?? null;
+  let airVerdict = isMl ? "വായു ഗുണനിലവാരം ലഭ്യമല്ല" : "Air quality unavailable";
+  if (aqi !== null) {
+    if (aqi <= 50) airVerdict = isMl ? `ശുദ്ധമായ വായു (AQI ${Math.round(aqi)}) — പുറത്തിറങ്ങാൻ സുരക്ഷിതം` : `Clean air (AQI ${Math.round(aqi)}) — safe outdoors`;
+    else if (aqi <= 100) airVerdict = isMl ? `മിതമായ വായുനില (AQI ${Math.round(aqi)}) — പൊതുവേ സുരക്ഷിതം` : `Moderate air (AQI ${Math.round(aqi)}) — acceptable for most`;
+    else if (aqi <= 150) airVerdict = isMl ? `പൊടി/പുക കൂടുതൽ (AQI ${Math.round(aqi)}) — ആസ്ത്മയുള്ളവർ ശ്രദ്ധിക്കുക` : `Sensitive air (AQI ${Math.round(aqi)}) — sensitive groups limit exertion`;
+    else airVerdict = isMl ? `മലിനമായ വായു (AQI ${Math.round(aqi)}) — മാസ്ക് ഉപയോഗിക്കുക` : `Unhealthy air (AQI ${Math.round(aqi)}) — reduce prolonged outdoor exposure`;
+  }
+
+  const prob = tel.weather?.maxRainProb6h ?? null;
+  const rainMm = tel.weather?.totalRain6hMm ?? 0;
+  let rainVerdict = isMl ? "മഴ സാധ്യത കുറവ്" : "Low rain chance (next 6h)";
+  if (prob !== null) {
+    if (prob >= 70 || (rainMm ?? 0) >= 4) {
+      rainVerdict = isMl
+        ? `മഴയ്ക്ക് ഉയർന്ന സാധ്യത (${prob}%, ~${rainMm} മി.മീ) — കുട കരുതുക`
+        : `High rain chance (${prob}%, ~${rainMm} mm next 6h) — carry rain gear`;
+    } else if (prob >= 35) {
+      rainVerdict = isMl
+        ? `ചാറൽമഴയ്ക്ക് സാധ്യത (${prob}%) — അടുത്ത 6 മണിക്കൂറിൽ`
+        : `Scattered showers possible (${prob}% next 6h)`;
+    } else {
+      rainVerdict = isMl
+        ? `തെളിഞ്ഞ കാലാവസ്ഥ (${prob}% മഴ സാധ്യത)`
+        : `Mostly dry (${prob}% rain chance next 6h)`;
+    }
+  }
+
+  const m = tel.soil?.moistureM3 ?? null;
+  let soilVerdict = isMl ? "മണ്ണിന്റെ ഈർപ്പം ലഭ്യമല്ല" : "Soil moisture unavailable";
+  if (m !== null) {
+    if (m < 0.16) soilVerdict = isMl ? `വരണ്ട മണ്ണ് (${m.toFixed(2)} m³/m³) — കൃഷിക്ക് നന ആവശ്യം` : `Dry topsoil (${m.toFixed(2)} m³/m³) — irrigation recommended`;
+    else if (m <= 0.38) soilVerdict = isMl ? `നല്ല കൃഷി ഈർപ്പം (${m.toFixed(2)} m³/m³) — നടീലിന് അനുയോജ്യം` : `Healthy soil moisture (${m.toFixed(2)} m³/m³) — ideal for planting`;
+    else soilVerdict = isMl ? `അധിക ഈർപ്പം (${m.toFixed(2)} m³/m³) — വെള്ളക്കെട്ട്/മണ്ണിടിച്ചിൽ ശ്രദ്ധിക്കുക` : `Saturated topsoil (${m.toFixed(2)} m³/m³) — watch drainage & slopes`;
+  }
+
+  return { airVerdict, rainVerdict, soilVerdict };
+}
+
+/**
+ * Translates live Open-Meteo Arabian Sea marine data (wave height, swell, SST, current)
+ * into plain-English & Malayalam sea-state guidance for coastal citizens & boat commuters.
+ */
+export function summarizeMarineForCitizen(marine: LiveMarineTelemetry, lang: Language): {
+  seaVerdict: string;
+  currentText: string;
+} {
+  const isMl = lang === "ml";
+  const wh = marine.waveHeightM ?? null;
+  let seaVerdict = isMl ? "കടൽ തിരമാല വിവരം ലഭ്യമല്ല" : "Sea state unavailable";
+  if (wh !== null) {
+    if (wh < 0.8) {
+      seaVerdict = isMl
+        ? `ശാന്തമായ കടൽ (${wh.toFixed(2)} മീ തിരമാല${marine.seaSurfaceTempC ? ` · ${marine.seaSurfaceTempC.toFixed(1)}°C` : ""})`
+        : `Calm sea (${wh.toFixed(2)} m waves${marine.seaSurfaceTempC ? ` · ${marine.seaSurfaceTempC.toFixed(1)}°C sea temp` : ""})`;
+    } else if (wh < 1.8) {
+      seaVerdict = isMl
+        ? `മിതമായ തിരമാല (${wh.toFixed(2)} മീ${marine.wavePeriodS ? ` · ${marine.wavePeriodS.toFixed(1)}s` : ""})`
+        : `Moderate swell (${wh.toFixed(2)} m waves${marine.wavePeriodS ? ` · ${marine.wavePeriodS.toFixed(1)}s period` : ""})`;
+    } else {
+      seaVerdict = isMl
+        ? `ഉയർന്ന തിരമാല (${wh.toFixed(2)} മീ) — മത്സ്യബന്ധന/ബോട്ട് ജാഗ്രത പാലിക്കുക`
+        : `Rough sea (${wh.toFixed(2)} m waves) — check INCOIS / Coast Guard advisory`;
+    }
+  }
+  const curSpd = marine.currentVelocityKmh;
+  const curDir = marine.currentDirectionDeg;
+  const currentText =
+    curSpd !== null && curSpd !== undefined
+      ? isMl
+        ? `സമുദ്രജല പ്രവാഹം: ${curSpd.toFixed(1)} കി.മീ/മണിക്കൂർ (${curDir ?? "—"}°)`
+        : `Ocean current: ${curSpd.toFixed(1)} km/h bearing ${curDir ?? "—"}°`
+      : isMl
+        ? "പ്രവാഹ വേഗത ലഭ്യമല്ല"
+        : "Current speed unavailable";
+
+  return { seaVerdict, currentText };
+}

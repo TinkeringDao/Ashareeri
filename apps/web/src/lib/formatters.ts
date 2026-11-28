@@ -1,0 +1,329 @@
+import type { CivicStatusKey, Language, SelectedEntity } from "./types";
+
+// Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
+const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
+const PII_MOBILE_GROUPED_RE = /(?<!\d)(?:(?:\+91|0)[\s.-]?)?[6-9]\d{2,3}[\s.-]\d{3}[\s.-]\d{3,4}(?!\d)/g;
+const PII_LANDLINE_RE = /(?<![A-Za-z0-9])04[6-9]\d{1,2}[\s-]?\d{5,7}(?!\d)/g;
+const PII_AADHAAR_RE = /(?<!\d)[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g;
+const PII_INDIV_PAN_RE = /\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b/g;
+const ANY_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/gi;
+const OFFICIAL_GOV_DOMAIN_RE = /(?:^|\.)(?:gov|nic)\.in$/i;
+
+const DISALLOWED_ACCUSATORY_RE =
+  /\b(scam|corrupt|corruption|fraud|loot|bribe|kickback|mafia|thief)\b|(?:അഴിമതി|തട്ടിപ്പ്|കള്ളൻ|കൊള്ള|കൈക്കൂലി)/i;
+
+/**
+ * Formats an amount in Crores (INR) using Indian grouping (en-IN Latin digits).
+ * Never fabricates ₹0 when upstream data is null, undefined, or NaN.
+ */
+export function formatInrFromCrores(amountCr: number | null | undefined): {
+  compact: string;
+  exact: string | null;
+} {
+  if (amountCr === null || amountCr === undefined || Number.isNaN(amountCr)) {
+    return { compact: "—", exact: null };
+  }
+  const rupees = Math.round(amountCr * 1e7);
+  const exact = `₹${new Intl.NumberFormat("en-IN").format(rupees)}`;
+  if (Math.abs(amountCr) >= 1) {
+    return {
+      compact: `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(amountCr)} Cr`,
+      exact,
+    };
+  }
+  const lakhs = amountCr * 100;
+  if (Math.abs(lakhs) >= 1) {
+    return {
+      compact: `₹${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 }).format(lakhs)} L`,
+      exact,
+    };
+  }
+  return { compact: exact, exact };
+}
+
+export function formatCount(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return new Intl.NumberFormat("en-IN").format(value);
+}
+
+/**
+ * Deterministic DPDP Act 2023 allowlist-first scrubber: redacts Indian mobile numbers
+ * (compact/spaced/hyphenated), Kerala STD landlines, Aadhaar numbers, individual PANs
+ * (preserving corporate C/F/G PANs), and all emails except *.gov.in / *.nic.in.
+ */
+export function scrubPiiText(input: string): string {
+  return input
+    .replace(PII_AADHAAR_RE, "[REDACTED]")
+    .replace(PII_MOBILE_RE, "[REDACTED]")
+    .replace(PII_MOBILE_GROUPED_RE, "[REDACTED]")
+    .replace(PII_LANDLINE_RE, "[REDACTED]")
+    .replace(PII_INDIV_PAN_RE, "[REDACTED]")
+    .replace(ANY_EMAIL_RE, (full, domain: string) => (OFFICIAL_GOV_DOMAIN_RE.test(domain) ? full : "[REDACTED]"));
+}
+
+/**
+ * BNS Sec. 356 bilingual factual-copy neutrality guard (English & Malayalam).
+ * Ensures UI badges, tooltips, and generated templates use purely empirical statutory language.
+ */
+export function assertFactualCopy(copy: string): boolean {
+  return !DISALLOWED_ACCUSATORY_RE.test(copy);
+}
+
+/**
+ * Maps raw upstream KIIFB/PWD/LSGD status strings to Ashareeri's 8 Okabe-Ito factual states.
+ */
+export function normalizeProjectStatus(raw: string | null | undefined): CivicStatusKey {
+  const s = (raw ?? "").toLowerCase();
+  if (s.includes("return") || s.includes("stall") || s.includes("cancel") || s.includes("drop") || s.includes("hold")) {
+    return "stalled";
+  }
+  if (s.includes("stay") || s.includes("court") || s.includes("litig")) {
+    return "hc_stayed";
+  }
+  if (s.includes("complete") || s.includes("commission") || s.includes("handover") || s.includes("closed")) {
+    return "completed";
+  }
+  if (s.includes("bill") || s.includes("pending") || s.includes("re-tender") || s.includes("retender") || s.includes("tender")) {
+    return "bill_pending";
+  }
+  if (s.includes("dlp") && s.includes("expir")) {
+    return "expired_dlp";
+  }
+  if (s.includes("dlp")) {
+    return "active_dlp";
+  }
+  return "ongoing";
+}
+
+export const STATUS_EXPLAINERS: Record<
+  CivicStatusKey,
+  { labelEn: string; labelMl: string; meaningEn: string; meaningMl: string }
+> = {
+  active_dlp: {
+    labelEn: "Active DLP Warranty",
+    labelMl: "ഡി.എൽ.പി വാറന്റി സജീവം",
+    meaningEn:
+      "The road is inside its contractual Defect Liability Period (DLP). The named contractor is legally obligated to repair potholes or surface defects at zero additional taxpayer cost.",
+    meaningMl:
+      "ഈ റോഡ് കരാർ പ്രകാരമുള്ള ഡിഫക്ട് ലയബിലിറ്റി പിരീഡിലാണ് (DLP). കുഴികളോ തകരാറുകളോ അധിക ചെലവ് ഇല്ലാതെ കരാറുകാരൻ തന്നെ നന്നാക്കാൻ ബാധ്യതപ്പെട്ടതാണ്.",
+  },
+  expired_dlp: {
+    labelEn: "DLP Expired",
+    labelMl: "ഡി.എൽ.പി കാലാവധി കഴിഞ്ഞു",
+    meaningEn:
+      "The initial construction warranty period has elapsed. Routine maintenance now falls under the responsible PWD or LSGD section office budget.",
+    meaningMl:
+      "നിർമാണ വാറന്റി കാലാവധി അവസാനിച്ചു. നിലവിലെ അറ്റകുറ്റപ്പണികൾ ബന്ധപ്പെട്ട പൊതുമരാമത്ത് (PWD) അല്ലെങ്കിൽ തദ്ദേശ സ്വയംഭരണ വിഭാഗത്തിന്റെ ചുമതലയാണ്.",
+  },
+  completed: {
+    labelEn: "Completed / Verified",
+    labelMl: "പൂർത്തീകരിച്ചു",
+    meaningEn: "Marked completed or commissioned in the primary upstream government register.",
+    meaningMl: "ഔദ്യോഗിക സർക്കാർ രേഖ പ്രകാരം പ്രവൃത്തി പൂർത്തിയായി എന്ന് രേഖപ്പെടുത്തിയിരിക്കുന്നു.",
+  },
+  ongoing: {
+    labelEn: "Ongoing / In Pipeline",
+    labelMl: "പുരോഗമിക്കുന്നു",
+    meaningEn: "Approved, tendered, or under active physical execution according to the latest official snapshot.",
+    meaningMl: "അംഗീകാരം ലഭിച്ചതോ ടെൻഡർ ഘട്ടത്തിലോ നിർമാണം പുരോഗമിക്കുന്നതോ ആയ പ്രവൃത്തി.",
+  },
+  bill_pending: {
+    labelEn: "Pending Action / Tender / Bill",
+    labelMl: "ടെൻഡർ / ബിൽ നടപടിയിൽ",
+    meaningEn: "Awaiting tender award, administrative clearance, or treasury bill settlement in the official queue.",
+    meaningMl: "ടെൻഡർ, ഭരണാനുമതി, അല്ലെങ്കിൽ ട്രഷറി ബിൽ നടപടി കാത്തിരിക്കുന്ന ഘട്ടം.",
+  },
+  stalled: {
+    labelEn: "Returned / Stalled",
+    labelMl: "തിരിച്ചയച്ചു / തടസ്സപ്പെട്ടു",
+    meaningEn:
+      "Returned to the Special Purpose Vehicle (SPV), dropped, or on hold in the official register (for example due to DPR revision or land acquisition).",
+    meaningMl:
+      "ഔദ്യോഗിക രേഖ പ്രകാരം എസ്.പി.വിയിലേക്ക് തിരിച്ചയച്ചതോ ഭൂമി ഏറ്റെടുക്കൽ/രേഖാ പ്രശ്നങ്ങൾ മൂലം മാറ്റിവെച്ചതോ ആയ പ്രവൃത്തി.",
+  },
+  hc_stayed: {
+    labelEn: "Judicial Stay",
+    labelMl: "കോടതി സ്റ്റേ",
+    meaningEn: "Subject to an active court order or stay recorded in public judicial filings.",
+    meaningMl: "പൊതു കോടതി ഉത്തരവ് പ്രകാരം താൽക്കാലികമായി നിർത്തിവെച്ചിരിക്കുന്ന പ്രവൃത്തി.",
+  },
+  self_reported: {
+    labelEn: "Official Self-Reported",
+    labelMl: "ഔദ്യോഗിക സ്വയം-റിപ്പോർട്ട്",
+    meaningEn: "Executive portal claim shown alongside independent statutory expenditure and audit records.",
+    meaningMl: "സർക്കാർ പോർട്ടലിൽ സ്വയം രേഖപ്പെടുത്തിയ വിവരം — സ്വതന്ത്ര ഓഡിറ്റ് രേഖകളുമായി ഒത്തുനോക്കുക.",
+  },
+};
+
+export interface RtiRouteInfo {
+  tier: "state" | "lsgd" | "central";
+  portalName: string;
+  portalUrl: string;
+  draftText: string;
+}
+
+/**
+ * Generates a strictly factual, client-side RTI Act 2005 Sec. 6(1) draft
+ * routed to the correct Kerala 3-tier RTI filing portal (State / K-SMART LSGD / Central).
+ */
+export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteInfo {
+  const isLsgd = entity.kind === "lsgi" || entity.kind === "ward" || entity.kind === "place";
+  const isCentral =
+    entity.kind === "landslide" ||
+    entity.kind === "aircraft" ||
+    entity.kind === "nhai-highway" ||
+    (entity.kind === "airport" && (entity.category.includes("AAI") || entity.category.includes("Navy"))) ||
+    (entity.kind === "maritime" && entity.authority.includes("Cochin Port")) ||
+    (entity.kind === "public-industry" && entity.authority.includes("Central PSU"));
+  const tier: RtiRouteInfo["tier"] = isLsgd ? "lsgd" : isCentral ? "central" : "state";
+
+  const portalName =
+    tier === "lsgd"
+      ? "K-SMART Local Body RTI Portal"
+      : tier === "central"
+        ? "Central RTI Online (GoI)"
+        : "Kerala State RTI Online";
+
+  const portalUrl =
+    tier === "lsgd"
+      ? "https://ksmart.lsgkerala.gov.in/ui/web-portal/services/service-details/rti"
+      : tier === "central"
+        ? "https://rtionline.gov.in/"
+        : "https://rtiportal.kerala.gov.in/";
+
+  let subject = "";
+  let queries = "";
+
+  if (entity.kind === "pwd-road") {
+    subject = `PWD Road Section ${entity.sectionLabel} (${entity.roadName})`;
+    queries =
+      "1. Copy of the current Defect Liability Period (DLP) agreement, contractor name, and completion date.\n" +
+      "2. Itemized inspection and maintenance expenditure incurred on this section during the last 3 financial years.\n" +
+      "3. Pending pothole/surface repair complaints and scheduled resurfacing date.";
+  } else if (entity.kind === "airport") {
+    subject = `${entity.name} (${entity.iata} / ${entity.icao})`;
+    queries =
+      "1. Latest published passenger throughput, runway safety inspection summary, and public capital works expenditure.\n" +
+      "2. Noise/land acquisition compensation status and passenger grievance redressal statistics.";
+  } else if (entity.kind === "aircraft") {
+    subject = `Airspace Operations & ATC Safety Disclosure — ${entity.callsign}`;
+    queries =
+      "1. Published AAI / DGCA airspace route safety advisories and passenger grievance records for the relevant Kerala airport corridor.";
+  } else if (entity.kind === "maritime") {
+    subject = `${entity.name} (${entity.authority}, ${entity.district} District)`;
+    queries =
+      "1. Latest vessel/ferry safety audit, life-saving equipment compliance, and terminal maintenance expenditure.\n" +
+      "2. Sanctioned dredging, breakwater, or jetty modernization contracts and contractor completion schedule.";
+  } else if (entity.kind === "nhai-highway") {
+    subject = `Central Govt Highway Upgrade — ${entity.routeCode} (${entity.name})`;
+    queries =
+      "1. Package-wise contractor name, revised completion deadline, sanctioned cost, and actual physical/financial progress.\n" +
+      "2. Service road drainage, pedestrian underpass safety audit, and toll plaza fee schedule for this stretch.";
+  } else if (entity.kind === "ksrtc") {
+    subject = `${entity.name} (${entity.district} District — KSRTC)`;
+    queries =
+      "1. Active daily bus schedules, fleet availability, cancelled trips, and depot-level revenue/expenditure for the last quarter.\n" +
+      "2. Passenger grievance redressal record and electric/Swift bus allocation for this depot.";
+  } else if (entity.kind === "public-industry") {
+    subject = `${entity.name} (${entity.authority}, ${entity.district} District)`;
+    queries =
+      entity.subKind === "waste"
+        ? "1. Daily tonnage processed, bio-mining / leachate treatment status, and KSPCB air/water emission monitoring reports.\n" +
+          "2. Total public funds sanctioned and paid to contractors for waste processing at this facility over the last 3 years."
+        : "1. Latest audited annual turnover, net profit/loss, taxpayer equity infusion, and CAG / State Audit status.\n" +
+          "2. Current sanctioned vs. filled employment strength and KSPCB environmental consent compliance.";
+  } else if (entity.kind === "taluk") {
+    subject = `${entity.name} Taluk Office (${entity.district} District)`;
+    queries =
+      "1. Village-wise completion status of Ente Bhoomi Digital Land Re-Survey and published Section 9(2) village list in this Taluk.\n" +
+      "2. Pending eDistrict certificate disposal statistics and Taluk disaster management contact officers.";
+  } else if (entity.kind === "university") {
+    subject = `${entity.name} (${entity.district})`;
+    queries =
+      "1. Latest sanctioned intake, enrolled student strength, and affiliated college status.\n" +
+      "2. State/UGC public grants received and audited utilization during the last financial year.";
+  } else if (entity.kind === "festival") {
+    subject = `${entity.name} (${entity.category}, ${entity.district} District)`;
+    queries =
+      "1. Latest audited income/expenditure summary, public tender awards, and maintenance work sanctions.\n" +
+      "2. Copy of District Magistrate / PESO public safety clearance and crowd-management plan (where applicable).";
+  } else if (entity.kind === "kiifb-project" || entity.kind === "kiifb-corridor") {
+    subject = `KIIFB Project ${entity.id} — ${entity.name} (${entity.district})`;
+    queries =
+      "1. Current physical and financial progress (Administrative Sanction, Technical Sanction, Contract Value, and Total Paid).\n" +
+      "2. Official reasons for any revision, return to SPV, or extension of completion timeline.\n" +
+      "3. Expected completion date and quality-inspection summary reports.";
+  } else if (entity.kind === "ward") {
+    subject = `Ward ${entity.wardNo} (${entity.wardName}), ${entity.lsgiName} ${entity.lsgType} (${entity.lbCode}), ${entity.district} District`;
+    queries =
+      "1. Complete list of Sulekha Plan works sanctioned and executed in this ward during the last 2 financial years, with sanctioned amount, contractor name, and bill paid.\n" +
+      "2. Status of Nilaavu LED streetlights installed vs. non-functional streetlight complaints in this ward.\n" +
+      "3. Current road maintenance, drainage, and Haritha Karma Sena waste collection schedule for this ward.";
+  } else if (entity.kind === "place") {
+    subject = `Civic Works & Road Maintenance near ${entity.displayName}`;
+    queries =
+      "1. Name of the public authority (LSGI / PWD / KIIFB / NHAI) responsible for maintaining the road and streetlights at this street/location.\n" +
+      "2. List of sanctioned road resurfacing, drainage, or streetlight works at this location over the past 3 financial years.\n" +
+      "3. Active Defect Liability Period (DLP) warranty details, if any.";
+  } else if (entity.kind === "lsgi") {
+    subject = `${entity.name} (${entity.id}), ${entity.district} District`;
+    queries =
+      "1. Ward-wise list of sanctioned and spilled-over Sulekha Plan works for the current financial year with allocation and expenditure.\n" +
+      "2. Ward-wise status of Nilaavu LED streetlight installations and non-functional streetlight complaints.\n" +
+      "3. Date of the latest completed KSAD / Local Fund Audit and status of pending audit objections.";
+  } else {
+    subject = `${entity.kind.toUpperCase()} Record ${entity.id} (${entity.district})`;
+    queries =
+      "1. Latest official operational status, maintenance contract validity, and annual expenditure record.\n" +
+      "2. Name and official designation of the supervising public authority.";
+  }
+
+  const header =
+    lang === "ml"
+      ? `വിഷയം: വിവരാവകാശ നിയമം 2005 സെക്ഷൻ 6(1) പ്രകാരമുള്ള അപേക്ഷ — ${subject}`
+      : `Subject: Application under Section 6(1) of the Right to Information Act, 2005 — ${subject}`;
+
+  const draftText = `${header}\n\nTo,\nThe State Public Information Officer (SPIO),\n${portalName}\n\nRespected Sir/Madam,\nPlease furnish the following public information regarding ${subject}:\n\n${queries}\n\nFee: ₹10 Court Fee Stamp / Treasury Challan (Head 0070-60-118-99) / Online UPI [Exempt ₹0 if BPL Cardholder under Sec. 7(5)].\n\nApplicant Name: __________________________\nPostal Address: __________________________\nDate & Signature: ________________________\n\n(Generated locally in browser by Ashareeri — zero personal data stored. File online at ${portalUrl}, print & post, or submit at any Kerala Akshaya e-Centre.)`;
+
+  return { tier, portalName, portalUrl, draftText };
+}
+
+/**
+ * Opens a clean, zero-tracker, A4 print-ready Kerala RTI Sec. 6(1) application sheet
+ * formatted with space for a ₹10 Court Fee Stamp or BPL Exemption declaration so citizens
+ * can print and submit by Registered Post or at their nearest Akshaya e-Centre.
+ */
+export function openPrintableRtiForm(rti: RtiRouteInfo): void {
+  if (typeof window === "undefined") return;
+  const win = window.open("", "_blank", "noopener,noreferrer,width=820,height=920");
+  if (!win) return;
+  const escaped = rti.draftText
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+  win.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerala RTI Sec. 6(1) Application — Print Sheet</title><style>
+    @page { size: A4; margin: 18mm; }
+    body { font-family: Georgia, "Times New Roman", serif; color: #111; line-height: 1.55; max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #222; padding-bottom: 12px; margin-bottom: 18px; }
+    .stamp { border: 1.5px dashed #444; width: 128px; height: 84px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: #333; padding: 6px; font-family: sans-serif; }
+    pre { white-space: pre-wrap; font-family: Georgia, serif; font-size: 13.5px; margin: 0; }
+    .guide { margin-top: 24px; padding-top: 12px; border-top: 1px solid #bbb; font-family: -apple-system, sans-serif; font-size: 11.5px; color: #333; }
+    .no-print { margin-bottom: 16px; font-family: -apple-system, sans-serif; }
+    button { background: #0b5d63; color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
+    @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }
+  </style></head><body>
+    <div class="no-print"><button onclick="window.print()">Print A4 RTI Application</button></div>
+    <div class="top">
+      <div><strong>FORM OF APPLICATION FOR INFORMATION</strong><br><small>Right to Information Act, 2005 — Section 6(1) · Kerala RTI Rules</small></div>
+      <div class="stamp">Affix ₹10<br>Kerala Court Fee Stamp<br>(₹0 if BPL Card Copy Attached)</div>
+    </div>
+    <pre>${escaped}</pre>
+    <div class="guide">
+      <strong>3 Ways to Submit in Kerala:</strong><br>
+      1. <strong>Self-File Online (₹10 via UPI):</strong> ${rti.portalUrl}<br>
+      2. <strong>Nearest Akshaya e-Centre (~₹25 regulated service fee + ₹3/page scan/print):</strong> Locate via https://akshaya.kerala.gov.in/ (Helpline: 0471-2525444)<br>
+      3. <strong>By Registered Post / In Person:</strong> Affix ₹10 Court Fee Stamp (or attach BPL Ration Card copy for ₹0 fee under Sec. 7(5)); Statutory reply deadline is <strong>30 days</strong> (48 hours for life/liberty).
+    </div>
+  </body></html>`);
+  win.document.close();
+}

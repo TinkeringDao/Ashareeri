@@ -1,0 +1,44 @@
+name: Public Servant Transfer / Officeholder Change
+description: Report a verified IAS/KAS officer transfer, Mayor/Chairperson change, or Ward Member by-election update with an official .gov.in order or SEC gazette link.
+title: "[Officer Change]: "
+labels: ["officer-change", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Ashareeri lists **institutional offices and publicly gazetted incumbents only**.
+        Never submit personal mobile numbers, private email addresses, or residential addresses (DPDP Act 2023).
+  - type: input
+    id: office_entity
+    attributes:
+      label: Office / Jurisdiction (Ward, Local Body, PWD Section, District Collectorate, or Board)
+      placeholder: Example — Kollam District Collectorate or Ward 43, Kollam Corporation
+    validations:
+      required: true
+  - type: input
+    id: previous_incumbent
+    attributes:
+      label: Previous Incumbent Listed (if any)
+      placeholder: Name currently shown in Ashareeri
+  - type: input
+    id: new_incumbent
+    attributes:
+      label: New Gazetted Incumbent & Designation
+      placeholder: Example — Full Official Name, IAS / Ward Councillor
+    validations:
+      required: true
+  - type: input
+    id: official_order_url
+    attributes:
+      label: Official Transfer Order / SEC Gazette / .gov.in Directory URL
+      description: Must link to gad.kerala.gov.in, sec.kerala.gov.in, [district].nic.in, or *.lsgkerala.gov.in.
+      placeholder: https://gad.kerala.gov.in/...
+    validations:
+      required: true
+  - type: checkboxes
+    id: compliance_check
+    attributes:
+      label: DPDP Act 2023 & Non-Partisan Verification
+      options:
+        - label: This update cites an official public government order/gazette and contains ZERO personal mobile numbers or partisan commentary.
+          required: true

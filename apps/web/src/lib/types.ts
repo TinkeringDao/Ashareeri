@@ -1,0 +1,673 @@
+export type ThemeMode = "daylight" | "tactical";
+export type Language = "en" | "ml";
+export type BasemapMode = "vector" | "satellite";
+
+export type CivicStatusKey =
+  | "active_dlp"
+  | "expired_dlp"
+  | "completed"
+  | "ongoing"
+  | "bill_pending"
+  | "stalled"
+  | "hc_stayed"
+  | "self_reported";
+
+export type LayerId =
+  | "rain-radar"
+  | "live-flights"
+  | "airports"
+  | "maritime"
+  | "seamarks"
+  | "ksrtc"
+  | "lsgi"
+  | "taluks"
+  | "nilaavu"
+  | "pwd-roads"
+  | "nhai-highways"
+  | "kiifb-corridors"
+  | "kiifb-projects"
+  | "public-industry"
+  | "universities"
+  | "ecology"
+  | "festivals"
+  | "ai-cameras"
+  | "dams"
+  | "landslides";
+
+export interface DistrictMeta {
+  lsgd_id: string;
+  name: string;
+  name_ml: string;
+  lgd_code: number;
+  census_code: number;
+  lat: number;
+  lon: number;
+  nilaavu_done: number;
+  nilaavu_demand: number;
+  nilaavu_pct: number;
+}
+
+export interface AttributionEntry {
+  name: string;
+  license: string;
+  url: string;
+}
+
+export interface StateSummary {
+  retrieved_at: string;
+  as_of_date: string;
+  state: string;
+  state_lgd: number;
+  counts: {
+    lsgi_polygons: number;
+    taluks?: number;
+    wards_indexed?: number;
+    universities?: number;
+    festivals?: number;
+    airports?: number;
+    maritime_nodes?: number;
+    public_industry_sites?: number;
+    nhai_corridors?: number;
+    ksrtc_hubs?: number;
+    ksrtc_live_stops?: number;
+    ksrtc_live_routes?: number;
+    ai_cameras: number;
+    kiifb_projects: number;
+    kiifb_corridors: number;
+    dams: number;
+    aqi_stations: number;
+    landslides: number;
+    pwd_road_sections: number;
+    pwd_road_km: number;
+    price_dlp_works: number;
+    lsgd_fy26_projects: number;
+    lsgd_fy26_outlay_cr: number;
+    nilaavu_demand: number;
+    nilaavu_done: number;
+    lsgi_total: number;
+    wards_2025: number;
+    schools_sametham?: number;
+  };
+  civic_indicators?: {
+    taxpayer_budget?: {
+      fiscal_year: string;
+      authority: string;
+      as_of: string;
+      source_url: string;
+      prs_url: string;
+      total_net_expenditure_cr: number;
+      revenue_expenditure_cr: number;
+      capital_outlay_cr: number;
+      committed_expenditure_cr: number;
+      committed_share_revenue_pct: number;
+      slices: Array<{
+        id: string;
+        label: string;
+        label_ml: string;
+        amount_cr: number;
+        group: "committed" | "sector";
+        color: string;
+        note: string;
+      }>;
+    };
+    public_servants?: {
+      as_of: string;
+      disclaimer: string;
+      gad_transfers_url: string;
+      sec_members_url: string;
+      lsg_ombudsman_url: string;
+      sic_url: string;
+      corporations: Array<{ name: string; mayor: string; portal: string; as_of: string }>;
+      district_collectors: Array<{ district: string; collector: string | null; portal: string }>;
+    };
+    akshaya_rti?: {
+      statutory_fee_inr: number;
+      bpl_fee_inr: number;
+      copy_fee_per_page_inr: number;
+      copy_fee_rule: string;
+      treasury_head: string;
+      akshaya_base_service_fee_inr: number;
+      akshaya_print_scan_per_page_inr: number;
+      akshaya_locator_url: string;
+      akshaya_helpline: string;
+      akshaya_email: string;
+      state_rti_url: string;
+      state_rti_alt_url: string;
+      ksmart_rti_url: string;
+      central_rti_url: string;
+      note: string;
+    };
+    public_economy?: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      state_psu_turnover_cr: number;
+      state_psu_net_loss_cr: number;
+      state_psu_profitable_count: number;
+      central_psu_gross_block_cr: number;
+      ksidc_units: number;
+      ksidc_employment: number;
+      waste_summary: string;
+      waste_portal_url: string;
+      unemployment_summary: string;
+      unemployment_youth_note: string;
+      employment_portal_url: string;
+      kkem_portal_url: string;
+    };
+    speed_limits: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      rules: Array<{ road: string; limit_kmh: number; note: string }>;
+    };
+    bevco: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      fy2526_turnover_cr: number;
+      fy2526_exchequer_cr: number;
+      fy2425_turnover_cr: number;
+      fy2425_exchequer_cr: number;
+      retail_outlets: number;
+    };
+    narcotics_ndps: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      police_cases_2023: number;
+      police_cases_2024: number;
+      police_cases_2025: number;
+      police_cases_2026_jul: number;
+      excise_cases_2024: number;
+      excise_cases_2025_aug: number;
+      dhunt_peak_week_cases: number;
+      dhunt_peak_week_arrests: number;
+    };
+    migration_kms: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      total_emigrants_m: number;
+      student_emigrants: number;
+      student_emigrants_2018: number;
+      inward_remittances_cr: number;
+      outward_remittances_cr: number;
+      top_remittance_districts: string;
+    };
+    digital_resurvey: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      phase1_villages_done: number;
+      phase1_area_lakh_ha: number;
+      total_kerala_villages: number;
+      tech_stack: string;
+    };
+    agriculture_ecology?: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      soil_profile: string;
+      pachathuruthu_note: string;
+      portals: Array<{ name: string; url: string }>;
+    };
+    gold_rates?: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      rate_22k_gram_inr: number;
+      rate_22k_sovereign_8g_inr: number;
+      note: string;
+    };
+    grocery_rates?: {
+      authority: string;
+      as_of: string;
+      source_url: string;
+      market_price_url: string;
+      agmarknet_url: string;
+      items: Array<{ item: string; item_ml: string; unit: string; price_inr: string }>;
+    };
+    reporting_portals?: Array<{
+      name: string;
+      scope: string;
+      contact: string;
+      url: string;
+    }>;
+    holidays_2026_2027: Array<{
+      date: string;
+      name: string;
+      name_ml: string;
+      kind: string;
+    }>;
+  };
+  districts: DistrictMeta[];
+  attribution: AttributionEntry[];
+}
+
+export interface TalukIndexItem {
+  id: string;
+  name: string;
+  district: string;
+  lon: number;
+  lat: number;
+}
+
+export interface LsgiIndexItem {
+  id: string;
+  name: string;
+  name_ml: string;
+  district: string;
+  lsg_type: string;
+  wikidata: string;
+  lon: number;
+  lat: number;
+}
+
+export interface WardIndexRow {
+  id: string;
+  w: string;
+  n: string;
+  ml: string;
+  l: string;
+  t: string;
+  d: string;
+  c: string;
+  x: number;
+  y: number;
+}
+
+export interface GeocodeResult {
+  id: string;
+  name: string;
+  displayName: string;
+  category: string;
+  street: string;
+  houseNumber: string;
+  postcode: string;
+  district: string;
+  localBody: string;
+  lat: number;
+  lon: number;
+  source: "photon" | "nominatim";
+}
+
+export interface ReverseAddress {
+  available: boolean;
+  displayName?: string;
+  street?: string;
+  houseNumber?: string;
+  locality?: string;
+  postcode?: string;
+  district?: string;
+}
+
+export interface PwdDlpDetails {
+  available: boolean;
+  sectionId: string;
+  roadName?: string | null;
+  division?: string | null;
+  subDivision?: string | null;
+  sectionOffice?: string | null;
+  contractor?: string | null;
+  workDescription?: string | null;
+  dlpStartDate?: string | null;
+  dlpEndDate?: string | null;
+  officeEmail?: string | null;
+  sourceUrl: string;
+  retrievedAt?: string;
+}
+
+export interface LiveTelemetry {
+  available: boolean;
+  fetchedAt?: string;
+  weather?: {
+    tempC: number | null;
+    feelsLikeC: number | null;
+    humidityPct: number | null;
+    rainMm: number | null;
+    windKmh: number | null;
+    weatherCode: number | null;
+    maxRainProb6h: number | null;
+    totalRain6hMm: number | null;
+  };
+  airQuality?: {
+    usAqi: number | null;
+    euAqi: number | null;
+    pm25: number | null;
+    pm10: number | null;
+    no2: number | null;
+    uvIndex: number | null;
+  };
+  soil?: {
+    tempC: number | null;
+    moistureM3: number | null;
+  };
+}
+
+export interface CivicChangeEntry {
+  date: string;
+  timestamp: string;
+  category: string;
+  entity: string;
+  summary: string;
+  source_url: string;
+}
+
+export interface LiveAircraft {
+  hex: string;
+  callsign: string;
+  registration: string;
+  aircraftType: string;
+  originCountry: string;
+  lat: number;
+  lon: number;
+  altitudeFt: number | null;
+  speedKts: number | null;
+  heading: number;
+  squawk: string;
+  onGround: boolean;
+  source: "adsb.lol" | "opensky";
+}
+
+export interface AirportFlightBoard {
+  available: boolean;
+  icao: string;
+  arrivals: Array<{ callsign: string; icao24: string; fromIcao: string | null; toIcao: string | null; seenAt: number }>;
+  departures: Array<{ callsign: string; icao24: string; fromIcao: string | null; toIcao: string | null; seenAt: number }>;
+  fetchedAt?: string;
+}
+
+export interface LiveMarineTelemetry {
+  available: boolean;
+  fetchedAt?: string;
+  waveHeightM?: number | null;
+  waveDirectionDeg?: number | null;
+  wavePeriodS?: number | null;
+  swellHeightM?: number | null;
+  seaSurfaceTempC?: number | null;
+  currentVelocityKmh?: number | null;
+  currentDirectionDeg?: number | null;
+}
+
+export type SelectedEntity =
+  | {
+      kind: "aircraft";
+      id: string;
+      hex: string;
+      callsign: string;
+      registration: string;
+      aircraftType: string;
+      originCountry: string;
+      altitudeFt: number | null;
+      speedKts: number | null;
+      heading: number;
+      squawk: string;
+      onGround: boolean;
+      source: string;
+      district: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "airport";
+      id: string;
+      name: string;
+      nameMl: string;
+      iata: string;
+      icao: string;
+      category: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "maritime";
+      id: string;
+      name: string;
+      nameMl: string;
+      subKind: "port" | "harbour" | "water-metro" | "jetty";
+      category: string;
+      authority: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "nhai-highway";
+      id: string;
+      name: string;
+      nameMl: string;
+      routeCode: string;
+      authority: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "ksrtc";
+      id: string;
+      name: string;
+      nameMl: string;
+      district: string;
+      notes: string;
+      stopsTotal: number;
+      routesTotal: number;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "public-industry";
+      id: string;
+      name: string;
+      nameMl: string;
+      subKind: "waste" | "psu-factory" | "industrial-park" | "solar-farm";
+      category: string;
+      authority: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "ecology";
+      id: string;
+      name: string;
+      nameMl: string;
+      category: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "ward";
+      id: string;
+      wardNo: string;
+      wardName: string;
+      wardNameMl: string;
+      lsgiName: string;
+      lsgType: string;
+      district: string;
+      lbCode: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "place";
+      id: string;
+      name: string;
+      displayName: string;
+      category: string;
+      street: string;
+      houseNumber: string;
+      postcode: string;
+      district: string;
+      localBody: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "taluk";
+      id: string;
+      name: string;
+      district: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "university";
+      id: string;
+      name: string;
+      nameMl: string;
+      category: string;
+      district: string;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "festival";
+      id: string;
+      name: string;
+      nameMl: string;
+      category: string;
+      district: string;
+      schedule: string;
+      status: string;
+      hasFireworks: boolean;
+      notes: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "lsgi";
+      id: string;
+      name: string;
+      nameMl: string;
+      district: string;
+      lsgType: string;
+      wikidata: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "pwd-road";
+      sectionId: string;
+      sectionLabel: string;
+      roadName: string;
+      measuredLengthKm: number | null;
+      dlpId: string | null;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "kiifb-project";
+      id: string;
+      name: string;
+      department: string;
+      sector?: "school" | "hospital" | "road" | "water" | "power" | "infra";
+      district: string;
+      lac: string;
+      spv: string;
+      amountCr: number | null;
+      expenditureCr?: number | null;
+      statusRaw: string;
+      statusKey: CivicStatusKey;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "kiifb-corridor";
+      id: string;
+      name: string;
+      district: string;
+      contractor: string;
+      asCr: number | null;
+      paidCr: number | null;
+      achievedPct: number | null;
+      statusRaw: string;
+      statusKey: CivicStatusKey;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "ai-camera";
+      id: string;
+      location: string;
+      district: string;
+      camType: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "dam";
+      id: string;
+      name: string;
+      district: string;
+      source?: string;
+      isMullaperiyar?: boolean;
+      storagePct: number | null;
+      waterLevel: number | null;
+      frl: number | null;
+      alert: string;
+      date: string;
+      remarks?: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "landslide";
+      id: string;
+      location: string;
+      district: string;
+      year: string;
+      material: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    };
+
+export interface SearchHit {
+  id: string;
+  title: string;
+  subtitle: string;
+  kind:
+    | "district"
+    | "taluk"
+    | "lsgi"
+    | "ward"
+    | "place"
+    | "airport"
+    | "maritime"
+    | "nhai-highway"
+    | "ksrtc"
+    | "public-industry"
+    | "university"
+    | "ecology"
+    | "festival"
+    | "kiifb-project"
+    | "ai-camera"
+    | "dam";
+  lon: number;
+  lat: number;
+  zoom: number;
+  /** Precomputed normalized & phonetic keys for fast Manglish/Malayalam search */
+  searchNorm?: string;
+  searchPhonetic?: string;
+  payload?: SelectedEntity;
+}

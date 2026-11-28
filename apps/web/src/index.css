@@ -1,0 +1,427 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+/* ==========================================================================
+   ASHAREERI — MALABAR CARTOGRAPHIC ATLAS DESIGN SYSTEM
+   Architectural edge-to-edge map chrome · Zero box-in-box nesting
+   Mode 1 (default): Civic Daylight — crisp archival stone & Vembanad Teal
+   Mode 2 ([data-theme="tactical"]): Tactical OSINT — obsidian map luminance
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #eef0eb;
+  --bg-ground: #f1f3ee;
+  --bg-surface: #fbfcf9;
+  --bg-surface-elevated: rgba(251, 252, 249, 0.94);
+  --bg-hover: rgba(11, 93, 99, 0.06);
+
+  --border-hairline: rgba(20, 30, 34, 0.11);
+  --border-subtle: rgba(20, 30, 34, 0.14);
+  --border-strong: rgba(20, 30, 34, 0.24);
+
+  --shadow-float: 0 1px 2px rgba(15, 23, 28, 0.06), 0 12px 32px -8px rgba(15, 23, 28, 0.14);
+  --shadow-sheet: -1px 0 0 rgba(20, 30, 34, 0.08), 0 16px 42px -12px rgba(15, 23, 28, 0.18);
+
+  --ink-primary: #121c20;
+  --ink-secondary: #435359;
+  --ink-muted: #5d6e75;
+
+  --accent-primary: #0b5d63;
+  --accent-primary-soft: rgba(11, 93, 99, 0.09);
+  --btn-primary-fg: #ffffff;
+  --accent-earth: #8e3b23;
+  --accent-earth-vivid: #b84a27;
+  --accent-earth-soft: rgba(184, 74, 39, 0.09);
+
+  /* 8 Okabe-Ito Color-Blind-Safe Civic Status Tokens (Daylight) */
+  --st-dlp-active-fg: #0b5d63;
+  --st-dlp-active-bg: #e1f3f2;
+  --st-dlp-expired-fg: #5a4a12;
+  --st-dlp-expired-bg: #f7f1da;
+  --st-completed-fg: #165b33;
+  --st-completed-bg: #e2f4e9;
+  --st-ongoing-fg: #154c8a;
+  --st-ongoing-bg: #e3eef9;
+  --st-pending-fg: #8a4500;
+  --st-pending-bg: #fbf0e1;
+  --st-stalled-fg: #8e3b23;
+  --st-stalled-bg: #fbeae5;
+  --st-stayed-fg: #5b2c7a;
+  --st-stayed-bg: #f2e9f8;
+  --st-self-fg: #3f4d54;
+  --st-self-bg: #ebf0f2;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Public Sans", "Segoe UI", "Noto Sans Malayalam", sans-serif;
+  --font-ml: "Noto Sans Malayalam", "Malayalam Sangam MN", "Manjari", -apple-system, sans-serif;
+  --font-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, monospace;
+
+  color-scheme: light;
+}
+
+[data-theme="tactical"] {
+  --bg-canvas: #090f15;
+  --bg-ground: #0e1721;
+  --bg-surface: #121c27;
+  --bg-surface-elevated: rgba(16, 25, 35, 0.92);
+  --bg-hover: rgba(56, 212, 222, 0.09);
+
+  --border-hairline: rgba(210, 228, 245, 0.1);
+  --border-subtle: rgba(210, 228, 245, 0.14);
+  --border-strong: rgba(210, 228, 245, 0.25);
+
+  --shadow-float: 0 2px 6px rgba(0, 0, 0, 0.35), 0 16px 38px -8px rgba(0, 0, 0, 0.55);
+  --shadow-sheet: -1px 0 0 rgba(210, 228, 245, 0.1), 0 20px 48px -10px rgba(0, 0, 0, 0.65);
+
+  --ink-primary: #eef4f9;
+  --ink-secondary: #98adbf;
+  --ink-muted: #768ca0;
+
+  --accent-primary: #38d4de;
+  --accent-primary-soft: rgba(56, 212, 222, 0.13);
+  --btn-primary-fg: #090f15;
+  --accent-earth: #ef8362;
+  --accent-earth-vivid: #ef8362;
+  --accent-earth-soft: rgba(239, 131, 98, 0.14);
+
+  /* 8 Okabe-Ito Color-Blind-Safe Civic Status Tokens (Tactical OSINT) */
+  --st-dlp-active-fg: #5ee2e8;
+  --st-dlp-active-bg: #0d2c31;
+  --st-dlp-expired-fg: #e6c96e;
+  --st-dlp-expired-bg: #2b2511;
+  --st-completed-fg: #6ce09c;
+  --st-completed-bg: #0f2d1d;
+  --st-ongoing-fg: #74b9ff;
+  --st-ongoing-bg: #10243c;
+  --st-pending-fg: #f5ae52;
+  --st-pending-bg: #33200b;
+  --st-stalled-fg: #f28466;
+  --st-stalled-bg: #361710;
+  --st-stayed-fg: #cfa0f0;
+  --st-stayed-bg: #261533;
+  --st-self-fg: #b2c2cc;
+  --st-self-bg: #1d2730;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 220ms var(--ease-out-expo), color 220ms var(--ease-out-expo);
+}
+
+[lang="ml"] {
+  font-family: var(--font-ml);
+  line-height: 1.65;
+  letter-spacing: 0;
+}
+
+.tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Architectural Floating Surfaces */
+.atlas-float {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(14px) saturate(1.18);
+  -webkit-backdrop-filter: blur(14px) saturate(1.18);
+  transition: background-color 220ms var(--ease-out-expo), border-color 220ms var(--ease-out-expo);
+}
+
+.atlas-sheet {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sheet);
+  backdrop-filter: blur(16px) saturate(1.18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+  transition: background-color 220ms var(--ease-out-expo), border-color 220ms var(--ease-out-expo);
+}
+
+/* Intentional 60fps Motion Choreography (GPU transform & opacity only) */
+@keyframes dock-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sheet-enter-right {
+  from {
+    opacity: 0;
+    transform: translate3d(20px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes unfurl-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scaleY(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes content-swap {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes wordmark-beacon-a {
+  0%, 100% {
+    r: 11.8px;
+    opacity: 0.65;
+  }
+  50% {
+    r: 22px;
+    opacity: 0;
+  }
+}
+
+@keyframes wordmark-beacon-i {
+  0%, 100% {
+    r: 11.8px;
+    opacity: 0.7;
+  }
+  55% {
+    r: 24px;
+    opacity: 0;
+  }
+}
+
+.wordmark-pulse-a {
+  animation: wordmark-beacon-a 2.8s var(--ease-out-expo) infinite;
+}
+
+.wordmark-pulse-i {
+  animation: wordmark-beacon-i 2.8s var(--ease-out-expo) 0.9s infinite;
+}
+
+.animate-dock {
+  animation: dock-enter 320ms var(--ease-out-expo) both;
+}
+
+.animate-sheet-right {
+  animation: sheet-enter-right 280ms var(--ease-out-expo) both;
+}
+
+.animate-unfurl {
+  transform-origin: top center;
+  animation: unfurl-down 200ms var(--ease-out-expo) both;
+}
+
+.animate-swap {
+  animation: content-swap 220ms var(--ease-out-expo) both;
+}
+
+/* Silky CSS Grid Accordion (no abrupt height snaps) */
+.disclosure-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 250ms var(--ease-out-expo), opacity 200ms ease;
+}
+
+.disclosure-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.disclosure-inner {
+  overflow: hidden;
+}
+
+/* Precision Tactile Layer Switch */
+.civic-switch {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  border: 1px solid var(--border-strong);
+  transition: background-color 180ms var(--ease-out-expo), border-color 180ms var(--ease-out-expo);
+  flex-shrink: 0;
+}
+
+.civic-switch[data-on="true"] {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.civic-switch::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: transform 200ms var(--ease-out-expo);
+}
+
+[data-theme="tactical"] .civic-switch {
+  background: rgba(152, 173, 191, 0.28);
+  border-color: rgba(152, 173, 191, 0.45);
+}
+
+[data-theme="tactical"] .civic-switch[data-on="true"] {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+[data-theme="tactical"] .civic-switch[data-on="true"]::after {
+  background: #090f15;
+}
+
+.civic-switch[data-on="true"]::after {
+  transform: translateX(13px);
+}
+
+/* Status Pill Tokens */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: transform 140ms var(--ease-out-expo), filter 140ms ease;
+}
+
+.status-pill:active {
+  transform: scale(0.97);
+}
+
+.status-active_dlp    { color: var(--st-dlp-active-fg); background: var(--st-dlp-active-bg); }
+.status-expired_dlp   { color: var(--st-dlp-expired-fg); background: var(--st-dlp-expired-bg); }
+.status-completed     { color: var(--st-completed-fg); background: var(--st-completed-bg); }
+.status-ongoing       { color: var(--st-ongoing-fg); background: var(--st-ongoing-bg); }
+.status-bill_pending  { color: var(--st-pending-fg); background: var(--st-pending-bg); }
+.status-stalled       { color: var(--st-stalled-fg); background: var(--st-stalled-bg); }
+.status-hc_stayed     { color: var(--st-stayed-fg); background: var(--st-stayed-bg); }
+.status-self_reported {
+  color: var(--st-self-fg);
+  background: var(--st-self-bg);
+  border: 1px dashed var(--border-strong);
+}
+
+/* Subtle Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+/* MapLibre Chrome Alignment (clean architectural controls) */
+.maplibregl-ctrl-bottom-left {
+  bottom: 42px !important;
+  left: 12px !important;
+}
+
+.maplibregl-ctrl-bottom-right {
+  bottom: 12px !important;
+  right: 12px !important;
+}
+
+.maplibregl-ctrl-attrib {
+  background: var(--bg-surface-elevated) !important;
+  color: var(--ink-secondary) !important;
+  font-size: 10.5px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--border-hairline) !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: var(--accent-primary) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: var(--bg-surface-elevated) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--shadow-float) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  color: var(--ink-primary) !important;
+}
+
+.maplibregl-ctrl-scale {
+  background: var(--bg-surface-elevated) !important;
+  color: var(--ink-primary) !important;
+  border-color: var(--ink-secondary) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+  border-radius: 2px;
+}
+
+[data-theme="tactical"] .maplibregl-ctrl-icon {
+  filter: invert(0.92);
+}
+
+/* Subtle tactical reticle overlay — non-blocking, pointer-events: none */
+.tactical-reticle {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  opacity: 0.2;
+  z-index: 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
