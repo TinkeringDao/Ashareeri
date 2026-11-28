@@ -50,7 +50,7 @@ jobs:
             exit 1
           fi
 
-          for req in LEGAL.md LICENSE SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/field-check.yml .github/ISSUE_TEMPLATE/dispute-correction.yml config/cloudflare/_headers data/verifiers/VERIFIERS.json; do
+          for req in LEGAL.md LICENSE SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md TRANSPARENCY_LOG.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/field-check.yml .github/ISSUE_TEMPLATE/dispute-correction.yml config/cloudflare/_headers data/verifiers/VERIFIERS.json data/official-updates/README.md; do
             if [[ ! -s "$req" ]]; then
               echo "ERROR: Required governance or hardening file '$req' is missing or empty." >&2
               exit 1
@@ -82,7 +82,7 @@ jobs:
 
           # 3. Hijacked & retired domain denylist check (all 11 denylisted domains)
           if git grep -nI -E -e '(openbudgetsindia\.org|indiabullsmf\.com|localbodydata\.com|kiifb\.kerala\.gov\.in|go\.kerala\.gov\.in|egazette\.kerala\.gov\.in|progressreport\.kerala\.gov\.in|keralamfirst\.kerala\.gov\.in|xvfcgrant\.in|hckerala\.nic\.in|keralasic\.gov\.in)' -- \
-            ':(exclude).github/workflows/security.yml' ':(exclude)packages/compliance/**' ':(exclude)docs/DATA_SOURCES.md'; then
+            ':(exclude).github/workflows/security.yml' ':(exclude)packages/compliance/**' ':(exclude)docs/DATA_SOURCES.md' ':(exclude)scripts/triage_public_report.py' ':(exclude)scripts/test_triage_public_report.py'; then
             echo "ERROR: Hijacked or denylisted domain reference detected outside compliance denylist." >&2
             exit 1
           fi

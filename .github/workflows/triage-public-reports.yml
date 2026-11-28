@@ -1,0 +1,38 @@
+name: Triage Public Record Reports
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: triage-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage-report:
+    name: triage-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      models: read
+    steps:
+      - name: Checkout trusted main branch only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Run zero-cost quarantine, machine proof, and tamper forensics
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ENABLE_FREE_AI_TAMPER_CHECK: "1"
+        run: python3 scripts/triage_public_report.py github-triage

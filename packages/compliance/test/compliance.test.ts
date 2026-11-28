@@ -3,15 +3,22 @@ import {
   assertFactualCopy,
   assertSafeUpstreamUrl,
   buildEdgeCacheHeaders,
+  checkAntiWhitewashConflict,
   evaluateFieldCheck,
+  evaluatePublicReportIntake,
   fetchPinnedUpstream,
   handleKeralaPwdRequest,
   isAllowedOfficialEmail,
+  isAuthoritativeSourceUrl,
   normalizeKiifbCrores,
   scrubPiiText,
+  selectSortitionVerifiers,
   validateFieldChecksLedger,
+  validateOfficialUpdatesLedger,
+  verifyPanoramaxStacProof,
   type FieldCheckEvaluationContext,
   type FieldCheckSubmission,
+  type OfficialUpdateEntry,
   type VerifiersManifest,
 } from "../src/index";
 
@@ -400,6 +407,193 @@ describe("@ashareeri/compliance public seam", () => {
           "2026-11-27T12:00:00Z",
         ).valid,
       ).toBe(false);
+    });
+  });
+
+  describe("Anti-Fraud Layer 1-3: Intake Quarantine, Machine Proof, Cross-Cohort Sortition & Anti-Whitewash", () => {
+    it("enforces authoritative primary source URLs and rejects lookalike spoof domains", () => {
+      expect(isAuthoritativeSourceUrl("https://gad.kerala.gov.in/orders/go-123.pdf")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://kollam.nic.in/whos-who/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://gis.kiifb.org/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://niyamasabha.org/codes/16kla/")).toBe(true);
+      expect(isAuthoritativeSourceUrl("https://www.openstreetmap.org/relation/2018151")).toBe(true);
+
+      // Spoof / non-primary / hijacked domains MUST fail
+      expect(isAuthoritativeSourceUrl("https://gad-kerala.org/fake.pdf")).toBe(false);
+      expect(isAuthoritativeSourceUrl("https://kerala.gov.in.evil.com/order")).toBe(false);
+      expect(isAuthoritativeSourceUrl("https://kiifb.kerala.gov.in/old")).toBe(false);
+      expect(isAuthoritativeSourceUrl("https://random-political-blog.in/post")).toBe(false);
+      expect(isAuthoritativeSourceUrl("http://gad.kerala.gov.in/insecure")).toBe(false);
+    });
+
+    it("quarantines PII, blocks BNS Sec. 356 defamation, enforces rate limits, and escalates new accounts at intake", () => {
+      const piiReport = evaluatePublicReportIntake({
+        kind: "officer-change",
+        title: "[Officer Change]: Kollam Collector",
+        body: "Call collector personal mobile +91 98470 12345 at https://gad.kerala.gov.in/order.pdf",
+        officialUrl: "https://gad.kerala.gov.in/order.pdf",
+        accountAgeDays: 200,
+        openReportsLast24h: 0,
+      });
+      expect(piiReport.decision).toBe("quarantine_pii_lock");
+      expect(piiReport.scrubbedBody).not.toContain("98470 12345");
+
+      const defamReport = evaluatePublicReportIntake({
+        kind: "data-correction",
+        title: "[Data]: Road corrupt mafia scam",
+        body: "This contractor mafia did huge അഴിമതി",
+        officialUrl: "https://pwdrmms.kerala.gov.in/citizen/",
+        accountAgeDays: 200,
+        openReportsLast24h: 0,
+      });
+      expect(defamReport.decision).toBe("quarantine_non_factual");
+
+      const spoofReport = evaluatePublicReportIntake({
+        kind: "officer-change",
+        title: "[Officer Change]: Collector update",
+        body: "New transfer order published",
+        officialUrl: "https://fake-kerala-orders.com/go.pdf",
+        accountAgeDays: 120,
+        openReportsLast24h: 0,
+      });
+      expect(spoofReport.decision).toBe("reject_untrusted_source");
+
+      const floodReport = evaluatePublicReportIntake({
+        kind: "field-check",
+        title: "[Field Check]: KPWD-101",
+        body: "SURFACE_DAMAGED",
+        accountAgeDays: 180,
+        openReportsLast24h: 3,
+      });
+      expect(floodReport.decision).toBe("rate_limited");
+
+      const freshAccount = evaluatePublicReportIntake({
+        kind: "data-correction",
+        title: "[Data]: Ward 43 spelling update",
+        body: "Official delimitation lists Mundekkal per SEC notification.",
+        officialUrl: "https://sec.kerala.gov.in/delimitation",
+        accountAgeDays: 5,
+        openReportsLast24h: 0,
+      });
+      expect(freshAccount.decision).toBe("pass_to_machine_proof");
+      expect(freshAccount.requiredQuorum).toBe(3);
+      expect(freshAccount.flags).toContain("new_account_strict_quorum");
+    });
+
+    it("verifies live Panoramax STAC server-side GPS/blur/freshness, flags edited/synthetic tags, and strips Exif.Image.Artist", () => {
+      const cleanStac = {
+        id: "4e7cfae6-016d-4f01-b541-4f4e11e6506d",
+        geometry: { type: "Point", coordinates: [76.3001, 9.9818] as [number, number] },
+        properties: {
+          "geovisio:status": "ready",
+          "geovisio:visibility": "anyone",
+          datetime: "2026-11-24T08:00:00Z",
+          created: "2026-11-25T09:00:00Z",
+          "quality:horizontal_accuracy": 5.0,
+          "pers:interior_orientation": { camera_manufacturer: "samsung", camera_model: "SM-E625F", focal_length: 5.23 },
+          exif: { "Exif.Image.Artist": "PrivateCitizenName", "Exif.Image.Make": "samsung" },
+        },
+      };
+      const ok = verifyPanoramaxStacProof(cleanStac, {
+        panoramaxHost: "api.panoramax.xyz",
+        assetLat: 9.9816,
+        assetLon: 76.2999,
+        nowIso: "2026-11-27T12:00:00Z",
+      });
+      expect(ok.ok).toBe(true);
+      if (ok.ok) {
+        expect(ok.distanceMeters).toBeLessThanOrEqual(50);
+        expect(JSON.stringify(ok)).not.toContain("PrivateCitizenName");
+      }
+
+      // Rejects EXIF-backdated / re-uploaded old photo (> 7 days between capture and server upload)
+      const backdated = verifyPanoramaxStacProof(
+        {
+          ...cleanStac,
+          properties: { ...cleanStac.properties, datetime: "2025-01-10T08:00:00Z", created: "2026-11-25T09:00:00Z" },
+        },
+        { panoramaxHost: "api.panoramax.xyz", assetLat: 9.9816, assetLon: 76.2999, nowIso: "2026-11-27T12:00:00Z" },
+      );
+      expect(backdated.ok).toBe(false);
+      if (!backdated.ok) expect(backdated.reasons).toContain("exif_upload_drift_exceeds_limit");
+
+      // Flags image-editor / AI-generator software signatures
+      const photoshopped = verifyPanoramaxStacProof(
+        {
+          ...cleanStac,
+          properties: {
+            ...cleanStac.properties,
+            exif: { "Exif.Image.Software": "Adobe Photoshop 25.0", DigitalSourceType: "trainedAlgorithmicMedia" },
+          },
+        },
+        { panoramaxHost: "api.panoramax.xyz", assetLat: 9.9816, assetLon: 76.2999, nowIso: "2026-11-27T12:00:00Z" },
+      );
+      expect(photoshopped.ok).toBe(false);
+      if (!photoshopped.ok) expect(photoshopped.reasons).toContain("suspected_edited_or_synthetic_media");
+    });
+
+    it("enforces cross-cohort anti-collusion, deterministic sortition, suspended verifier rejection, and anti-whitewash escalation", () => {
+      const pool = [
+        { id: "v-ekm-a", githubUserId: 101, district: "Ernakulam", cohort: "cohort-odk", status: "active" as const, addedAt: "2026-11-01" },
+        { id: "v-ekm-b", githubUserId: 102, district: "Ernakulam", cohort: "cohort-odk", status: "active" as const, addedAt: "2026-11-01" },
+        { id: "v-kzd-c", githubUserId: 103, district: "Kozhikode", cohort: "cohort-osm", status: "active" as const, addedAt: "2026-11-01" },
+        { id: "v-tvm-d", githubUserId: 104, district: "Thiruvananthapuram", cohort: "cohort-campus", status: "active" as const, addedAt: "2026-11-01" },
+        { id: "v-susp-e", githubUserId: 105, district: "Kollam", cohort: "cohort-indep", status: "suspended" as const, addedAt: "2026-11-01" },
+      ];
+
+      // Deterministic sortition excludes suspended verifiers, picks across >=2 cohorts, includes out-of-district
+      const assigned1 = selectSortitionVerifiers("issue-42:2026-11-27", "Ernakulam", pool, 3);
+      const assigned2 = selectSortitionVerifiers("issue-42:2026-11-27", "Ernakulam", pool, 3);
+      expect(assigned1.map((v) => v.id)).toEqual(assigned2.map((v) => v.id));
+      expect(assigned1.some((v) => v.id === "v-susp-e")).toBe(false);
+      expect(new Set(assigned1.map((v) => v.cohort)).size).toBeGreaterThanOrEqual(2);
+      expect(assigned1.some((v) => v.district !== "Ernakulam")).toBe(true);
+
+      // Layer 2 Official Updates ledger rejects same-cohort collusion and accepts cross-cohort verified SHA-256 orders
+      const strictManifest: VerifiersManifest = {
+        schemaVersion: 1,
+        quorum: 2,
+        maxDistanceMeters: 50,
+        stalenessDays: 90,
+        requireCrossCohort: true,
+        allowedPanoramaxHosts: ["api.panoramax.xyz"],
+        electionSilenceConstituencies: [],
+        verifiers: pool,
+      };
+      const baseUpdate: OfficialUpdateEntry = {
+        id: "upd-go-2026-01",
+        kind: "officer-change",
+        targetRecordId: "district-collector-kollam",
+        district: "Kollam",
+        submitterId: "citizen-55",
+        summary: "GAD transfer order G.O.(Rt) No. 4120/2026/GAD appointing new District Collector.",
+        sourceUrl: "https://gad.kerala.gov.in/orders/go-4120-2026.pdf",
+        sourceSha256: "a".repeat(64),
+        verifiedAt: "2026-11-27T10:00:00Z",
+        approvals: [
+          { verifierId: "v-ekm-a", signedCommit: true, approvedAt: "2026-11-27T11:00:00Z" },
+          { verifierId: "v-ekm-b", signedCommit: true, approvedAt: "2026-11-27T11:30:00Z" }, // SAME cohort collusion!
+        ],
+      };
+      expect(validateOfficialUpdatesLedger(strictManifest, [baseUpdate]).valid).toBe(false);
+
+      const crossCohortUpdate: OfficialUpdateEntry = {
+        ...baseUpdate,
+        approvals: [
+          { verifierId: "v-ekm-a", signedCommit: true, approvedAt: "2026-11-27T11:00:00Z" },
+          { verifierId: "v-kzd-c", signedCommit: true, approvedAt: "2026-11-27T11:30:00Z" }, // Different cohort!
+        ],
+      };
+      expect(validateOfficialUpdatesLedger(strictManifest, [crossCohortUpdate]).valid).toBe(true);
+
+      // Anti-Whitewash conflict detection: VERIFIED_INTACT within 30d of SURFACE_DAMAGED requires 3 verifiers
+      const conflict = checkAntiWhitewashConflict(
+        { targetAssetId: "KPWD-EKM-101", tag: "VERIFIED_INTACT", capturedAt: "2026-11-27T10:00:00Z" },
+        [{ id: "fc-old", targetAssetId: "KPWD-EKM-101", tag: "SURFACE_DAMAGED", capturedAt: "2026-11-15T10:00:00Z" }],
+        30,
+      );
+      expect(conflict.conflict).toBe(true);
+      expect(conflict.requiredQuorum).toBe(3);
     });
   });
 });

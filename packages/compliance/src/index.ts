@@ -729,14 +729,30 @@ export async function handleKeralaPwdRequest(
   return null;
 }
 
+export interface VerifierManifestEntry {
+  id: string;
+  githubUserId?: number;
+  handle?: string;
+  district?: string;
+  cohort?: string;
+  publicKeyFingerprint?: string;
+  status?: "active" | "suspended";
+  addedAt: string;
+}
+
 export interface VerifiersManifest {
   schemaVersion: number;
   quorum: number;
   maxDistanceMeters: number;
+  maxHorizontalAccuracyMeters?: number;
+  maxExifDriftDays?: number;
   stalenessDays: number;
+  antiWhitewashWindowDays?: number;
+  coolingOffHours?: number;
+  requireCrossCohort?: boolean;
   allowedPanoramaxHosts: string[];
   electionSilenceConstituencies: string[];
-  verifiers: Array<{ id: string; district?: string; addedAt: string }>;
+  verifiers: VerifierManifestEntry[];
 }
 
 export interface LedgerFieldCheckEntry extends FieldCheckSubmission {
@@ -745,6 +761,524 @@ export interface LedgerFieldCheckEntry extends FieldCheckSubmission {
   assetLon: number;
   assetLineCoords?: ReadonlyArray< readonly [number, number] >;
   officialCompletionDate?: string;
+}
+
+export type PublicReportKind = "data-correction" | "officer-change" | "field-check" | "dispute-correction";
+
+export interface PublicReportIntakeInput {
+  kind: PublicReportKind;
+  title: string;
+  body: string;
+  officialUrl?: string;
+  accountAgeDays: number;
+  openReportsLast24h: number;
+  maxReportsPer24h?: number;
+}
+
+export interface PublicReportIntakeResult {
+  decision:
+    | "pass_to_machine_proof"
+    | "quarantine_pii_lock"
+    | "quarantine_non_factual"
+    | "reject_untrusted_source"
+    | "rate_limited";
+  requiredQuorum: number;
+  reasons: string[];
+  flags: string[];
+  scrubbedBody: string;
+}
+
+export interface PanoramaxStacFeature {
+  id?: string;
+  geometry?: { type?: string; coordinates?: [number, number] };
+  properties?: Record<string, unknown>;
+}
+
+export interface PanoramaxStacCheckContext {
+  panoramaxHost: string;
+  assetLat: number;
+  assetLon: number;
+  assetLineCoords?: ReadonlyArray< readonly [number, number] >;
+  nowIso: string;
+  maxDistanceMeters?: number;
+  maxHorizontalAccuracyMeters?: number;
+  maxExifDriftDays?: number;
+}
+
+export type PanoramaxStacProofResult =
+  | {
+      ok: true;
+      panoramaxUuid: string;
+      panoramaxHost: string;
+      lat: number;
+      lon: number;
+      distanceMeters: number;
+      capturedAt: string;
+      uploadedAt: string;
+      horizontalAccuracyMeters: number | null;
+      inSequence: boolean;
+      panoramaxUrl: string;
+    }
+  | {
+      ok: false;
+      reasons: string[];
+    };
+
+export interface OfficialUpdateEntry {
+  id: string;
+  kind: "data-correction" | "officer-change" | "rti-finding";
+  targetRecordId: string;
+  district?: string;
+  submitterId: string;
+  summary: string;
+  sourceUrl: string;
+  sourceSha256: string;
+  waybackUrl?: string;
+  verifiedAt: string;
+  approvals: VerifierApproval[];
+}
+
+const AUTHORITATIVE_NON_GOV_HOSTS: ReadonlySet<string> = new Set([
+  "kiifb.org",
+  "www.kiifb.org",
+  "gis.kiifb.org",
+  "niyamasabha.org",
+  "www.niyamasabha.org",
+  "klaproceedings.niyamasabha.org",
+  "sansad.in",
+  "www.sansad.in",
+  "keralarail.com",
+  "www.keralarail.com",
+  "kochimetro.org",
+  "corporate.kochimetro.org",
+  "watermetro.co.in",
+  "www.watermetro.co.in",
+  "vizhinjamport.in",
+  "www.vizhinjamport.in",
+  "prsindia.org",
+  "www.prsindia.org",
+  "openstreetmap.org",
+  "www.openstreetmap.org",
+  "krfb.org",
+  "www.krfb.org",
+  "web.rbdck.com",
+  "supplycokerala.com",
+  "www.supplycokerala.com",
+  "vfpck.org",
+  "www.vfpck.org",
+  "keralapcb.glensserver.com",
+]);
+
+const SUSPECTED_MEDIA_TAMPER_RE =
+  /\b(photoshop|gimp|lightroom|snapseed|picsart|canva|photopea|midjourney|stable[\s_-]*diffusion|dall[\s_-]?e|firefly|comfyui|trainedalgorithmicmedia|compositewithtrainedalgorithmicmedia|faceapp|c2pa)\b/i;
+
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+
+const DEFECT_FIELD_CHECK_TAGS: ReadonlySet<string> = new Set([
+  "SURFACE_DAMAGED",
+  "UNPAVED",
+  "WORK_NOT_VISIBLE_AT_GPS",
+  "STREETLIGHT_OUT",
+  "WATERLOGGING",
+]);
+
+const ALLOWED_OFFICIAL_UPDATE_KEYS: ReadonlySet<string> = new Set([
+  "id",
+  "kind",
+  "targetRecordId",
+  "district",
+  "submitterId",
+  "summary",
+  "sourceUrl",
+  "sourceSha256",
+  "waybackUrl",
+  "verifiedAt",
+  "approvals",
+]);
+
+/**
+ * Verifies a URL is a safe HTTPS primary authoritative civic source (*.gov.in, *.nic.in,
+ * or explicitly allowlisted statutory Kerala/Union/OSM portals), rejecting lookalike spoofs,
+ * hijacked domains, news blogs, and social media links.
+ */
+export function isAuthoritativeSourceUrl(rawUrl: string): boolean {
+  const safe = assertSafeUpstreamUrl(rawUrl, { forbidCaptchaGated: false });
+  if (!safe.ok) return false;
+  let host: string;
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (OFFICIAL_GOV_EMAIL_DOMAIN_RE.test(host)) return true;
+  return AUTHORITATIVE_NON_GOV_HOSTS.has(host);
+}
+
+/**
+ * Layer 2 Zero-Trust Intake Gate for public GitHub Issue submissions.
+ * Enforces immediate DPDP PII quarantine, BNS Sec. 356 bilingual neutrality,
+ * authoritative source domain checks, rate limiting, and new-account quorum escalation.
+ */
+export function evaluatePublicReportIntake(
+  input: PublicReportIntakeInput,
+): PublicReportIntakeResult {
+  const combined = `${input.title}\n${input.body}`;
+  const scrubbedBody = scrubPiiText(input.body);
+  const scrubbedCombined = scrubPiiText(combined);
+  const flags: string[] = [];
+  const requiredQuorum = input.accountAgeDays < 30 ? 3 : 2;
+  if (input.accountAgeDays < 30) {
+    flags.push("new_account_strict_quorum");
+  }
+
+  if (scrubbedCombined !== combined) {
+    return {
+      decision: "quarantine_pii_lock",
+      requiredQuorum,
+      reasons: ["dpdp_pii_detected"],
+      flags,
+      scrubbedBody,
+    };
+  }
+
+  if (!assertFactualCopy(combined)) {
+    return {
+      decision: "quarantine_non_factual",
+      requiredQuorum,
+      reasons: ["bns356_non_factual_copy"],
+      flags,
+      scrubbedBody,
+    };
+  }
+
+  const maxPer24h = input.maxReportsPer24h ?? 3;
+  if (input.openReportsLast24h >= maxPer24h) {
+    return {
+      decision: "rate_limited",
+      requiredQuorum,
+      reasons: ["rate_limit_exceeded"],
+      flags,
+      scrubbedBody,
+    };
+  }
+
+  if (input.kind === "data-correction" || input.kind === "officer-change") {
+    if (!input.officialUrl || !isAuthoritativeSourceUrl(input.officialUrl)) {
+      return {
+        decision: "reject_untrusted_source",
+        requiredQuorum,
+        reasons: ["untrusted_or_missing_primary_source_url"],
+        flags,
+        scrubbedBody,
+      };
+    }
+  }
+
+  return {
+    decision: "pass_to_machine_proof",
+    requiredQuorum,
+    reasons: [],
+    flags,
+    scrubbedBody,
+  };
+}
+
+/**
+ * Layer 3 Machine-Verified Panoramax STAC Proof.
+ * Never trusts user-typed coordinates, timestamps, or JSON blur booleans; inspects live
+ * server-side STAC metadata, flags EXIF backdating & edited/synthetic signatures, and
+ * strips properties.exif (preventing Exif.Image.Artist reporter identity leaks).
+ */
+export function verifyPanoramaxStacProof(
+  feature: PanoramaxStacFeature,
+  ctx: PanoramaxStacCheckContext,
+): PanoramaxStacProofResult {
+  const reasons: string[] = [];
+  const host = ctx.panoramaxHost.toLowerCase();
+  if (!ALLOWED_PANORAMAX_HOSTS.has(host)) {
+    reasons.push("untrusted_photo_host");
+  }
+
+  const uuid = String(feature.id ?? "");
+  if (!UUID_V4_OR_GENERIC_RE.test(uuid)) {
+    reasons.push("invalid_panoramax_uuid");
+  }
+
+  const props = feature.properties ?? {};
+  if (props["geovisio:status"] !== "ready") {
+    reasons.push("panoramax_blur_not_ready");
+  }
+  const vis = props["geovisio:visibility"];
+  if (vis !== undefined && vis !== "anyone") {
+    reasons.push("panoramax_picture_not_public");
+  }
+
+  const coords = feature.geometry?.coordinates;
+  const lon = Array.isArray(coords) ? Number(coords[0]) : NaN;
+  const lat = Array.isArray(coords) ? Number(coords[1]) : NaN;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || !(lat >= 8.0 && lat <= 13.0 && lon >= 74.7 && lon <= 77.7)) {
+    reasons.push("outside_kerala_bounds");
+  }
+
+  const evalCtx: FieldCheckEvaluationContext = {
+    assetLat: ctx.assetLat,
+    assetLon: ctx.assetLon,
+    ...(ctx.assetLineCoords !== undefined ? { assetLineCoords: ctx.assetLineCoords } : {}),
+    nowIso: ctx.nowIso,
+    activeVerifierIds: new Set<string>(),
+  };
+  const maxDist = ctx.maxDistanceMeters ?? 50;
+  const distanceMeters =
+    Number.isFinite(lat) && Number.isFinite(lon)
+      ? Math.round(minDistanceToAssetMeters(lat, lon, evalCtx) * 10) / 10
+      : Infinity;
+  if (distanceMeters > maxDist) {
+    reasons.push("exceeds_max_asset_distance");
+  }
+
+  const rawAcc = props["quality:horizontal_accuracy"];
+  const horizontalAccuracyMeters =
+    typeof rawAcc === "number" && Number.isFinite(rawAcc) ? rawAcc : null;
+  const maxAcc = ctx.maxHorizontalAccuracyMeters ?? 25;
+  if (horizontalAccuracyMeters !== null && horizontalAccuracyMeters > maxAcc) {
+    reasons.push("gps_horizontal_accuracy_too_coarse");
+  }
+
+  const capturedAt = typeof props.datetime === "string" ? props.datetime : "";
+  const uploadedAt = typeof props.created === "string" ? props.created : "";
+  const nowMs = Date.parse(ctx.nowIso);
+  const capturedMs = Date.parse(capturedAt);
+  const uploadedMs = Date.parse(uploadedAt);
+  if (Number.isNaN(nowMs) || Number.isNaN(capturedMs) || capturedMs > nowMs + 5 * 60 * 1000) {
+    reasons.push("invalid_or_future_capture_timestamp");
+  }
+  const maxDriftDays = ctx.maxExifDriftDays ?? 7;
+  if (
+    !Number.isNaN(capturedMs) &&
+    !Number.isNaN(uploadedMs) &&
+    Math.abs(uploadedMs - capturedMs) > maxDriftDays * 24 * 60 * 60 * 1000
+  ) {
+    reasons.push("exif_upload_drift_exceeds_limit");
+  }
+
+  const exifBlob = JSON.stringify({
+    exif: props.exif ?? null,
+    orientation: props["pers:interior_orientation"] ?? null,
+    semantics: props.semantics ?? null,
+  });
+  if (SUSPECTED_MEDIA_TAMPER_RE.test(exifBlob)) {
+    reasons.push("suspected_edited_or_synthetic_media");
+  }
+
+  if (reasons.length > 0) {
+    return { ok: false, reasons };
+  }
+
+  const rank = props["geovisio:rank_in_collection"];
+  const inSequence = typeof rank === "number" && rank >= 1;
+
+  return {
+    ok: true,
+    panoramaxUuid: uuid.toLowerCase(),
+    panoramaxHost: host,
+    lat,
+    lon,
+    distanceMeters,
+    capturedAt,
+    uploadedAt,
+    horizontalAccuracyMeters,
+    inSequence,
+    panoramaxUrl: `https://${host}/api/pictures/${uuid.toLowerCase()}/hd.jpg`,
+  };
+}
+
+function deterministicHash32(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+/**
+ * Deterministic randomized reviewer assignment (Sortition) enforcing cross-cohort and
+ * out-of-district independence to prevent local collusion rings and buddy rubber-stamping.
+ */
+export function selectSortitionVerifiers(
+  seed: string,
+  targetDistrict: string | undefined,
+  verifiers: ReadonlyArray<VerifierManifestEntry>,
+  count = 3,
+): VerifierManifestEntry[] {
+  const active = verifiers.filter((v) => v.status !== "suspended");
+  if (active.length === 0 || count <= 0) return [];
+
+  const ranked = [...active].sort((a, b) => {
+    const ha = deterministicHash32(`${seed}::${a.id}`);
+    const hb = deterministicHash32(`${seed}::${b.id}`);
+    return ha - hb || a.id.localeCompare(b.id);
+  });
+
+  const normDist = (targetDistrict ?? "").trim().toLowerCase();
+  const selected: VerifierManifestEntry[] = [];
+  const usedIds = new Set<string>();
+  const usedCohorts = new Set<string>();
+
+  const pickNext = (predicate: (v: VerifierManifestEntry) => boolean): boolean => {
+    const found = ranked.find((v) => !usedIds.has(v.id) && predicate(v));
+    if (!found) return false;
+    selected.push(found);
+    usedIds.add(found.id);
+    if (found.cohort) usedCohorts.add(found.cohort.toLowerCase());
+    return true;
+  };
+
+  // 1. Prioritize at least one out-of-district verifier first (blocks local capture/intimidation)
+  if (normDist) {
+    pickNext((v) => Boolean(v.district) && v.district!.toLowerCase() !== normDist);
+    // 2. Pair with a local verifier from a DIFFERENT cohort when available
+    if (selected.length < count) {
+      pickNext(
+        (v) =>
+          Boolean(v.district) &&
+          v.district!.toLowerCase() === normDist &&
+          (!v.cohort || !usedCohorts.has(v.cohort.toLowerCase())),
+      );
+    }
+  }
+
+  // 3. Fill remaining slots prioritizing distinct cohorts first
+  while (selected.length < count) {
+    const pickedNewCohort = pickNext(
+      (v) => !v.cohort || !usedCohorts.has(v.cohort.toLowerCase()),
+    );
+    if (!pickedNewCohort) {
+      if (!pickNext(() => true)) break;
+    }
+  }
+
+  return selected;
+}
+
+/**
+ * Anti-Whitewash Conflict Detector: blocks contractors or coordinated squads from silently
+ * clearing an active defect report via VERIFIED_INTACT within windowDays without 3-verifier review.
+ */
+export function checkAntiWhitewashConflict(
+  candidate: { targetAssetId: string; tag: string; capturedAt: string },
+  existingEntries: ReadonlyArray<{ id: string; targetAssetId: string; tag: string; capturedAt: string }>,
+  windowDays = 30,
+): { conflict: boolean; requiredQuorum: number; priorEntryId?: string; reason?: string } {
+  if (candidate.tag !== "VERIFIED_INTACT") {
+    return { conflict: false, requiredQuorum: 2 };
+  }
+  const candMs = Date.parse(candidate.capturedAt);
+  if (Number.isNaN(candMs)) {
+    return { conflict: false, requiredQuorum: 2 };
+  }
+  const windowMs = windowDays * 24 * 60 * 60 * 1000;
+  for (const prev of existingEntries) {
+    if (prev.targetAssetId !== candidate.targetAssetId) continue;
+    if (!DEFECT_FIELD_CHECK_TAGS.has(prev.tag)) continue;
+    const prevMs = Date.parse(prev.capturedAt);
+    if (Number.isNaN(prevMs)) continue;
+    if (candMs >= prevMs && candMs - prevMs <= windowMs) {
+      return {
+        conflict: true,
+        requiredQuorum: 3,
+        priorEntryId: prev.id,
+        reason: "anti_whitewash_3_verifier_comparison_required",
+      };
+    }
+  }
+  return { conflict: false, requiredQuorum: 2 };
+}
+
+/**
+ * Layer 2 Official Updates Ledger Validator (data/official-updates/*.json).
+ * Enforces authoritative primary source URLs, cryptographic SHA-256 hashes, zero PII,
+ * BNS Sec. 356 neutrality, and cross-cohort anti-collusion verifier quorum.
+ */
+export function validateOfficialUpdatesLedger(
+  manifest: VerifiersManifest,
+  entries: OfficialUpdateEntry[],
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (manifest.schemaVersion !== 1) errors.push("manifest:invalid_schema_version");
+  if (manifest.quorum < 2) errors.push("manifest:quorum_below_minimum_2");
+
+  const activeVerifiers = new Map<string, VerifierManifestEntry>();
+  for (const v of manifest.verifiers) {
+    if (!v.id) {
+      errors.push("manifest:empty_verifier_id");
+      continue;
+    }
+    if (v.status === "suspended") continue;
+    activeVerifiers.set(v.id, v);
+  }
+
+  const seenIds = new Set<string>();
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") {
+      errors.push("official_update:non_object");
+      continue;
+    }
+    for (const key of Object.keys(entry as unknown as Record<string, unknown>)) {
+      if (!ALLOWED_OFFICIAL_UPDATE_KEYS.has(key)) {
+        errors.push(`official_update:${entry.id || "unknown"}:unexpected_key:${key}`);
+      }
+    }
+    if (!entry.id || !SAFE_ID_TOKEN_RE.test(entry.id) || seenIds.has(entry.id)) {
+      errors.push(`official_update:${entry.id || "unknown"}:duplicate_or_invalid_id`);
+    }
+    seenIds.add(entry.id);
+
+    if (!isAuthoritativeSourceUrl(entry.sourceUrl)) {
+      errors.push(`official_update:${entry.id}:untrusted_source_url`);
+    }
+    if (!SHA256_HEX_RE.test(entry.sourceSha256)) {
+      errors.push(`official_update:${entry.id}:invalid_source_sha256`);
+    }
+    if (entry.waybackUrl && !entry.waybackUrl.startsWith("https://web.archive.org/web/")) {
+      errors.push(`official_update:${entry.id}:invalid_wayback_url`);
+    }
+    const serialized = JSON.stringify(entry);
+    if (scrubPiiText(serialized) !== serialized) {
+      errors.push(`official_update:${entry.id}:contains_unredacted_pii`);
+    }
+    if (!assertFactualCopy(entry.summary)) {
+      errors.push(`official_update:${entry.id}:violates_bns356_factual_copy`);
+    }
+
+    const validIds = new Set<string>();
+    const validCohorts = new Set<string>();
+    for (const app of entry.approvals ?? []) {
+      const v = activeVerifiers.get(app.verifierId);
+      if (!v) {
+        errors.push(`official_update:${entry.id}:unregistered_or_suspended_verifier:${app.verifierId}`);
+        continue;
+      }
+      if (!app.signedCommit) {
+        errors.push(`official_update:${entry.id}:unsigned_verifier_commit:${app.verifierId}`);
+        continue;
+      }
+      if (app.verifierId === entry.submitterId) {
+        errors.push(`official_update:${entry.id}:submitter_cannot_self_verify`);
+        continue;
+      }
+      validIds.add(app.verifierId);
+      if (v.cohort) validCohorts.add(v.cohort.toLowerCase());
+    }
+    if (validIds.size < manifest.quorum) {
+      errors.push(`official_update:${entry.id}:insufficient_distinct_verifier_quorum`);
+    }
+    if (manifest.requireCrossCohort && validCohorts.size < 2) {
+      errors.push(`official_update:${entry.id}:same_cohort_collusion_blocked`);
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
 }
 
 export function validateFieldChecksLedger(
@@ -778,18 +1312,27 @@ export function validateFieldChecksLedger(
 
   const activeVerifierIds = new Set<string>();
   const verifierDistricts = new Map<string, string>();
+  const verifierCohorts = new Map<string, string>();
+  const seenManifestIds = new Set<string>();
   for (const v of manifest.verifiers) {
-    if (!v.id || activeVerifierIds.has(v.id)) {
+    if (!v.id || seenManifestIds.has(v.id)) {
       errors.push(`manifest:duplicate_or_empty_verifier:${v.id}`);
+      continue;
     }
+    seenManifestIds.add(v.id);
+    if (v.status === "suspended") continue;
     activeVerifierIds.add(v.id);
     if (v.district) {
       verifierDistricts.set(v.id, v.district);
+    }
+    if (v.cohort) {
+      verifierCohorts.set(v.id, v.cohort.toLowerCase());
     }
   }
 
   const silenceSet = new Set(manifest.electionSilenceConstituencies);
   const seenEntryIds = new Set<string>();
+  const antiWhitewashDays = manifest.antiWhitewashWindowDays ?? 30;
 
   for (const entry of entries) {
     if (!entry || typeof entry !== "object") {
@@ -809,6 +1352,13 @@ export function validateFieldChecksLedger(
       errors.push(`entry:${entry.id}:violates_bns356_factual_copy`);
     }
 
+    const whitewash = checkAntiWhitewashConflict(
+      entry,
+      entries.filter((other) => other.id !== entry.id),
+      antiWhitewashDays,
+    );
+    const effectiveQuorum = Math.max(manifest.quorum, whitewash.requiredQuorum);
+
     const res = evaluateFieldCheck(entry, {
       assetLat: entry.assetLat,
       assetLon: entry.assetLon,
@@ -820,13 +1370,24 @@ export function validateFieldChecksLedger(
       activeVerifierIds,
       verifierDistricts,
       allowedPanoramaxHosts: manifestAllowedHosts,
-      minQuorum: manifest.quorum,
+      minQuorum: effectiveQuorum,
       electionSilenceConstituencies: silenceSet,
       maxDistanceMeters: manifest.maxDistanceMeters,
       stalenessDays: manifest.stalenessDays,
     });
     if (!res.accepted) {
       errors.push(`entry:${entry.id}:${res.reasons.join(",")}`);
+    }
+
+    if (manifest.requireCrossCohort) {
+      const cohorts = new Set<string>();
+      for (const app of entry.approvals ?? []) {
+        const c = verifierCohorts.get(app.verifierId);
+        if (c) cohorts.add(c);
+      }
+      if (cohorts.size < 2) {
+        errors.push(`entry:${entry.id}:same_cohort_collusion_blocked`);
+      }
     }
   }
 

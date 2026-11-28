@@ -2,7 +2,12 @@
   "schemaVersion": 1,
   "quorum": 2,
   "maxDistanceMeters": 50,
+  "maxHorizontalAccuracyMeters": 25,
+  "maxExifDriftDays": 7,
   "stalenessDays": 90,
+  "antiWhitewashWindowDays": 30,
+  "coolingOffHours": 24,
+  "requireCrossCohort": true,
   "allowedPanoramaxHosts": [
     "api.panoramax.xyz",
     "panoramax.openstreetmap.fr"
