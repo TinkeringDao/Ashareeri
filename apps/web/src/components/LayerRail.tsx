@@ -28,10 +28,12 @@ import { AnimatedWordmark } from "./AnimatedWordmark";
 import { formatCount } from "../lib/formatters";
 import { COPY } from "../lib/i18n";
 import { searchKeralaCorpus } from "../lib/plainLanguage";
-import type { GeocodeResult, Language, LayerId, SearchHit, StateSummary } from "../lib/types";
+import type { GeocodeResult, Language, LayerId, LiveOsintStats, SearchHit, StateSummary, ThemeMode } from "../lib/types";
 
 interface LayerRailProps {
   lang: Language;
+  theme?: ThemeMode;
+  liveStats?: LiveOsintStats | null;
   summary: StateSummary | null;
   searchCorpus: SearchHit[];
   visibleLayers: Record<LayerId, boolean>;
@@ -163,6 +165,8 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
 
 export function LayerRail({
   lang,
+  theme = "daylight",
+  liveStats = null,
   summary,
   searchCorpus,
   visibleLayers,
@@ -180,6 +184,7 @@ export function LayerRail({
   const [geoLoading, setGeoLoading] = useState(false);
   const t = COPY[lang];
   const isMl = lang === "ml";
+  const isTactical = theme === "tactical";
 
   const localResults = useMemo(() => searchKeralaCorpus(searchCorpus, query, 8), [query, searchCorpus]);
 
@@ -269,6 +274,47 @@ export function LayerRail({
     summary && summary.counts.nilaavu_demand > 0
       ? ((100 * summary.counts.nilaavu_done) / summary.counts.nilaavu_demand).toFixed(0)
       : "—";
+
+  const tacticalLayerBadge = (id: LayerId): { text: string; live?: boolean } | null => {
+    if (!isTactical) return null;
+    if (id === "live-flights") {
+      return {
+        text: liveStats?.flightsCount !== null && liveStats?.flightsCount !== undefined ? formatCount(liveStats.flightsCount) : "LIVE",
+        live: true,
+      };
+    }
+    if (id === "rain-radar") {
+      return {
+        text:
+          liveStats && liveStats.totalWeatherDistricts > 0
+            ? `${liveStats.rainTodayDistrictCount}/${liveStats.totalWeatherDistricts}`
+            : "14",
+        live: Boolean(liveStats && (liveStats.activeRainDistricts.length > 0 || liveStats.rainTodayDistrictCount > 0)),
+      };
+    }
+    if (!summary) return null;
+    const c = summary.counts;
+    const map: Partial<Record<LayerId, number | undefined>> = {
+      airports: c.airports,
+      maritime: c.maritime_nodes,
+      ksrtc: c.ksrtc_live_stops ?? c.ksrtc_hubs,
+      "nhai-highways": c.nhai_corridors,
+      "pwd-roads": c.pwd_road_sections,
+      "kiifb-corridors": c.kiifb_corridors,
+      "kiifb-projects": c.kiifb_projects,
+      "public-industry": c.public_industry_sites,
+      "ai-cameras": c.ai_cameras,
+      forests: c.forest_sites,
+      dams: c.dams,
+      landslides: c.landslides,
+      lsgi: c.lsgi_polygons,
+      taluks: c.taluks,
+      universities: c.universities,
+      festivals: c.festivals,
+    };
+    const count = map[id];
+    return typeof count === "number" && count > 0 ? { text: formatCount(count) } : null;
+  };
 
   return (
     <div lang={lang} className="fixed left-3 top-3 z-30 flex w-[392px] max-w-[calc(100vw-24px)] flex-col gap-2 animate-dock">
@@ -365,7 +411,7 @@ export function LayerRail({
 
       {/* Clean Grouped Layers & Region Dashboard */}
       {layersOpen && trimmedQuery.length < 2 && (
-        <aside className="atlas-float animate-unfurl flex max-h-[calc(100vh-146px)] flex-col overflow-hidden rounded-[10px]">
+        <aside className="atlas-float animate-unfurl flex max-h-[calc(100vh-216px)] flex-col overflow-hidden rounded-[10px]">
           {/* Compact Kerala Ledger Pulse Strip */}
           {summary && (
             <div className="shrink-0 grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-1 py-1.5 text-center">
@@ -404,8 +450,20 @@ export function LayerRail({
 
           {/* Hairline Bulk Layer Controls: All On / All Off / Default */}
           <div className="shrink-0 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3 py-1.5 bg-[var(--bg-surface)]">
-            <span className="tabular-nums text-[11px] font-semibold text-[var(--ink-secondary)]">
-              {isMl ? `${activeLayerCount} / ${totalLayers} സജീവം` : `${activeLayerCount} / ${totalLayers} active`}
+            <span
+              className={`tabular-nums text-[11px] font-semibold ${
+                isTactical
+                  ? "font-mono uppercase tracking-[0.12em] text-[#22d3ee]"
+                  : "text-[var(--ink-secondary)]"
+              }`}
+            >
+              {isTactical
+                ? isMl
+                  ? `ഡാറ്റാ പാളികൾ · ${activeLayerCount}/${totalLayers}`
+                  : `DATA LAYERS · ${activeLayerCount}/${totalLayers}`
+                : isMl
+                  ? `${activeLayerCount} / ${totalLayers} സജീവം`
+                  : `${activeLayerCount} / ${totalLayers} active`}
             </span>
             <div className="inline-flex items-center divide-x divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-subtle)] overflow-hidden">
               <button
@@ -439,12 +497,19 @@ export function LayerRail({
           <div className="flex-1 overflow-y-auto">
             {LAYER_GROUPS.map((group) => (
               <div key={group.id} className="border-b border-[var(--border-hairline)] last:border-b-0">
-                <div className="sticky top-0 z-10 bg-[var(--bg-ground)]/95 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--ink-muted)] backdrop-blur-sm">
+                <div
+                  className={`sticky top-0 z-10 bg-[var(--bg-ground)]/95 px-3 py-1 text-[10px] font-bold uppercase backdrop-blur-sm ${
+                    isTactical
+                      ? "font-mono tracking-[0.14em] text-[#38e8ff]/85"
+                      : "tracking-wider text-[var(--ink-muted)]"
+                  }`}
+                >
                   {isMl ? group.labelMl : group.labelEn}
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {group.items.map(({ id, swatch, icon: Icon }) => {
                     const active = visibleLayers[id];
+                    const badge = tacticalLayerBadge(id);
                     return (
                       <button
                         key={id}
@@ -462,12 +527,26 @@ export function LayerRail({
                             <Icon className="h-3 w-3" />
                           </span>
                           <span
-                            className={`text-[12px] font-semibold leading-snug transition-colors ${
+                            className={`truncate text-[12px] font-semibold leading-snug transition-colors ${
                               active ? "text-[var(--ink-primary)]" : "text-[var(--ink-muted)]"
                             }`}
                           >
-                            {t.layerNames[id]}
+                            {badge ? t.layerNames[id].replace(/\s*\([\d,]+\)\s*$/, "") : t.layerNames[id]}
                           </span>
+                          {badge && (
+                            <span
+                              className={`tabular-nums inline-flex shrink-0 items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${
+                                active && badge.live
+                                  ? "bg-emerald-500/15 text-emerald-300"
+                                  : active
+                                    ? "bg-cyan-400/12 text-[#38e8ff]"
+                                    : "bg-slate-700/35 text-[#84a0bc]"
+                              }`}
+                            >
+                              {active && badge.live && <span className="tactical-live-dot" aria-hidden="true" />}
+                              {badge.text}
+                            </span>
+                          )}
                         </div>
                         <span className="civic-switch" data-on={active} aria-hidden="true" />
                       </button>

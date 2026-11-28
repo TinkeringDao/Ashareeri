@@ -5,7 +5,9 @@ import {
   buildIssueTelemetry,
   buildLayerPreset,
   buildRtiRoute,
+  buildTacticalRainfallAlert,
   estimateFlightProgress,
+  findNearestKeralaDistrict,
   formatDistrictMl,
   formatInrFromCrores,
   formatLsgTypeMl,
@@ -20,7 +22,7 @@ import {
   normalizeMalayalamChillus,
   searchKeralaCorpus,
 } from "./plainLanguage";
-import type { SearchHit, StateSummary } from "./types";
+import type { DistrictMeta, LiveOsintStats, SearchHit, StateSummary } from "./types";
 
 describe("formatters & layman civic public seam", () => {
   it("formats Indian Rupee Crores and Lakhs with null honesty", () => {
@@ -494,5 +496,86 @@ describe("formatters & layman civic public seam", () => {
     expect(snap).not.toContain("98470");
     expect(snap).not.toContain("user@gmail.com");
     expect(snap).toContain("[REDACTED]");
+  });
+
+  it("resolves nearest Kerala district for Tactical HUD location and returns null far offshore", () => {
+    const districts: DistrictMeta[] = [
+      { lsgd_id: "01", name: "Thiruvananthapuram", name_ml: "തിരുവനന്തപുരം", lgd_code: 601, census_code: 601, lat: 8.5241, lon: 76.9366, nilaavu_done: 1, nilaavu_demand: 2, nilaavu_pct: 50 },
+      { lsgd_id: "07", name: "Ernakulam", name_ml: "എറണാകുളം", lgd_code: 595, census_code: 595, lat: 9.9816, lon: 76.2999, nilaavu_done: 1, nilaavu_demand: 2, nilaavu_pct: 50 },
+      { lsgd_id: "14", name: "Kasaragod", name_ml: "കാസർഗോഡ്", lgd_code: 597, census_code: 597, lat: 12.4996, lon: 74.9869, nilaavu_done: 1, nilaavu_demand: 2, nilaavu_pct: 50 },
+    ];
+    expect(findNearestKeralaDistrict(10.02, 76.31, districts)?.name).toBe("Ernakulam");
+    expect(findNearestKeralaDistrict(8.55, 76.95, districts)?.name).toBe("Thiruvananthapuram");
+    // Deep Arabian Sea offshore -> null
+    expect(findNearestKeralaDistrict(9.5, 74.0, districts)).toBeNull();
+    expect(findNearestKeralaDistrict(10.0, 76.3, [])).toBeNull();
+  });
+
+  it("builds strictly factual BNS Sec. 356-neutral Tactical rainfall callouts and omits fabricated alerts on dry days", () => {
+    const dryStats: LiveOsintStats = {
+      flightsCount: 28,
+      flightsSource: "adsb.lol",
+      activeRainDistricts: [],
+      wettestDistrict: {
+        kind: "weather",
+        id: "wx-07",
+        name: "Ernakulam",
+        district: "Ernakulam",
+        tempC: 31,
+        cloudPct: 20,
+        rainMm: 0,
+        todayRainMm: 0.1,
+        rainProbPct: 15,
+        todayRainProbPct: 20,
+        isRaining: false,
+        windKmh: 9,
+        windDirDeg: 260,
+        sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
+        lon: 76.3,
+        lat: 9.98,
+      },
+      rainTodayDistrictCount: 0,
+      totalWeatherDistricts: 14,
+    };
+    expect(buildTacticalRainfallAlert(dryStats, "en")).toBeNull();
+
+    const forecastStats: LiveOsintStats = {
+      ...dryStats,
+      rainTodayDistrictCount: 11,
+      wettestDistrict: {
+        ...dryStats.wettestDistrict!,
+        name: "Thrissur",
+        district: "Thrissur",
+        todayRainMm: 8.4,
+        todayRainProbPct: 92,
+        peakRainHourIst: "16:00 IST",
+      },
+    };
+    const alertEn = buildTacticalRainfallAlert(forecastStats, "en");
+    expect(alertEn).not.toBeNull();
+    expect(alertEn?.detail).toContain("Thrissur");
+    expect(alertEn?.detail).toContain("8.4 mm");
+    expect(alertEn?.detail).toContain("16:00 IST");
+    expect(assertFactualCopy(alertEn?.title ?? "")).toBe(true);
+    expect(assertFactualCopy(alertEn?.detail ?? "")).toBe(true);
+
+    const activeRainStats: LiveOsintStats = {
+      ...forecastStats,
+      activeRainDistricts: [
+        {
+          ...forecastStats.wettestDistrict!,
+          isRaining: true,
+          rainMm: 2.3,
+        },
+      ],
+    };
+    const activeEn = buildTacticalRainfallAlert(activeRainStats, "en");
+    const activeMl = buildTacticalRainfallAlert(activeRainStats, "ml");
+    expect(activeEn?.title).toContain("LIVE RAINFALL");
+    expect(activeEn?.detail).toContain("Thrissur");
+    expect(activeEn?.detail).toContain("2.3 mm/h");
+    expect(activeMl?.detail).toContain("തൃശ്ശൂർ");
+    expect(assertFactualCopy(activeMl?.title ?? "")).toBe(true);
+    expect(assertFactualCopy(activeMl?.detail ?? "")).toBe(true);
   });
 });

@@ -3,7 +3,16 @@ import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon
 import { CivicAlmanac } from "./components/CivicAlmanac";
 import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
-import { buildIssueTelemetry, buildLayerPreset, formatDistrictMl, formatLsgTypeMl, normalizeProjectStatus } from "./lib/formatters";
+import {
+  buildIssueTelemetry,
+  buildLayerPreset,
+  buildTacticalRainfallAlert,
+  findNearestKeralaDistrict,
+  formatCount,
+  formatDistrictMl,
+  formatLsgTypeMl,
+  normalizeProjectStatus,
+} from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { AshareeriMapEngine } from "./lib/mapEngine";
@@ -13,6 +22,7 @@ import type {
   CivicChangeEntry,
   Language,
   LayerId,
+  LiveOsintStats,
   LsgiIndexItem,
   ReverseAddress,
   SearchHit,
@@ -76,9 +86,25 @@ export function App() {
   const [damHits, setDamHits] = useState<SearchHit[]>([]);
   const [selected, setSelected] = useState<SelectedEntity | null>(null);
   const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
+  const [liveStats, setLiveStats] = useState<LiveOsintStats | null>(null);
+  const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
 
   const t = COPY[lang];
   const kollavarsham = useMemo(() => toKollavarsham(new Date()), []);
+  const hoveredDistrict = useMemo(
+    () => findNearestKeralaDistrict(cursor.lat, cursor.lon, summary?.districts ?? []),
+    [cursor.lat, cursor.lon, summary?.districts],
+  );
+  const rainfallAlert = useMemo(() => buildTacticalRainfallAlert(liveStats, lang), [liveStats, lang]);
+  const hasRightDrawer = Boolean(selected || almanacOpen || aboutOpen);
+  const tacticalStyleLabel =
+    basemap === "satellite"
+      ? "HYBRID SAT"
+      : terrain
+        ? "3D TERRAIN"
+        : globe
+          ? "3D GLOBE"
+          : "OSINT DARK";
   const issueTelemetry = useMemo(() => {
     const allKeys = Object.keys(visibleLayers) as LayerId[];
     const active = allKeys.filter((k) => visibleLayers[k]);
@@ -654,6 +680,7 @@ export function App() {
             });
         },
         onCursorMove: (coords) => setCursor(coords),
+        onLiveStats: (stats) => setLiveStats(stats),
       },
     });
     engineRef.current = engine;
@@ -761,6 +788,8 @@ export function App() {
       {/* Top-Left Pop-Out Brand, Full-Width Search & Grouped Zero-Clutter Layers Dock */}
       <LayerRail
         lang={lang}
+        theme={theme}
+        liveStats={liveStats}
         summary={summary}
         searchCorpus={searchCorpus}
         visibleLayers={visibleLayers}
@@ -1033,13 +1062,187 @@ export function App() {
         />
       )}
 
-      {/* Quiet Bottom-Left Coordinate, Attribution & Last-Refreshed Whisper Pill */}
+      {/* Shadowbroker-Inspired Dismissible Dashed-Amber Tactical Civic Watch Callouts (Tactical Dark only, auto-hidden when any right drawer opens) */}
+      {theme === "tactical" && !hasRightDrawer && (
+        <div
+          aria-label="Live Kerala civic watch alerts"
+          className="fixed bottom-[170px] right-3 z-20 flex w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2"
+        >
+          {rainfallAlert && !dismissedAlerts.rain && (
+            <div className="tactical-alert-card animate-dock relative rounded-[6px] px-3 py-2.5 text-center">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDismissedAlerts((prev) => ({ ...prev, rain: true }));
+                }}
+                aria-label="Dismiss rainfall watch callout"
+                className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rainfallAlert.target;
+                  setAlmanacOpen(false);
+                  setAboutOpen(false);
+                  setSelected(target);
+                  engineRef.current?.setFocusMarker(target.lon, target.lat, target.name);
+                  engineRef.current?.flyTo(target.lon, target.lat, 10.2);
+                }}
+                className="w-full border-0 bg-transparent p-0 text-center cursor-pointer"
+              >
+                <div className="pr-4 text-[11px] font-bold tracking-[0.14em] text-[#f5b731]">
+                  {rainfallAlert.title}
+                </div>
+                <p className="mt-1 mb-0 text-[11px] leading-snug text-[#f4f8ff]">
+                  {rainfallAlert.detail}
+                </p>
+              </button>
+            </div>
+          )}
+
+          {!dismissedAlerts.mullaperiyar && (
+            <div className="tactical-alert-card animate-dock relative rounded-[6px] px-3 py-2.5 text-center">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDismissedAlerts((prev) => ({ ...prev, mullaperiyar: true }));
+                }}
+                aria-label="Dismiss Mullaperiyar watch callout"
+                className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleSelectHit({
+                    id: "mullaperiyar-watch",
+                    title: "Mullaperiyar Dam",
+                    titleMl: "മുല്ലപ്പെരിയാർ അണക്കെട്ട്",
+                    subtitle: "Idukki · Statutory Watch",
+                    kind: "dam",
+                    lon: 77.1442,
+                    lat: 9.5284,
+                    zoom: 12.2,
+                  })
+                }
+                className="w-full border-0 bg-transparent p-0 text-center cursor-pointer"
+              >
+                <div className="pr-4 text-[11px] font-bold tracking-[0.14em] text-[#f5b731]">
+                  {lang === "ml" ? "!! മുല്ലപ്പെരിയാർ സുരക്ഷാ നിരീക്ഷണം !!" : "!! MULLAPERIYAR WATCH !!"}
+                </div>
+                <p className="mt-1 mb-0 text-[11px] leading-snug text-[#f4f8ff]">
+                  {lang === "ml"
+                    ? "സുപ്രീം കോടതി പരിധി 142 അടി · FRL 152 അടി · NDSA മേൽനോട്ടം — അണക്കെട്ട് രേഖ കാണുക"
+                    : "SC Cap 142 ft · FRL 152 ft · NDSA Inter-State Oversight — inspect live dam dossier"}
+                </p>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Shadowbroker-Inspired Bottom-Center Wide Tactical Telemetry Console (Tactical Dark only) */}
+      {theme === "tactical" && (
+        <div
+          aria-label="Live Tactical OSINT telemetry console"
+          className="tactical-hud-bar animate-dock fixed bottom-3 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-[7px] px-3 py-1 md:flex"
+        >
+          <div className="flex flex-col leading-tight">
+            <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
+              {lang === "ml" ? "നിർദ്ദേശാങ്കം" : "COORDINATES"}
+            </span>
+            <span className="tabular-nums text-[11px] font-semibold text-[#5ee2e8]">
+              {cursor.lat.toFixed(4)}°N, {cursor.lon.toFixed(4)}°E{" "}
+              <span className="text-[9.5px] text-[#84a0bc]">z{cursor.zoom.toFixed(1)}</span>
+            </span>
+          </div>
+
+          <div className="flex flex-col border-l border-cyan-300/15 pl-2.5 leading-tight">
+            <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
+              {lang === "ml" ? "മേഖല" : "LOCATION"}
+            </span>
+            <span className="max-w-[122px] truncate text-[11px] font-semibold text-[#e2eefc]">
+              {hoveredDistrict
+                ? lang === "ml"
+                  ? hoveredDistrict.name_ml
+                  : hoveredDistrict.name.toUpperCase()
+                : lang === "ml"
+                  ? "കേരള മേഖല"
+                  : "KERALA SECTOR"}
+            </span>
+          </div>
+
+          <div className="hidden flex-col border-l border-cyan-300/15 pl-2.5 leading-tight lg:flex">
+            <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
+              {lang === "ml" ? "ശൈലി" : "STYLE"}
+            </span>
+            <span className="text-[11px] font-bold tracking-[0.06em] text-[#22d3ee]">
+              {tacticalStyleLabel}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2.5 border-l border-cyan-300/15 pl-2.5 text-[10.5px] font-semibold">
+            <span className="inline-flex items-center gap-1 text-[#9eb8d2]">
+              <span className="tactical-live-dot" aria-hidden="true" />
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">ADS-B</span>
+              <span className="tabular-nums text-[#5ee2e8]">
+                {liveStats?.flightsCount !== null && liveStats?.flightsCount !== undefined
+                  ? formatCount(liveStats.flightsCount)
+                  : "—"}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#9eb8d2]">
+              <span className="tactical-live-dot" aria-hidden="true" />
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">RAIN</span>
+              <span className="tabular-nums text-[#5ee2e8]">
+                {liveStats && liveStats.totalWeatherDistricts > 0
+                  ? `${liveStats.rainTodayDistrictCount}/${liveStats.totalWeatherDistricts}`
+                  : "—"}
+              </span>
+            </span>
+            <span className="hidden items-center gap-1 text-[#9eb8d2] lg:inline-flex">
+              <span className="tactical-live-dot" aria-hidden="true" />
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">DAMS</span>
+              <span className="tabular-nums text-[#5ee2e8]">
+                {summary ? formatCount(summary.counts.dams) : "—"}
+              </span>
+            </span>
+            <span className="hidden items-center gap-1 text-[#9eb8d2] 2xl:inline-flex">
+              <span className="tactical-live-dot" aria-hidden="true" />
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">CAMS</span>
+              <span className="tabular-nums text-[#5ee2e8]">
+                {summary ? formatCount(summary.counts.ai_cameras) : "—"}
+              </span>
+            </span>
+            <span className="hidden items-center gap-1 text-[#9eb8d2] 2xl:inline-flex">
+              <span className="tactical-live-dot" aria-hidden="true" />
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">KIIFB</span>
+              <span className="tabular-nums text-[#5ee2e8]">
+                {summary ? formatCount(summary.counts.kiifb_projects) : "—"}
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Quiet Bottom-Left Coordinate, Attribution & Last-Refreshed Whisper Pill (Compact Legal-Only in Tactical md+ so centered HUD never collides) */}
       <div className="atlas-float fixed bottom-3 left-3 z-20 flex h-[26px] items-center gap-2.5 rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
-        <span className="tabular-nums font-medium text-[var(--ink-primary)]">
+        <span
+          className={`tabular-nums font-medium text-[var(--ink-primary)] ${
+            theme === "tactical" ? "md:hidden" : ""
+          }`}
+        >
           {cursor.lat.toFixed(4)}°N {cursor.lon.toFixed(4)}°E
         </span>
-        <span className="tabular-nums text-[var(--ink-muted)]">z{cursor.zoom.toFixed(1)}</span>
-        {summary?.retrieved_at && (
+        <span className={`tabular-nums text-[var(--ink-muted)] ${theme === "tactical" ? "md:hidden" : ""}`}>
+          z{cursor.zoom.toFixed(1)}
+        </span>
+        {summary?.retrieved_at && theme !== "tactical" && (
           <span className="hidden border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] sm:inline">
             {lang === "ml" ? "പുതുക്കിയത് " : "Refreshed "}
             {formatLastRefreshed(summary.retrieved_at, lang)}
@@ -1049,7 +1252,9 @@ export function App() {
           href="https://tinkeringdao.dev"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden border-l border-[var(--border-hairline)] pl-2.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline"
+          className={`hidden font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline ${
+            theme === "tactical" ? "" : "border-l border-[var(--border-hairline)] pl-2.5"
+          }`}
         >
           TinkeringDao Labs ↗
         </a>

@@ -1,7 +1,16 @@
 import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from "maplibre-gl";
 import { normalizeProjectStatus } from "./formatters";
 import { registerCivicMapIcons, registerDistrictLabelSprites, registerWeatherPillSprites } from "./mapIcons";
-import type { BasemapMode, DistrictMeta, Language, LayerId, SelectedEntity, ThemeMode } from "./types";
+import type {
+  BasemapMode,
+  DistrictMeta,
+  Language,
+  LayerId,
+  LiveOsintStats,
+  LiveWeatherSnapshot,
+  SelectedEntity,
+  ThemeMode,
+} from "./types";
 
 export const KERALA_CENTER: [number, number] = [76.2711, 10.45];
 export const KERALA_ZOOM = 6.9;
@@ -90,6 +99,7 @@ export interface MapEngineCallbacks {
   onSelect: (entity: SelectedEntity) => void;
   onBlankClick?: (lon: number, lat: number) => void;
   onCursorMove?: (coords: { lon: number; lat: number; zoom: number }) => void;
+  onLiveStats?: (stats: LiveOsintStats) => void;
 }
 
 export interface MapEngineConfig {
@@ -149,6 +159,14 @@ export class AshareeriMapEngine {
   }> = [];
   private weatherParticles: Array<{ x: number; y: number; age: number; maxAge: number }> = [];
   private radarFrames: string[] = [];
+  private liveStats: LiveOsintStats = {
+    flightsCount: null,
+    flightsSource: null,
+    activeRainDistricts: [],
+    wettestDistrict: null,
+    rainTodayDistrictCount: 0,
+    totalWeatherDistricts: 0,
+  };
   private destroyed = false;
 
   constructor(cfg: MapEngineConfig) {
@@ -235,9 +253,10 @@ export class AshareeriMapEngine {
   }
 
   /**
-   * Redesigns OpenFreeMap Dark into a high-contrast obsidian & ice-white OSINT atlas:
-   * deep midnight ocean (#050a14), slate-indigo land (#121928), luminous cyan water labels,
-   * and razor-sharp pure white (#f4f8ff) place/city/town/street names with thick dark halos.
+   * Redesigns OpenFreeMap Dark into a high-contrast Shadowbroker-inspired obsidian OSINT atlas:
+   * near-black ocean (#04070e), distinctly lighter smoky slate-indigo landmass (#1c2337) so
+   * Kerala's coastline & backwaters pop cleanly, silver-white admin boundaries (#b8cce0),
+   * luminous cyan water labels (#38e8ff), and crisp pure-white place/street typography.
    */
   private applyTacticalReadabilityPass() {
     if (this.theme !== "tactical" || this.basemap !== "vector") return;
@@ -248,37 +267,37 @@ export class AshareeriMapEngine {
       const id = layer.id.toLowerCase();
       try {
         if (layer.type === "background") {
-          this.map.setPaintProperty(layer.id, "background-color", "#0f1624");
+          this.map.setPaintProperty(layer.id, "background-color", "#192136");
         } else if (layer.type === "fill") {
           if (id.includes("water")) {
-            this.map.setPaintProperty(layer.id, "fill-color", "#050a14");
+            this.map.setPaintProperty(layer.id, "fill-color", "#04070e");
           } else if (id.includes("park") || id.includes("forest") || id.includes("wood") || id.includes("grass")) {
-            this.map.setPaintProperty(layer.id, "fill-color", "#0f2222");
-            this.map.setPaintProperty(layer.id, "fill-opacity", 0.55);
+            this.map.setPaintProperty(layer.id, "fill-color", "#142b2e");
+            this.map.setPaintProperty(layer.id, "fill-opacity", 0.56);
           } else if (id.includes("building")) {
-            this.map.setPaintProperty(layer.id, "fill-color", "#1a2438");
-          } else if (id.includes("land")) {
-            this.map.setPaintProperty(layer.id, "fill-color", "#131b2c");
+            this.map.setPaintProperty(layer.id, "fill-color", "#26324d");
+          } else if (id.includes("land") || id.includes("earth") || id.includes("residential") || id.includes("urban")) {
+            this.map.setPaintProperty(layer.id, "fill-color", "#1f2940");
           }
         } else if (layer.type === "line") {
           if (id.includes("water") || id.includes("river") || id.includes("stream")) {
-            this.map.setPaintProperty(layer.id, "line-color", "#0c2d48");
+            this.map.setPaintProperty(layer.id, "line-color", "#0c3352");
           } else if (id.includes("boundary") || id.includes("border") || id.includes("admin")) {
-            this.map.setPaintProperty(layer.id, "line-color", "#6e90b3");
-            this.map.setPaintProperty(layer.id, "line-opacity", 0.72);
+            this.map.setPaintProperty(layer.id, "line-color", "#b8cce0");
+            this.map.setPaintProperty(layer.id, "line-opacity", 0.85);
           } else if (id.includes("motorway") || id.includes("trunk") || id.includes("primary")) {
-            this.map.setPaintProperty(layer.id, "line-color", "#2c4b6e");
+            this.map.setPaintProperty(layer.id, "line-color", "#325075");
           } else if (id.includes("road") || id.includes("street") || id.includes("secondary") || id.includes("tertiary") || id.includes("highway")) {
-            this.map.setPaintProperty(layer.id, "line-color", "#1f324a");
+            this.map.setPaintProperty(layer.id, "line-color", "#223650");
           }
         } else if (layer.type === "symbol") {
           const hasText = Boolean(layer.layout && "text-field" in layer.layout);
           if (!hasText) continue;
           if (id.includes("water") || id.includes("ocean") || id.includes("sea") || id.includes("river")) {
-            this.map.setPaintProperty(layer.id, "text-color", "#38d4de");
-            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.96)");
+            this.map.setPaintProperty(layer.id, "text-color", "#38e8ff");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(3, 6, 12, 0.96)");
             this.map.setPaintProperty(layer.id, "text-halo-width", 2.0);
-            this.map.setPaintProperty(layer.id, "text-opacity", 0.95);
+            this.map.setPaintProperty(layer.id, "text-opacity", 0.96);
           } else if (
             id.includes("place") ||
             id.includes("city") ||
@@ -289,16 +308,16 @@ export class AshareeriMapEngine {
             id.includes("state") ||
             id.includes("settlement")
           ) {
-            this.map.setPaintProperty(layer.id, "text-color", "#f4f8ff");
-            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.96)");
-            this.map.setPaintProperty(layer.id, "text-halo-width", 2.2);
+            this.map.setPaintProperty(layer.id, "text-color", "#ffffff");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(3, 6, 12, 0.98)");
+            this.map.setPaintProperty(layer.id, "text-halo-width", 2.3);
             this.map.setPaintProperty(layer.id, "text-opacity", 1);
           } else {
-            // Streets, roads, POIs
-            this.map.setPaintProperty(layer.id, "text-color", "#d8e6f5");
-            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(4, 9, 18, 0.95)");
-            this.map.setPaintProperty(layer.id, "text-halo-width", 1.8);
-            this.map.setPaintProperty(layer.id, "text-opacity", 0.96);
+            // Streets & roads
+            this.map.setPaintProperty(layer.id, "text-color", "#e2eefc");
+            this.map.setPaintProperty(layer.id, "text-halo-color", "rgba(3, 6, 12, 0.96)");
+            this.map.setPaintProperty(layer.id, "text-halo-width", 1.9);
+            this.map.setPaintProperty(layer.id, "text-opacity", 0.97);
           }
         }
       } catch {
@@ -562,8 +581,8 @@ export class AshareeriMapEngine {
         type: "fill",
         source: "kerala-mask",
         paint: {
-          "fill-color": isDark ? "#060b10" : "#dfe3dc",
-          "fill-opacity": this.basemap === "satellite" ? 0.62 : isDark ? 0.72 : 0.68,
+          "fill-color": isDark ? "#04070e" : "#dfe3dc",
+          "fill-opacity": this.basemap === "satellite" ? 0.62 : isDark ? 0.66 : 0.68,
         },
       });
     }
@@ -576,9 +595,9 @@ export class AshareeriMapEngine {
         type: "line",
         source: "kerala-border",
         paint: {
-          "line-color": isDark ? "#38d4de" : "#0b5d63",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 11, 2.4],
-          "line-opacity": 0.75,
+          "line-color": isDark ? "#4ef2ff" : "#0b5d63",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, isDark ? 1.8 : 1.5, 11, isDark ? 2.8 : 2.4],
+          "line-opacity": isDark ? 0.92 : 0.75,
         },
       });
     }
@@ -1194,6 +1213,13 @@ export class AshareeriMapEngine {
     }
   }
 
+  private emitLiveStats() {
+    this.callbacks.onLiveStats?.({
+      ...this.liveStats,
+      activeRainDistricts: [...this.liveStats.activeRainDistricts],
+    });
+  }
+
   private stopFlightsLoop() {
     if (this.flightsTimer !== null) {
       window.clearInterval(this.flightsTimer);
@@ -1245,6 +1271,9 @@ export class AshareeriMapEngine {
         geometry: { type: "Point", coordinates: [a.lon, a.lat] },
       }));
       src.setData({ type: "FeatureCollection", features });
+      this.liveStats.flightsCount = features.length;
+      this.liveStats.flightsSource = data.aircraft?.[0]?.source ?? "adsb.lol";
+      this.emitLiveStats();
     } catch {
       // Ignore transient live ADS-B poll failures
     }
@@ -1481,6 +1510,43 @@ export class AshareeriMapEngine {
           ...d,
           windDirDeg: typeof d.windDirDeg === "number" ? d.windDirDeg : 250,
         }));
+        const snapshots: LiveWeatherSnapshot[] = wxData.districts.map((d) => ({
+          kind: "weather",
+          id: `wx-${d.id}`,
+          name: d.name,
+          district: d.name,
+          tempC: d.tempC,
+          cloudPct: d.cloudPct,
+          rainMm: Number(d.rainMm ?? 0),
+          next6hRainMm: Number(d.next6hRainMm ?? 0),
+          todayRainMm: Number(d.todayRainMm ?? 0),
+          rainProbPct: Number(d.rainProbPct ?? 0),
+          todayRainProbPct: Number(d.todayRainProbPct ?? d.rainProbPct ?? 0),
+          peakRainHourIst: d.peakRainHourIst ?? null,
+          metarStation: d.metarStation ?? "",
+          metarRaw: d.metarRaw ?? "",
+          isRaining: Boolean(d.isRaining || Number(d.rainMm ?? 0) > 0),
+          windKmh: d.windKmh,
+          windDirDeg: typeof d.windDirDeg === "number" ? d.windDirDeg : 250,
+          sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
+          lon: d.lon,
+          lat: d.lat,
+        }));
+        const activeRain = snapshots.filter((s) => s.isRaining);
+        const rainTodayCount = snapshots.filter(
+          (s) => s.isRaining || (s.todayRainMm ?? 0) >= 0.4 || (s.todayRainProbPct ?? s.rainProbPct) >= 50,
+        ).length;
+        const wettest =
+          [...snapshots].sort((a, b) => {
+            const scoreA = (a.rainMm ?? 0) * 20 + (a.todayRainMm ?? 0) * 10 + (a.todayRainProbPct ?? a.rainProbPct) * 0.05;
+            const scoreB = (b.rainMm ?? 0) * 20 + (b.todayRainMm ?? 0) * 10 + (b.todayRainProbPct ?? b.rainProbPct) * 0.05;
+            return scoreB - scoreA;
+          })[0] ?? null;
+        this.liveStats.activeRainDistricts = activeRain;
+        this.liveStats.wettestDistrict = wettest;
+        this.liveStats.rainTodayDistrictCount = rainTodayCount;
+        this.liveStats.totalWeatherDistricts = snapshots.length;
+        this.emitLiveStats();
         this.startWeatherAnimation();
         registerWeatherPillSprites(this.map, wxData.districts, this.effectiveIconTheme());
         const wxFc: GeoJSON.FeatureCollection = {
