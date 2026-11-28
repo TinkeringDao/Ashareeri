@@ -22,6 +22,7 @@ import {
   STATUS_EXPLAINERS,
 } from "./formatters";
 import { COPY } from "./i18n";
+import { withCivicDataRelease } from "./civicCache";
 import { buildRegionLabelsIconSizeExpr, KERALA_REGION_LABELS, resolveKiifbMapIcon } from "./mapIcons";
 import {
   buildCitizenBrief,
@@ -815,5 +816,9 @@ describe("formatters & layman civic public seam", () => {
     expect(resolveKiifbMapIcon("water", "Completed")).toBe("icon-kiifb-water");
     expect(resolveKiifbMapIcon("coastal", "Ongoing")).toBe("icon-port");
     expect(resolveKiifbMapIcon("power", "Return to SPV")).toBe("icon-kiifb-stalled");
+    expect(withCivicDataRelease("/data/kiifb-projects.geojson", "0.1.0-c21c569")).toBe(
+      "/data/kiifb-projects.geojson?v=0.1.0-c21c569",
+    );
+    expect(withCivicDataRelease("/api/flights", "0.1.0-c21c569")).toBe("/api/flights");
   });
 });

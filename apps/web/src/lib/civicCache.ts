@@ -1,6 +1,23 @@
 import { diagnostics } from "./telemetry";
 
+declare const __ASHAREERI_RELEASE__: string | undefined;
+
 const CIVIC_JSON_CACHE = new Map<string, Promise<unknown>>();
+
+const CIVIC_RELEASE_TAG =
+  typeof __ASHAREERI_RELEASE__ === "string" && __ASHAREERI_RELEASE__.trim().length > 0
+    ? __ASHAREERI_RELEASE__.trim()
+    : "";
+
+/**
+ * Appends the immutable build release tag to `/data/*` static GeoJSON/JSON URLs so
+ * newly deployed datasets immediately bypass stale CDN (`s-maxage=1800, stale-while-revalidate=86400`)
+ * and browser disk caches while sharing 100% HTTP cache hits between WebWorkers and search within a release.
+ */
+export function withCivicDataRelease(url: string, releaseTag = CIVIC_RELEASE_TAG): string {
+  if (!releaseTag || !url.startsWith("/data/") || url.includes("?")) return url;
+  return `${url}?v=${encodeURIComponent(releaseTag)}`;
+}
 
 const ALLOWED_CIVIC_API_BUCKETS = new Set([
   "/api/health",
@@ -32,11 +49,12 @@ function normalizeCivicResourceBucket(rawUrl: string): string {
  * the same `/data/*` asset twice.
  */
 export function fetchCivicJson<T>(url: string, fallback: T): Promise<T> {
-  const existing = CIVIC_JSON_CACHE.get(url) as Promise<T> | undefined;
+  const fetchUrl = withCivicDataRelease(url);
+  const existing = CIVIC_JSON_CACHE.get(fetchUrl) as Promise<T> | undefined;
   if (existing) return existing;
   const t0 = typeof performance !== "undefined" ? performance.now() : 0;
   const bucket = normalizeCivicResourceBucket(url);
-  const pending = fetch(url)
+  const pending = fetch(fetchUrl)
     .then(async (r) => {
       const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - t0);
       if (!r.ok) {
@@ -54,9 +72,9 @@ export function fetchCivicJson<T>(url: string, fallback: T): Promise<T> {
       if (bucket && !(err instanceof Error && err.message.startsWith("HTTP "))) {
         diagnostics.captureClientFetchIssue(bucket, 0, durMs, "timeout_or_network");
       }
-      CIVIC_JSON_CACHE.delete(url);
+      CIVIC_JSON_CACHE.delete(fetchUrl);
       return fallback;
     });
-  CIVIC_JSON_CACHE.set(url, pending);
+  CIVIC_JSON_CACHE.set(fetchUrl, pending);
   return pending;
 }
