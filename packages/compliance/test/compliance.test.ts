@@ -4,6 +4,7 @@ import {
   assertSafeUpstreamUrl,
   buildEdgeCacheHeaders,
   checkAntiWhitewashConflict,
+  computeDistrictWeatherConsensus,
   evaluateFieldCheck,
   evaluatePublicReportIntake,
   fetchPinnedUpstream,
@@ -597,6 +598,83 @@ describe("@ashareeri/compliance public seam", () => {
       );
       expect(conflict.conflict).toBe(true);
       expect(conflict.requiredQuorum).toBe(3);
+    });
+  });
+
+  describe("Multi-Model + METAR Kerala Rainfall Consensus", () => {
+    it("rejects single-model tropical drizzle bias and distant evening rain probabilities during sunny afternoons", () => {
+      const hrProbsDryNow = Array.from({ length: 24 }, (_, h) => (h >= 19 ? 90 : 2));
+      const hrPrecipDryNow = Array.from({ length: 24 }, (_, h) => (h === 19 ? 2.4 : 0));
+
+      const res = computeDistrictWeatherConsensus({
+        models: [
+          {
+            current: { temperature_2m: 32, cloud_cover: 42, precipitation: 0.2, rain: 0.2, weather_code: 53, wind_speed_10m: 9, wind_direction_10m: 260 },
+            hourly: { precipitation: hrPrecipDryNow, precipitation_probability: hrProbsDryNow },
+            daily: { precipitation_sum: [3.2], precipitation_probability_max: [92] },
+          },
+          {
+            current: { cloud_cover: 48, precipitation: 0, rain: 0, weather_code: 1 },
+            hourly: { precipitation: hrPrecipDryNow, precipitation_probability: hrProbsDryNow },
+            daily: { precipitation_sum: [4.1], precipitation_probability_max: [95] },
+          },
+          {
+            current: { cloud_cover: 60, precipitation: 0, rain: 0, weather_code: 2 },
+            hourly: { precipitation: hrPrecipDryNow, precipitation_probability: hrProbsDryNow },
+            daily: { precipitation_sum: [2.8], precipitation_probability_max: [75] },
+          },
+        ],
+        istHour: 13,
+        rawMetar: "METAR VOCI 280730Z VRB02KT 6000 FEW015 SCT020 33/23 Q1013 NOSIG",
+        isAirportDistrict: true,
+      });
+
+      expect(res.isRaining).toBe(false);
+      expect(res.rainMm).toBe(0);
+      expect(res.rainProbPct).toBeLessThanOrEqual(5);
+      expect(res.todayRainMm).toBe(3.2);
+      expect(res.peakRainHourIst).toBe("19:00 IST");
+    });
+
+    it("detects genuine 2-of-3 model rain consensus and live METAR ground-station precipitation", () => {
+      const rainy = computeDistrictWeatherConsensus({
+        models: [
+          { current: { temperature_2m: 26, cloud_cover: 92, precipitation: 2.1, rain: 2.1, weather_code: 61 } },
+          { current: { cloud_cover: 95, precipitation: 1.8, rain: 1.8, weather_code: 61 } },
+          { current: { cloud_cover: 88, precipitation: 0.0, rain: 0.0, weather_code: 3 } },
+        ],
+        istHour: 16,
+        rawMetar: "METAR VOCL 281030Z 25008KT 4000 BKN012 OVC020 26/24 Q1011",
+        isAirportDistrict: true,
+      });
+      expect(rainy.isRaining).toBe(true);
+      expect(rainy.rainMm).toBe(1.8);
+
+      const metarOverride = computeDistrictWeatherConsensus({
+        models: [
+          { current: { temperature_2m: 27, cloud_cover: 65, precipitation: 0, rain: 0, weather_code: 2 } },
+          { current: { cloud_cover: 60, precipitation: 0, rain: 0, weather_code: 2 } },
+        ],
+        istHour: 16,
+        rawMetar: "METAR VOCI 281030Z 27012KT 3000 -SHRA BKN012 FEW025CB 27/25 Q1011",
+        isAirportDistrict: true,
+      });
+      expect(metarOverride.isRaining).toBe(true);
+      expect(metarOverride.rainMm).toBeGreaterThanOrEqual(0.2);
+
+      // Dry-sky METAR veto overrides trace <0.8mm drizzle on airport district
+      const drySkyVeto = computeDistrictWeatherConsensus({
+        models: [
+          { current: { temperature_2m: 33, cloud_cover: 40, precipitation: 0.3, rain: 0.3, weather_code: 51 } },
+          { current: { cloud_cover: 45, precipitation: 0.2, rain: 0.2, weather_code: 51 } },
+          { current: { cloud_cover: 35, precipitation: 0.0, rain: 0.0, weather_code: 1 } },
+        ],
+        istHour: 13,
+        rawMetar: "METAR VOKN 280730Z 25004KT 6000 FEW012 32/23 Q1013 NOSIG",
+        isAirportDistrict: true,
+      });
+      expect(drySkyVeto.isRaining).toBe(false);
+      expect(drySkyVeto.rainMm).toBe(0);
     });
   });
 });

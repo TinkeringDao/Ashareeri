@@ -324,9 +324,12 @@ export function buildTacticalRainfallAlert(
 
   const wet = stats.wettestDistrict;
   if (!wet) return null;
+  const next6hMm = wet.next6hRainMm ?? 0;
+  const imminentProb = Math.round(wet.rainProbPct ?? 0);
   const todayMm = wet.todayRainMm ?? 0;
   const todayProb = Math.round(wet.todayRainProbPct ?? wet.rainProbPct ?? 0);
-  if (todayMm < 0.4 && todayProb < 50 && stats.rainTodayDistrictCount <= 0) {
+  const significantApproaching = (next6hMm >= 2.5 && imminentProb >= 65) || (todayMm >= 10 && todayProb >= 70);
+  if (!significantApproaching) {
     return null;
   }
 

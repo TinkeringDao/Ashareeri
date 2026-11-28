@@ -1,8 +1,10 @@
 import {
   buildEdgeCacheHeaders,
+  computeDistrictWeatherConsensus,
   fetchPinnedUpstream,
   handleKeralaPwdRequest,
   scrubNullableField,
+  type OpenMeteoModelSample,
 } from "../../packages/compliance/src/index";
 
 interface PagesContext {
@@ -509,51 +511,36 @@ async function handleMarine(url: URL): Promise<Response> {
 
 async function handleKeralaWeather(): Promise<Response> {
   const pts = [
-    { id: "01", name: "Thiruvananthapuram", lat: 8.5241, lon: 76.9366, metar: "VOTV" },
-    { id: "02", name: "Kollam", lat: 8.8932, lon: 76.6141, metar: "VOTV" },
-    { id: "03", name: "Pathanamthitta", lat: 9.2648, lon: 76.7870, metar: "VOTV" },
-    { id: "04", name: "Alappuzha", lat: 9.4981, lon: 76.3388, metar: "VOCI" },
-    { id: "05", name: "Kottayam", lat: 9.5916, lon: 76.5222, metar: "VOCI" },
-    { id: "06", name: "Idukki", lat: 9.8494, lon: 76.9710, metar: "VOCI" },
-    { id: "07", name: "Ernakulam", lat: 9.9816, lon: 76.2999, metar: "VOCI" },
-    { id: "08", name: "Thrissur", lat: 10.5276, lon: 76.2144, metar: "VOCI" },
-    { id: "09", name: "Palakkad", lat: 10.7867, lon: 76.6548, metar: "VOCI" },
-    { id: "10", name: "Malappuram", lat: 11.0510, lon: 76.0711, metar: "VOCL" },
-    { id: "11", name: "Kozhikode", lat: 11.2588, lon: 75.7804, metar: "VOCL" },
-    { id: "12", name: "Wayanad", lat: 11.6854, lon: 76.1320, metar: "VOCL" },
-    { id: "13", name: "Kannur", lat: 11.8745, lon: 75.3704, metar: "VOKN" },
-    { id: "14", name: "Kasaragod", lat: 12.4996, lon: 74.9869, metar: "VOKN" },
+    { id: "01", name: "Thiruvananthapuram", lat: 8.5241, lon: 76.9366, metar: "VOTV", isAirport: true },
+    { id: "02", name: "Kollam", lat: 8.8932, lon: 76.6141, metar: "VOTV", isAirport: false },
+    { id: "03", name: "Pathanamthitta", lat: 9.2648, lon: 76.7870, metar: "VOTV", isAirport: false },
+    { id: "04", name: "Alappuzha", lat: 9.4981, lon: 76.3388, metar: "VOCI", isAirport: false },
+    { id: "05", name: "Kottayam", lat: 9.5916, lon: 76.5222, metar: "VOCI", isAirport: false },
+    { id: "06", name: "Idukki", lat: 9.8494, lon: 76.9710, metar: "VOCI", isAirport: false },
+    { id: "07", name: "Ernakulam", lat: 9.9816, lon: 76.2999, metar: "VOCI", isAirport: true },
+    { id: "08", name: "Thrissur", lat: 10.5276, lon: 76.2144, metar: "VOCI", isAirport: false },
+    { id: "09", name: "Palakkad", lat: 10.7867, lon: 76.6548, metar: "VOCI", isAirport: false },
+    { id: "10", name: "Malappuram", lat: 11.0510, lon: 76.0711, metar: "VOCL", isAirport: false },
+    { id: "11", name: "Kozhikode", lat: 11.2588, lon: 75.7804, metar: "VOCL", isAirport: true },
+    { id: "12", name: "Wayanad", lat: 11.6854, lon: 76.1320, metar: "VOCL", isAirport: false },
+    { id: "13", name: "Kannur", lat: 11.8745, lon: 75.3704, metar: "VOKN", isAirport: true },
+    { id: "14", name: "Kasaragod", lat: 12.4996, lon: 74.9869, metar: "VOKN", isAirport: false },
   ];
   const lats = pts.map((p) => p.lat).join(",");
   const lons = pts.map((p) => p.lon).join(",");
-  type OpenMeteoDistrictRow = {
-    current?: Record<string, unknown>;
-    hourly?: Record<string, number[]>;
-    daily?: Record<string, number[]>;
-  };
 
-  const metarCloudPct = (raw: string): number | null => {
-    if (!raw) return null;
-    if (/\bOVC\d{3}/.test(raw)) return 95;
-    if (/\bBKN\d{3}/.test(raw)) return 75;
-    if (/\bSCT\d{3}/.test(raw)) return 45;
-    if (/\bFEW\d{3}/.test(raw)) return 20;
-    if (/\b(?:CAVOK|SKC|CLR|NSC)\b/.test(raw)) return 5;
-    return null;
-  };
-
-  const [rawBest, rawGfs, rawIcon, metarRows] = await Promise.all([
-    fetchJsonPinned<OpenMeteoDistrictRow[]>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&timezone=Asia%2FKolkata`,
+  const [rawEcmwf, rawGfs, rawIcon, metarRows] = await Promise.all([
+    fetchJsonPinned<OpenMeteoModelSample[]>(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=ecmwf_ifs025&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
     ),
-    fetchJsonPinned<OpenMeteoDistrictRow[]>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
+    fetchJsonPinned<OpenMeteoModelSample[]>(
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
     ),
-    fetchJsonPinned<OpenMeteoDistrictRow[]>(
+    fetchJsonPinned<OpenMeteoModelSample[]>(
       `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
@@ -565,7 +552,7 @@ async function handleKeralaWeather(): Promise<Response> {
     ),
   ]);
 
-  if (!Array.isArray(rawBest) || rawBest.length === 0) {
+  if ((!Array.isArray(rawEcmwf) || rawEcmwf.length === 0) && (!Array.isArray(rawGfs) || rawGfs.length === 0)) {
     return jsonResponse({ available: false, districts: [] }, 200, 0);
   }
 
@@ -575,119 +562,27 @@ async function handleKeralaWeather(): Promise<Response> {
   }
   const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
 
-  const curPrecip = (c: Record<string, unknown>): number =>
-    Math.max(
-      typeof c.precipitation === "number" ? c.precipitation : 0,
-      typeof c.rain === "number" ? c.rain : 0,
-      typeof c.showers === "number" ? c.showers : 0,
-    );
-
   const districts = pts.map((p, idx) => {
-    const bRow = rawBest[idx];
-    const gRow = Array.isArray(rawGfs) ? rawGfs[idx] : undefined;
-    const iRow = Array.isArray(rawIcon) ? rawIcon[idx] : undefined;
-    const bCur = bRow?.current ?? {};
-    const gCur = gRow?.current ?? {};
-    const iCur = iRow?.current ?? {};
-    const bHr = bRow?.hourly ?? {};
-    const gHr = gRow?.hourly ?? {};
-    const iHr = iRow?.hourly ?? {};
-    const bDay = bRow?.daily ?? {};
-    const gDay = gRow?.daily ?? {};
-    const iDay = iRow?.daily ?? {};
-
-    const hrPrecip = Math.max(
-      bHr.precipitation?.[istHour] ?? 0,
-      gHr.precipitation?.[istHour] ?? 0,
-      iHr.precipitation?.[istHour] ?? 0,
-    );
-    const rainMm = Number(Math.max(curPrecip(bCur), curPrecip(gCur), curPrecip(iCur), hrPrecip).toFixed(1));
-
-    const sumWindow = (arr?: number[]) =>
-      (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).reduce((a, b) => a + (b || 0), 0);
-    const next6hRainMm = Number(
-      Math.max(sumWindow(bHr.precipitation), sumWindow(gHr.precipitation), sumWindow(iHr.precipitation)).toFixed(1),
-    );
-    const todayRainMm = Number(
-      Math.max(
-        bDay.precipitation_sum?.[0] ?? 0,
-        gDay.precipitation_sum?.[0] ?? 0,
-        iDay.precipitation_sum?.[0] ?? 0,
-      ).toFixed(1),
-    );
-
-    const maxWindow = (arr?: number[]) => {
-      const sl = (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).filter((v) => typeof v === "number");
-      return sl.length > 0 ? Math.max(...sl) : 0;
-    };
-    const rainProbPct = Math.round(
-      Math.max(
-        maxWindow(bHr.precipitation_probability),
-        maxWindow(gHr.precipitation_probability),
-        maxWindow(iHr.precipitation_probability),
-      ),
-    );
-    const todayRainProbPct = Math.round(
-      Math.max(
-        bDay.precipitation_probability_max?.[0] ?? 0,
-        gDay.precipitation_probability_max?.[0] ?? 0,
-        iDay.precipitation_probability_max?.[0] ?? 0,
-        rainProbPct,
-      ),
-    );
-
-    let peakHr = -1;
-    let peakVal = 0;
-    for (let h = istHour; h < 24; h++) {
-      const v = Math.max(bHr.precipitation?.[h] ?? 0, gHr.precipitation?.[h] ?? 0);
-      if (v > peakVal) {
-        peakVal = v;
-        peakHr = h;
-      }
-    }
-    const peakRainHourIst = peakVal >= 0.2 && peakHr >= 0 ? `${String(peakHr).padStart(2, "0")}:00 IST` : null;
-
     const rawMetar = metarByIcao.get(p.metar) ?? "";
-    const mCloud = metarCloudPct(rawMetar);
-    const ecmwfCloud = typeof bCur.cloud_cover === "number" ? bCur.cloud_cover : null;
-    let cloudPct: number | null = ecmwfCloud;
-    if (ecmwfCloud !== null && mCloud !== null) {
-      cloudPct = Math.round(ecmwfCloud * 0.6 + mCloud * 0.4);
-    } else if (mCloud !== null) {
-      cloudPct = mCloud;
-    } else {
-      const samples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover]
-        .filter((v): v is number => typeof v === "number")
-        .sort((a, b) => a - b);
-      cloudPct = samples.length > 0 ? Math.round(samples[Math.floor(samples.length / 2)]!) : null;
-    }
-
-    const wmoCode = Math.max(
-      typeof bCur.weather_code === "number" ? bCur.weather_code : 0,
-      typeof gCur.weather_code === "number" ? gCur.weather_code : 0,
-      typeof iCur.weather_code === "number" ? iCur.weather_code : 0,
-    );
-    const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|TS)\b/.test(rawMetar);
-    const isRaining = rainMm > 0 || wmoCode >= 51 || metarRain;
+    const consensus = computeDistrictWeatherConsensus({
+      models: [
+        Array.isArray(rawEcmwf) ? rawEcmwf[idx] : undefined,
+        Array.isArray(rawGfs) ? rawGfs[idx] : undefined,
+        Array.isArray(rawIcon) ? rawIcon[idx] : undefined,
+      ],
+      istHour,
+      rawMetar,
+      isAirportDistrict: p.isAirport,
+    });
 
     return {
       id: p.id,
       name: p.name,
       lat: p.lat,
       lon: p.lon,
-      tempC: typeof bCur.temperature_2m === "number" ? Math.round(bCur.temperature_2m) : null,
-      cloudPct,
-      rainMm,
-      next6hRainMm,
-      todayRainMm,
-      rainProbPct,
-      todayRainProbPct,
-      peakRainHourIst,
+      ...consensus,
       metarStation: p.metar,
       metarRaw: rawMetar,
-      isRaining,
-      windKmh: typeof bCur.wind_speed_10m === "number" ? Math.round(bCur.wind_speed_10m) : null,
-      windDirDeg: typeof bCur.wind_direction_10m === "number" ? Math.round(bCur.wind_direction_10m) : 250,
     };
   });
 

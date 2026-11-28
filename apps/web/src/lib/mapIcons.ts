@@ -522,6 +522,7 @@ export function registerWeatherPillSprites(
     tempC: number | null;
     cloudPct: number | null;
     rainMm: number;
+    next6hRainMm?: number;
     todayRainMm?: number;
     rainProbPct?: number;
     todayRainProbPct?: number;
@@ -533,16 +534,16 @@ export function registerWeatherPillSprites(
 
   for (const d of districts) {
     const tempStr = d.tempC !== null ? `${d.tempC}°C` : "—";
-    const rainingNow = Boolean(d.isRaining || d.rainMm > 0);
-    const todayMm = d.todayRainMm ?? 0;
-    const peakProb = Math.max(d.rainProbPct ?? 0, d.todayRainProbPct ?? 0);
-    const rainExpectedToday = !rainingNow && (todayMm >= 0.4 || peakProb >= 50);
+    const rainingNow = Boolean(d.isRaining);
+    const next6hMm = d.next6hRainMm ?? 0;
+    const imminentProb = d.rainProbPct ?? 0;
+    const rainImminent = !rainingNow && imminentProb >= 65 && next6hMm >= 1.5;
 
     const border = rainingNow
       ? isDark
         ? "rgba(56, 189, 248, 0.96)"
         : "rgba(255, 255, 255, 0.96)"
-      : rainExpectedToday
+      : rainImminent
         ? isDark
           ? "rgba(56, 212, 222, 0.9)"
           : "rgba(255, 255, 255, 0.95)"
@@ -554,7 +555,7 @@ export function registerWeatherPillSprites(
       ? isDark
         ? "rgba(7, 65, 115, 0.95)"
         : "rgba(3, 105, 161, 0.95)"
-      : rainExpectedToday
+      : rainImminent
         ? isDark
           ? "rgba(11, 40, 68, 0.93)"
           : "rgba(14, 116, 144, 0.93)"
@@ -562,23 +563,36 @@ export function registerWeatherPillSprites(
           ? "rgba(11, 22, 34, 0.90)"
           : "rgba(20, 83, 94, 0.88)";
 
+    const skyEn =
+      d.cloudPct === null
+        ? ""
+        : d.cloudPct <= 25
+          ? "Clear"
+          : d.cloudPct <= 60
+            ? "Partly Cloudy"
+            : `${d.cloudPct}% Cloud`;
+    const skyMl =
+      d.cloudPct === null
+        ? ""
+        : d.cloudPct <= 25
+          ? "തെളിഞ്ഞ ആകാശം"
+          : d.cloudPct <= 60
+            ? "ഭാഗിക മേഘം"
+            : `${d.cloudPct}% മേഘം`;
+
     const enLabel = rainingNow
       ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm/h Rain` : "Rain Now"}`
-      : rainExpectedToday
-        ? todayMm >= 0.4
-          ? `${tempStr} · ${peakProb}% Rain · ${todayMm.toFixed(1)}mm`
-          : `${tempStr} · ${peakProb}% Rain`
-        : d.cloudPct !== null
-          ? `${tempStr} · ${d.cloudPct}% Cloud`
+      : rainImminent
+        ? `${tempStr} · Rain Soon (${imminentProb}%)`
+        : skyEn
+          ? `${tempStr} · ${skyEn}`
           : tempStr;
     const mlLabel = rainingNow
       ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm മഴ` : "ഇപ്പോൾ മഴ"}`
-      : rainExpectedToday
-        ? todayMm >= 0.4
-          ? `${tempStr} · ${peakProb}% മഴ · ${todayMm.toFixed(1)}mm`
-          : `${tempStr} · ${peakProb}% മഴ`
-        : d.cloudPct !== null
-          ? `${tempStr} · ${d.cloudPct}% മേഘം`
+      : rainImminent
+        ? `${tempStr} · ഉടൻ മഴ (${imminentProb}%)`
+        : skyMl
+          ? `${tempStr} · ${skyMl}`
           : tempStr;
 
     for (const [suffix, text, font] of [

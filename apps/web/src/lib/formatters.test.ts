@@ -539,14 +539,32 @@ describe("formatters & layman civic public seam", () => {
     };
     expect(buildTacticalRainfallAlert(dryStats, "en")).toBeNull();
 
+    // Mild evening drizzle later tonight while dry now -> NO noisy rainfall watch alert
+    const mildEveningStats: LiveOsintStats = {
+      ...dryStats,
+      wettestDistrict: {
+        ...dryStats.wettestDistrict!,
+        name: "Ernakulam",
+        district: "Ernakulam",
+        next6hRainMm: 0.7,
+        todayRainMm: 3.3,
+        rainProbPct: 12,
+        todayRainProbPct: 88,
+        peakRainHourIst: "19:00 IST",
+      },
+    };
+    expect(buildTacticalRainfallAlert(mildEveningStats, "en")).toBeNull();
+
     const forecastStats: LiveOsintStats = {
       ...dryStats,
-      rainTodayDistrictCount: 11,
+      rainTodayDistrictCount: 5,
       wettestDistrict: {
         ...dryStats.wettestDistrict!,
         name: "Thrissur",
         district: "Thrissur",
+        next6hRainMm: 4.6,
         todayRainMm: 8.4,
+        rainProbPct: 82,
         todayRainProbPct: 92,
         peakRainHourIst: "16:00 IST",
       },

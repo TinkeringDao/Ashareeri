@@ -1534,12 +1534,12 @@ export class AshareeriMapEngine {
         }));
         const activeRain = snapshots.filter((s) => s.isRaining);
         const rainTodayCount = snapshots.filter(
-          (s) => s.isRaining || (s.todayRainMm ?? 0) >= 0.4 || (s.todayRainProbPct ?? s.rainProbPct) >= 50,
+          (s) => s.isRaining || (s.rainProbPct >= 65 && (s.next6hRainMm ?? 0) >= 1.5),
         ).length;
         const wettest =
           [...snapshots].sort((a, b) => {
-            const scoreA = (a.rainMm ?? 0) * 20 + (a.todayRainMm ?? 0) * 10 + (a.todayRainProbPct ?? a.rainProbPct) * 0.05;
-            const scoreB = (b.rainMm ?? 0) * 20 + (b.todayRainMm ?? 0) * 10 + (b.todayRainProbPct ?? b.rainProbPct) * 0.05;
+            const scoreA = (a.rainMm ?? 0) * 20 + (a.next6hRainMm ?? 0) * 10 + (a.todayRainMm ?? 0) * 3 + a.rainProbPct * 0.05;
+            const scoreB = (b.rainMm ?? 0) * 20 + (b.next6hRainMm ?? 0) * 10 + (b.todayRainMm ?? 0) * 3 + b.rainProbPct * 0.05;
             return scoreB - scoreA;
           })[0] ?? null;
         this.liveStats.activeRainDistricts = activeRain;
@@ -1589,24 +1589,19 @@ export class AshareeriMapEngine {
               source: "kerala-weather",
               minzoom: 6.0,
               maxzoom: 11.5,
-              filter: [
-                "any",
-                ["==", ["get", "is_raining"], true],
-                [">=", ["get", "today_rain_mm"], 0.4],
-                [">=", ["get", "today_rain_prob_pct"], 50],
-              ],
+              filter: ["==", ["get", "is_raining"], true],
               paint: {
                 "circle-radius": [
                   "interpolate",
                   ["linear"],
                   ["zoom"],
                   6.5,
-                  ["interpolate", ["linear"], ["coalesce", ["get", "today_rain_mm"], 0], 0, 26, 4, 38, 10, 50],
+                  ["interpolate", ["linear"], ["coalesce", ["get", "rain_mm"], 0], 0, 24, 2, 36, 8, 50],
                   9.5,
-                  ["interpolate", ["linear"], ["coalesce", ["get", "today_rain_mm"], 0], 0, 48, 4, 68, 10, 88],
+                  ["interpolate", ["linear"], ["coalesce", ["get", "rain_mm"], 0], 0, 44, 2, 64, 8, 86],
                 ],
-                "circle-color": ["case", ["==", ["get", "is_raining"], true], "#0284c7", "#0ea5e9"],
-                "circle-opacity": ["case", ["==", ["get", "is_raining"], true], 0.32, 0.14],
+                "circle-color": "#0284c7",
+                "circle-opacity": 0.34,
                 "circle-blur": 0.92,
               },
             },
