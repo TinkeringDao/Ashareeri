@@ -271,15 +271,10 @@ export function LayerRail({
       : "—";
 
   return (
-    <div lang={lang} className="fixed left-3 top-3 z-30 flex w-[388px] max-w-[calc(100vw-24px)] flex-col gap-2 animate-dock">
-      {/* Row 1: Bigger Die-Cut Dopamine-Yellow Letter-Hugging Logo (zero box!) + Layers Drawer Pill */}
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <AnimatedWordmark
-          height={46}
-          inkColor="#0d1520"
-          stickerBorderColor="#FFE600"
-          className="transition-transform hover:scale-[1.03]"
-        />
+    <div lang={lang} className="fixed left-3 top-3 z-30 flex w-[392px] max-w-[calc(100vw-24px)] flex-col gap-2 animate-dock">
+      {/* Row 1: Playful Pop-Art Comic Wordmark (white 3D letters on billowing yellow puff + halftone dots) + Layers Drawer Pill */}
+      <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
+        <AnimatedWordmark height={86} />
 
         <button
           type="button"

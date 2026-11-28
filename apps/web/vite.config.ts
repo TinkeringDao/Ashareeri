@@ -350,18 +350,21 @@ function keralaPwdProxyPlugin(): Plugin {
             const hourly = (wx?.hourly ?? {}) as Record<string, unknown>;
             const aqCur = (aq?.current ?? {}) as Record<string, unknown>;
             const probs = Array.isArray(hourly.precipitation_probability)
-              ? (hourly.precipitation_probability as number[]).slice(0, 12)
+              ? (hourly.precipitation_probability as number[])
               : [];
-            const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]).slice(0, 12) : [];
+            const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]) : [];
             const soilTemps = Array.isArray(hourly.soil_temperature_0cm)
               ? (hourly.soil_temperature_0cm as number[])
               : [];
             const soilMoist = Array.isArray(hourly.soil_moisture_0_to_1cm)
               ? (hourly.soil_moisture_0_to_1cm as number[])
               : [];
-            const hourIdx = Math.min(new Date().getHours(), Math.max(0, soilMoist.length - 1));
-            const maxRainProb6h = probs.length > 0 ? Math.max(...probs.slice(0, 6)) : null;
-            const totalRain6h = rains.length > 0 ? Number(rains.slice(0, 6).reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
+            const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
+            const hourIdx = Math.min(istHour, Math.max(0, soilMoist.length - 1));
+            const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 12));
+            const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 12));
+            const maxRainProb6h = nextProbs.length > 0 ? Math.max(...nextProbs) : null;
+            const totalRain6h = nextRains.length > 0 ? Number(nextRains.reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
 
             const payload = JSON.stringify({
               available: Boolean(wx || aq),
