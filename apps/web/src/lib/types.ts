@@ -451,7 +451,13 @@ export type SelectedEntity =
       tempC: number | null;
       cloudPct: number | null;
       rainMm: number;
+      next6hRainMm?: number;
+      todayRainMm?: number;
       rainProbPct: number;
+      todayRainProbPct?: number;
+      peakRainHourIst?: string | null;
+      metarStation?: string;
+      metarRaw?: string;
       isRaining: boolean;
       windKmh: number | null;
       windDirDeg: number;

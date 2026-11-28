@@ -83,23 +83,6 @@ const HYBRID_SATELLITE_STYLE: StyleSpecification = {
         "text-halo-width": 2.2,
       },
     },
-    {
-      id: "sat-poi-labels",
-      type: "symbol",
-      source: "openmaptiles",
-      "source-layer": "poi",
-      minzoom: 14.5,
-      layout: {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name_en"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": 11,
-      },
-      paint: {
-        "text-color": "#eef6fa",
-        "text-halo-color": "rgba(9, 15, 21, 0.92)",
-        "text-halo-width": 1.8,
-      },
-    },
   ],
 };
 
@@ -153,14 +136,19 @@ export class AshareeriMapEngine {
     tempC: number | null;
     cloudPct: number | null;
     rainMm: number;
+    next6hRainMm?: number;
+    todayRainMm?: number;
     rainProbPct?: number;
+    todayRainProbPct?: number;
+    peakRainHourIst?: string | null;
+    metarStation?: string;
+    metarRaw?: string;
     isRaining?: boolean;
     windKmh: number | null;
     windDirDeg: number;
   }> = [];
   private weatherParticles: Array<{ x: number; y: number; age: number; maxAge: number }> = [];
   private radarFrames: string[] = [];
-  private radarFrameIdx = 0;
   private destroyed = false;
 
   constructor(cfg: MapEngineConfig) {
@@ -193,6 +181,7 @@ export class AshareeriMapEngine {
     this.map.on("style.load", () => {
       if (this.destroyed) return;
       this.applyProjectionAndTerrain();
+      this.cleanBasemapPoisAndLocalities();
       this.applyTacticalReadabilityPass();
       const iconTheme = this.effectiveIconTheme();
       registerDistrictLabelSprites(this.map, this.districts, iconTheme);
@@ -402,6 +391,40 @@ export class AshareeriMapEngine {
   }
 
   /**
+   * Strips private/commercial/religious OpenFreeMap basemap POI icons & labels
+   * (stores, shops, churches, cafes, etc. from source-layer "poi") so only public
+   * taxpayer/civic datasets and clean street/place geography remain on the map.
+   * Also cleans non-Latin PBF glyph concatenation on place layers so zoomed locality names stay crisp.
+   */
+  private cleanBasemapPoisAndLocalities() {
+    const style = this.map.getStyle();
+    if (!style?.layers) return;
+    const cleanPlaceExpr: maplibregl.ExpressionSpecification = [
+      "coalesce",
+      ["get", "name:latin"],
+      ["get", "name_en"],
+      ["get", "name"],
+    ];
+    for (const layer of style.layers) {
+      const sourceLayer = "source-layer" in layer ? (layer["source-layer"] as string | undefined) : undefined;
+      try {
+        if (sourceLayer === "poi") {
+          this.map.setLayoutProperty(layer.id, "visibility", "none");
+        } else if (
+          sourceLayer === "place" &&
+          layer.type === "symbol" &&
+          layer.layout &&
+          "text-field" in layer.layout
+        ) {
+          this.map.setLayoutProperty(layer.id, "text-field", cleanPlaceExpr);
+        }
+      } catch {
+        // ignore style transition races
+      }
+    }
+  }
+
+  /**
    * Mounts clean, high-contrast street & road name labels directly above civic road/corridor
    * overlays across Daylight Vector, Tactical Dark, and Hybrid Satellite styles.
    * Replaces upstream OpenFreeMap road-text layers (which hide minor streets until z15,
@@ -432,6 +455,7 @@ export class AshareeriMapEngine {
       ["get", "name:latin"],
       ["get", "name_en"],
       ["get", "name"],
+      ["get", "ref"],
     ];
 
     if (!this.map.getLayer("ashareeri-street-names-major")) {
@@ -440,7 +464,7 @@ export class AshareeriMapEngine {
         type: "symbol",
         source: "openmaptiles",
         "source-layer": "transportation_name",
-        minzoom: 11,
+        minzoom: 10.8,
         filter: [
           "all",
           ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
@@ -448,13 +472,13 @@ export class AshareeriMapEngine {
         ],
         layout: {
           "symbol-placement": "line",
-          "symbol-spacing": 210,
+          "symbol-spacing": 180,
           "text-field": streetNameExpr,
           "text-font": ["Noto Sans Bold"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 11, 10.5, 14, 12.5, 17, 14.5],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 10.8, 10.5, 14, 12.5, 17, 14.5],
           "text-rotation-alignment": "map",
           "text-pitch-alignment": "viewport",
-          "text-max-angle": 35,
+          "text-max-angle": 42,
           "text-padding": 2,
         },
         paint: {
@@ -472,7 +496,7 @@ export class AshareeriMapEngine {
         type: "symbol",
         source: "openmaptiles",
         "source-layer": "transportation_name",
-        minzoom: 12.6,
+        minzoom: 12.0,
         filter: [
           "all",
           ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false],
@@ -480,13 +504,13 @@ export class AshareeriMapEngine {
         ],
         layout: {
           "symbol-placement": "line",
-          "symbol-spacing": 175,
+          "symbol-spacing": 130,
           "text-field": streetNameExpr,
           "text-font": ["Noto Sans Regular"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 12.6, 10, 15, 11.8, 18, 13.5],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12.0, 10, 15, 11.8, 18, 13.5],
           "text-rotation-alignment": "map",
           "text-pitch-alignment": "viewport",
-          "text-max-angle": 38,
+          "text-max-angle": 45,
           "text-padding": 2,
         },
         paint: {
@@ -494,6 +518,32 @@ export class AshareeriMapEngine {
           "text-halo-color": isDark ? "rgba(5, 10, 20, 0.95)" : "rgba(255, 255, 255, 0.92)",
           "text-halo-width": isDark ? 2.0 : 1.8,
           "text-halo-blur": 0.3,
+        },
+      });
+    }
+
+    // Official Kerala PWD road names along PWD MVT segments when PWD Roads layer is toggled on
+    if (this.map.getSource("pwd-roads") && !this.map.getLayer("pwd-roads-labels")) {
+      this.map.addLayer({
+        id: "pwd-roads-labels",
+        type: "symbol",
+        source: "pwd-roads",
+        "source-layer": "all",
+        minzoom: 12.0,
+        layout: {
+          visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none",
+          "symbol-placement": "line",
+          "symbol-spacing": 220,
+          "text-field": ["coalesce", ["get", "road_name"], ["get", "section_label"]],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 10, 15, 12],
+          "text-rotation-alignment": "map",
+          "text-max-angle": 40,
+        },
+        paint: {
+          "text-color": isDark ? "#5ee2e8" : "#0b5d63",
+          "text-halo-color": isDark ? "rgba(5, 10, 20, 0.96)" : "rgba(255, 255, 255, 0.95)",
+          "text-halo-width": 2.0,
         },
       });
     }
@@ -1319,25 +1369,11 @@ export class AshareeriMapEngine {
         };
       });
 
-      // 1. Soft drifting live cloud wisps & true precipitation rain streaks/ripples (never fake rain when dry)
+      // 1. Live active precipitation rain streaks & ripples (never draw fake white fog blobs)
       if (tickNo % 2 === 0) {
-        const driftPhase = tickNo * 0.015;
         for (let i = 0; i < proj.length; i++) {
           const s = proj[i]!;
           if (s.x < -120 || s.x > w + 120 || s.y < -120 || s.y > h + 120) continue;
-          if (s.cloudPct >= 25) {
-            const alpha = Math.min(0.11, (s.cloudPct / 100) * (isDark ? 0.095 : 0.11));
-            const r = 24 + (s.cloudPct / 100) * 34;
-            const ox = Math.sin(driftPhase + i * 1.3) * 14 + s.vx * 5;
-            const oy = Math.cos(driftPhase * 0.8 + i) * 8 + s.vy * 5;
-            const grad = ctx.createRadialGradient(s.x + ox, s.y + oy, 3, s.x + ox, s.y + oy, r);
-            grad.addColorStop(0, isDark ? `rgba(186, 230, 253, ${alpha})` : `rgba(255, 255, 255, ${alpha * 1.3})`);
-            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(s.x + ox, s.y + oy, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
           if (s.isRaining) {
             // Live active rain ripple + falling diagonal rain streaks only where real rain/METAR rain is reported
             const ringProg = (tickNo * 0.024 + i * 0.19) % 1;
@@ -1413,7 +1449,9 @@ export class AshareeriMapEngine {
   private async enableRainRadar() {
     this.stopRadarLoop();
 
-    // 1. Live 14-District Weather, Wind Vector & Cloud Cover Pills + Live Wind/Cloud Animation Canvas
+    // Live 14-District Kerala Weather & Multi-Model Rainfall Ensemble (ECMWF + GFS + ICON + METAR) + Wind Animation
+    // Note: RainViewer lacks IMD Kochi/Thiruvananthapuram Doppler coverage over Kerala (producing empty tiles over Kerala
+    // and isolated blotches in Tamil Nadu), so live IMD DWR radar scans are proxied cleanly inside the district Weather Dossier.
     try {
       const wxResp = await fetch("/api/kerala-weather");
       const wxData = (await wxResp.json()) as {
@@ -1426,7 +1464,13 @@ export class AshareeriMapEngine {
           tempC: number | null;
           cloudPct: number | null;
           rainMm: number;
+          next6hRainMm?: number;
+          todayRainMm?: number;
           rainProbPct?: number;
+          todayRainProbPct?: number;
+          peakRainHourIst?: string | null;
+          metarStation?: string;
+          metarRaw?: string;
           isRaining?: boolean;
           windKmh: number | null;
           windDirDeg?: number;
@@ -1449,7 +1493,13 @@ export class AshareeriMapEngine {
               temp_c: d.tempC,
               cloud_pct: d.cloudPct,
               rain_mm: d.rainMm,
+              next_6h_rain_mm: d.next6hRainMm ?? 0,
+              today_rain_mm: d.todayRainMm ?? 0,
               rain_prob_pct: d.rainProbPct ?? 0,
+              today_rain_prob_pct: d.todayRainProbPct ?? 0,
+              peak_rain_hour_ist: d.peakRainHourIst ?? "",
+              metar_station: d.metarStation ?? "",
+              metar_raw: d.metarRaw ?? "",
               is_raining: Boolean(d.isRaining),
               wind_kmh: d.windKmh,
               wind_dir_deg: d.windDirDeg ?? 250,
@@ -1473,12 +1523,25 @@ export class AshareeriMapEngine {
               source: "kerala-weather",
               minzoom: 6.0,
               maxzoom: 11.5,
-              filter: ["any", ["==", ["get", "is_raining"], true], [">=", ["get", "rain_prob_pct"], 35]],
+              filter: [
+                "any",
+                ["==", ["get", "is_raining"], true],
+                [">=", ["get", "today_rain_mm"], 0.4],
+                [">=", ["get", "today_rain_prob_pct"], 50],
+              ],
               paint: {
-                "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 34, 9.5, 72],
-                "circle-color": ["case", ["==", ["get", "is_raining"], true], "#0284c7", "#38bdf8"],
-                "circle-opacity": ["case", ["==", ["get", "is_raining"], true], 0.34, 0.16],
-                "circle-blur": 0.9,
+                "circle-radius": [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  6.5,
+                  ["interpolate", ["linear"], ["coalesce", ["get", "today_rain_mm"], 0], 0, 26, 4, 38, 10, 50],
+                  9.5,
+                  ["interpolate", ["linear"], ["coalesce", ["get", "today_rain_mm"], 0], 0, 48, 4, 68, 10, 88],
+                ],
+                "circle-color": ["case", ["==", ["get", "is_raining"], true], "#0284c7", "#0ea5e9"],
+                "circle-opacity": ["case", ["==", ["get", "is_raining"], true], 0.32, 0.14],
+                "circle-blur": 0.92,
               },
             },
             this.map.getLayer("pwd-roads-line") ? "pwd-roads-line" : undefined,
@@ -1508,58 +1571,6 @@ export class AshareeriMapEngine {
     } catch {
       // Non-fatal if live weather endpoint temporarily unreachable
     }
-
-    // 2. Animated RainViewer Precipitation Radar Frames
-    if (this.radarFrames.length === 0) {
-      try {
-        const resp = await fetch("/api/radar");
-        const data = (await resp.json()) as { host?: string; frames?: Array<{ path: string }> };
-        if (data.host && Array.isArray(data.frames) && data.frames.length > 0) {
-          // Universal Blue (scheme 2) renders vivid precipitation echoes on both light and dark basemaps
-          this.radarFrames = data.frames.map((f) => `${data.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`);
-        }
-      } catch {
-        return;
-      }
-    }
-    if (this.destroyed || !this.visibleLayers["rain-radar"] || this.radarFrames.length === 0) return;
-
-    this.radarFrames.forEach((tileUrl, idx) => {
-      const srcId = `rain-radar-${idx}`;
-      const lyrId = `rain-radar-layer-${idx}`;
-      if (!this.map.getSource(srcId)) {
-        // RainViewer free public tiles serve radar up to z7; MapLibre smoothly overzooms z7 up to street zoom z19
-        this.map.addSource(srcId, { type: "raster", tiles: [tileUrl], tileSize: 256, maxzoom: 7 });
-      }
-      if (!this.map.getLayer(lyrId)) {
-        this.map.addLayer(
-          {
-            id: lyrId,
-            type: "raster",
-            source: srcId,
-            paint: {
-              "raster-opacity": idx === this.radarFrameIdx ? 0.72 : 0,
-              "raster-opacity-transition": { duration: 350, delay: 0 },
-            },
-          },
-          this.map.getLayer("pwd-roads-line") ? "pwd-roads-line" : undefined,
-        );
-      } else {
-        this.map.setLayoutProperty(lyrId, "visibility", "visible");
-        this.map.setPaintProperty(lyrId, "raster-opacity", idx === this.radarFrameIdx ? 0.72 : 0);
-      }
-    });
-
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    this.radarTimer = window.setInterval(() => {
-      if (this.destroyed || !this.visibleLayers["rain-radar"] || this.radarFrames.length <= 1) return;
-      const prevIdx = this.radarFrameIdx;
-      this.radarFrameIdx = (this.radarFrameIdx + 1) % this.radarFrames.length;
-      const prevLyr = `rain-radar-layer-${prevIdx}`;
-      const nextLyr = `rain-radar-layer-${this.radarFrameIdx}`;
-      if (this.map.getLayer(prevLyr)) this.map.setPaintProperty(prevLyr, "raster-opacity", 0);
-      if (this.map.getLayer(nextLyr)) this.map.setPaintProperty(nextLyr, "raster-opacity", 0.72);
-    }, 950);
   }
 
   private disableRainRadar() {
@@ -1726,7 +1737,13 @@ export class AshareeriMapEngine {
           tempC: p.temp_c !== undefined && p.temp_c !== null ? Number(p.temp_c) : null,
           cloudPct: p.cloud_pct !== undefined && p.cloud_pct !== null ? Number(p.cloud_pct) : null,
           rainMm: Number(p.rain_mm ?? 0),
+          next6hRainMm: Number(p.next_6h_rain_mm ?? 0),
+          todayRainMm: Number(p.today_rain_mm ?? 0),
           rainProbPct: Number(p.rain_prob_pct ?? 0),
+          todayRainProbPct: Number(p.today_rain_prob_pct ?? 0),
+          peakRainHourIst: p.peak_rain_hour_ist ? String(p.peak_rain_hour_ist) : null,
+          metarStation: p.metar_station ? String(p.metar_station) : "",
+          metarRaw: p.metar_raw ? String(p.metar_raw) : "",
           isRaining: Boolean(p.is_raining),
           windKmh: p.wind_kmh !== undefined && p.wind_kmh !== null ? Number(p.wind_kmh) : null,
           windDirDeg: Number(p.wind_dir_deg ?? 250),
@@ -2077,7 +2094,7 @@ export class AshareeriMapEngine {
       lsgi: ["lsgi-fill", "lsgi-outline"],
       taluks: ["taluks-fill", "taluks-outline"],
       nilaavu: ["nilaavu-fill", "lsgi-outline"],
-      "pwd-roads": ["pwd-roads-line", "pwd-roads-glow"],
+      "pwd-roads": ["pwd-roads-line", "pwd-roads-glow", "pwd-roads-labels"],
       "nhai-highways": ["nhai-highways-casing", "nhai-highways-line"],
       "kiifb-corridors": ["kiifb-corridors-casing", "kiifb-corridors-line"],
       "kiifb-projects": ["kiifb-projects-symbol"],

@@ -81,6 +81,8 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRtiDraft, setShowRtiDraft] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [radarStation, setRadarStation] = useState<"tvm" | "koc">("tvm");
+  const [radarProduct, setRadarProduct] = useState<"sri" | "caz">("sri");
   const t = COPY[lang];
   const isMl = lang === "ml";
 
@@ -89,6 +91,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
     setShowAdvanced(false);
     setShowRtiDraft(false);
     setCopied(false);
+    if (entity?.kind === "weather") {
+      // South Kerala (<= 9.6N) defaults to DWR Thiruvananthapuram; Central/North defaults to DWR Kochi
+      setRadarStation(entity.lat <= 9.6 ? "tvm" : "koc");
+      setRadarProduct("sri");
+    }
 
     if (!entity) {
       setDlp(null);
@@ -459,7 +466,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         {/* 1a. VISUAL WARD-TO-STATE PUBLIC-SERVANT ACCOUNTABILITY ORGANIGRAM (omitted on pure weather nodes) */}
         {entity.kind !== "weather" && <AccountabilityTree entity={entity} dlp={dlp} summary={summary} lang={lang} />}
 
-        {/* 1a-2. DEDICATED LIVE WEATHER METRICS & IMD DOPPLER RADAR LINKS */}
+        {/* 1a-2. DEDICATED LIVE WEATHER METRICS, AIRPORT METAR & LIVE IMD DOPPLER RADAR */}
         {entity.kind === "weather" && (
           <section className="px-4 py-3 space-y-2.5">
             <div className="grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-center">
@@ -470,24 +477,102 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 </div>
               </div>
               <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മേഘം" : "Cloud"}</div>
-                <div className="tabular-nums text-[14px] font-bold">
-                  {entity.cloudPct !== null ? `${entity.cloudPct}%` : "—"}
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ഇന്ന് ആകെ" : "Today Rain"}</div>
+                <div className="tabular-nums text-[13.5px] font-bold text-[var(--accent-primary)]">
+                  {(entity.todayRainMm ?? entity.rainMm).toFixed(1)} mm
                 </div>
               </div>
               <div className="px-1">
                 <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മഴ സാധ്യത" : "Rain Prob"}</div>
                 <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
-                  {entity.rainProbPct}%
+                  {Math.max(entity.rainProbPct, entity.todayRainProbPct ?? 0)}%
                 </div>
               </div>
               <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "കാറ്റ്" : "Wind"}</div>
-                <div className="tabular-nums text-[13px] font-bold">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "കാറ്റ് / മേഘം" : "Wind / Sky"}</div>
+                <div className="tabular-nums text-[12px] font-bold">
                   {entity.windKmh !== null ? `${entity.windKmh} km/h` : "—"}
+                  {entity.cloudPct !== null ? ` · ${entity.cloudPct}%` : ""}
                 </div>
               </div>
             </div>
+
+            {entity.peakRainHourIst && (
+              <div className="flex items-center justify-between rounded-[6px] bg-[var(--accent-primary-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--ink-primary)]">
+                <span className="font-semibold">
+                  {isMl ? "ഇന്ന് കൂടുതൽ മഴയ്ക്ക് സാധ്യതയുള്ള സമയം:" : "Peak expected rainfall today:"}
+                </span>
+                <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.peakRainHourIst}</span>
+              </div>
+            )}
+
+            {entity.metarRaw && (
+              <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-2.5 py-1.5 text-[10.5px]">
+                <div className="font-semibold text-[var(--ink-primary)]">
+                  {isMl
+                    ? `വിമാനത്താവള തത്സമയ നിരീക്ഷണം (${entity.metarStation ?? "METAR"})`
+                    : `Live Airport Ground METAR (${entity.metarStation ?? "METAR"})`}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-secondary)] break-all">
+                  {entity.metarRaw}
+                </div>
+              </div>
+            )}
+
+            {/* Embedded Live Official IMD Doppler Weather Radar (Proxied via pinned /api/imd-radar) */}
+            <div className="space-y-1.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/50 p-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="flex items-center gap-1 text-[11px] font-bold text-[var(--ink-primary)]">
+                  <Radar className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                  {isMl ? "IMD തത്സമയ ഡോപ്ലർ റഡാർ" : "Live IMD Doppler Radar"}
+                </span>
+                <div className="flex items-center gap-1 text-[10.5px]">
+                  <button
+                    type="button"
+                    onClick={() => setRadarStation("tvm")}
+                    className={`rounded-[4px] border px-1.5 py-0.5 font-semibold cursor-pointer ${
+                      radarStation === "tvm"
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                        : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    TVM
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRadarStation("koc")}
+                    className={`rounded-[4px] border px-1.5 py-0.5 font-semibold cursor-pointer ${
+                      radarStation === "koc"
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                        : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
+                    }`}
+                  >
+                    Kochi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRadarProduct((p) => (p === "sri" ? "caz" : "sri"))}
+                    className="rounded-[4px] border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
+                  >
+                    {radarProduct === "sri" ? "mm/hr" : "dBZ"}
+                  </button>
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                <img
+                  src={`/api/imd-radar?station=${radarStation}&product=${radarProduct}`}
+                  alt={`IMD Doppler Weather Radar (${radarStation.toUpperCase()} ${radarProduct.toUpperCase()})`}
+                  loading="lazy"
+                  className="block w-full h-auto"
+                />
+              </div>
+              <div className="text-[10px] text-[var(--ink-muted)]">
+                {isMl
+                  ? "സ്രോതസ്സ്: കേന്ദ്ര കാലാവസ്ഥാ വകുപ്പ് (IMD) തിരുവനന്തപുരം / കൊച്ചി ഡോപ്ലർ റഡാർ (10 മിനിറ്റ് ഇടവേള)."
+                  : "Direct IMD Thiruvananthapuram / Kochi Doppler Weather Radar (10-min scans, mm/hr SRI & MAX dBZ)."}
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2 text-[11.5px]">
               <a
                 href="https://mausam.imd.gov.in/thiruvananthapuram/"
@@ -495,7 +580,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline"
               >
-                <span>{isMl ? "IMD കേരള ഡോപ്ലർ റഡാർ & മുന്നറിയിപ്പ്" : "IMD Kerala Doppler Radar & Alerts"}</span>
+                <span>{isMl ? "IMD കേരള മുന്നറിയിപ്പ്" : "IMD Kerala Bulletins"}</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
               </a>
               <a
