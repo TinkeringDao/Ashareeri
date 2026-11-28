@@ -234,7 +234,7 @@ describe("@ashareeri/compliance public seam", () => {
   });
 
   describe("Pinned Streaming Upstream Fetch & Edge Kerala PWD Proxy", () => {
-    it("rejects unlisted hosts, blocks redirects (redirect: error), and aborts oversize streams", async () => {
+    it("rejects unlisted hosts, blocks redirects (Cloudflare Workers compatible manual + 3xx reject), and aborts oversize streams", async () => {
       await expect(
         fetchPinnedUpstream("https://evil.example.com/data", {
           allowedHosts: new Set(["pwdrmms.kerala.gov.in"]),
@@ -244,15 +244,18 @@ describe("@ashareeri/compliance public seam", () => {
       let capturedRedirectMode: RequestRedirect | undefined;
       const redirectSpyFetch: typeof fetch = async (_input, init) => {
         capturedRedirectMode = init?.redirect;
-        throw new TypeError("redirect mode error");
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "https://evil.example.com/ssrf" },
+        });
       };
       await expect(
         fetchPinnedUpstream("https://pwdrmms.kerala.gov.in/citizen/kstp-network-sections/10/720/480.mvt", {
           allowedHosts: new Set(["pwdrmms.kerala.gov.in"]),
           fetchImpl: redirectSpyFetch,
         }),
-      ).rejects.toThrow();
-      expect(capturedRedirectMode).toBe("error");
+      ).rejects.toThrow(/unexpected_redirect:302/);
+      expect(capturedRedirectMode).toBe("manual");
 
       // Stream 4096 bytes without Content-Length when maxBytes is 1024
       const oversizeStream = new ReadableStream<Uint8Array>({

@@ -516,7 +516,9 @@ export const KERALA_PWD_ALLOWED_HOSTS: ReadonlySet<string> = new Set([
  * Hardened upstream fetch enforcing:
  * - HTTPS + anti-SSRF + CAPTCHA-gate + hijacked-domain denylist (`assertSafeUpstreamUrl`)
  * - Strict pinned hostname allowlist
- * - `redirect: "error"` (never follows 30x redirects)
+ * - `redirect: "manual"` + explicit 3xx/opaqueredirect rejection (Cloudflare Workers `workerd`
+ *   throws TypeError on `redirect: "error"`, so `manual` + status guard enforces zero-redirect
+ *   SSRF protection identically across Node.js, Bun, and Cloudflare Pages Functions)
  * - Optional HTML error-page rejection (`forbidHtmlContentType`) catching silent HTTP-200 HTML pages
  * - Streaming byte cap (`MAX_UPSTREAM_RESPONSE_BYTES` default 2 MiB)
  */
@@ -548,9 +550,14 @@ export async function fetchPinnedUpstream(
         "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)",
         ...(opts.headers ?? {}),
       },
-      redirect: "error",
+      redirect: "manual",
       signal: ac.signal,
     });
+
+    if (resp.type === "opaqueredirect" || (resp.status >= 300 && resp.status < 400)) {
+      await resp.body?.cancel();
+      throw new Error(`unexpected_redirect:${resp.status}`);
+    }
 
     const contentType = resp.headers.get("content-type");
     if (opts.forbidHtmlContentType && resp.ok && contentType?.toLowerCase().includes("text/html")) {
