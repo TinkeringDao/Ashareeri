@@ -566,42 +566,97 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
   return { tier, portalName, portalUrl, draftText };
 }
 
-/**
- * Opens a clean, zero-tracker, A4 print-ready Kerala RTI Sec. 6(1) application sheet
- * formatted with space for a ₹10 Court Fee Stamp or BPL Exemption declaration so citizens
- * can print and submit by Registered Post or at their nearest Akshaya e-Centre.
- */
-export function openPrintableRtiForm(rti: RtiRouteInfo): void {
-  if (typeof window === "undefined") return;
-  const win = window.open("", "_blank", "noopener,noreferrer,width=820,height=920");
-  if (!win) return;
-  const escaped = rti.draftText
+function escapeHtml(raw: string): string {
+  return raw
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-  win.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerala RTI Sec. 6(1) Application — Print Sheet</title><style>
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Builds a clean, zero-tracker, CSP-safe (zero inline script) A4 print-ready
+ * Kerala RTI Sec. 6(1) HTML document with ₹10 Court Fee Stamp / BPL exemption box.
+ */
+export function buildPrintableRtiHtml(rti: RtiRouteInfo): string {
+  const escapedDraft = escapeHtml(rti.draftText);
+  const escapedPortalUrl = escapeHtml(rti.portalUrl);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Kerala RTI Sec. 6(1) Application — Print Sheet</title><style>
     @page { size: A4; margin: 18mm; }
     body { font-family: Georgia, "Times New Roman", serif; color: #111; line-height: 1.55; max-width: 720px; margin: 24px auto; padding: 0 16px; }
     .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid #222; padding-bottom: 12px; margin-bottom: 18px; }
     .stamp { border: 1.5px dashed #444; width: 128px; height: 84px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: #333; padding: 6px; font-family: sans-serif; }
     pre { white-space: pre-wrap; font-family: Georgia, serif; font-size: 13.5px; margin: 0; }
     .guide { margin-top: 24px; padding-top: 12px; border-top: 1px solid #bbb; font-family: -apple-system, sans-serif; font-size: 11.5px; color: #333; }
-    .no-print { margin-bottom: 16px; font-family: -apple-system, sans-serif; }
+    .no-print { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; font-family: -apple-system, sans-serif; font-size: 12px; color: #444; }
     button { background: #0b5d63; color: #fff; border: 0; border-radius: 6px; padding: 8px 16px; font-weight: 600; cursor: pointer; }
     @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }
   </style></head><body>
-    <div class="no-print"><button onclick="window.print()">Print A4 RTI Application</button></div>
+    <div class="no-print">
+      <button id="ashareeri-print-rti-btn" type="button">Print A4 RTI Application</button>
+      <span>Tip: You can also press Ctrl+P / Cmd+P to print or save as A4 PDF.</span>
+    </div>
     <div class="top">
       <div><strong>FORM OF APPLICATION FOR INFORMATION</strong><br><small>Right to Information Act, 2005 — Section 6(1) · Kerala RTI Rules</small></div>
       <div class="stamp">Affix ₹10<br>Kerala Court Fee Stamp<br>(₹0 if BPL Card Copy Attached)</div>
     </div>
-    <pre>${escaped}</pre>
+    <pre>${escapedDraft}</pre>
     <div class="guide">
       <strong>3 Ways to Submit in Kerala:</strong><br>
-      1. <strong>Self-File Online (₹10 via UPI):</strong> ${rti.portalUrl}<br>
+      1. <strong>Self-File Online (₹10 via UPI):</strong> ${escapedPortalUrl}<br>
       2. <strong>Nearest Akshaya e-Centre (~₹25 regulated service fee + ₹3/page scan/print):</strong> Locate via https://akshaya.kerala.gov.in/ (Helpline: 0471-2525444)<br>
       3. <strong>By Registered Post / In Person:</strong> Affix ₹10 Court Fee Stamp (or attach BPL Ration Card copy for ₹0 fee under Sec. 7(5)); Statutory reply deadline is <strong>30 days</strong> (48 hours for life/liberty).
     </div>
-  </body></html>`);
-  win.document.close();
+  </body></html>`;
+}
+
+/**
+ * Opens a clean, zero-tracker, A4 print-ready Kerala RTI Sec. 6(1) application sheet
+ * using a same-origin Blob URL (avoiding blank tabs caused by `window.open("", ..., "noopener")`
+ * and avoiding inline `onclick` handlers blocked by strict `script-src 'self'` CSP),
+ * with a hidden `blob:` iframe fallback when popups are blocked.
+ */
+export function openPrintableRtiForm(rti: RtiRouteInfo): void {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const html = buildPrintableRtiHtml(rti);
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(blob);
+
+  const win = window.open(blobUrl, "_blank");
+  if (win) {
+    const wirePrintButton = () => {
+      try {
+        const btn = win.document.getElementById("ashareeri-print-rti-btn");
+        if (btn) btn.addEventListener("click", () => win.print());
+      } catch {
+        // Fallback to native Ctrl+P / Cmd+P if browser restricts script access
+      }
+    };
+    try {
+      win.addEventListener("load", wirePrintButton, { once: true });
+    } catch {
+      // Ignore cross-context listener errors
+    }
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    return;
+  }
+
+  // Fallback if browser blocks popups: render in hidden same-origin blob iframe and trigger print
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  iframe.src = blobUrl;
+  iframe.onload = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      window.setTimeout(() => {
+        iframe.remove();
+        URL.revokeObjectURL(blobUrl);
+      }, 60_000);
+    }
+  };
+  document.body.appendChild(iframe);
 }

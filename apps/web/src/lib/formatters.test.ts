@@ -4,6 +4,7 @@ import {
   assertFactualCopy,
   buildIssueTelemetry,
   buildLayerPreset,
+  buildPrintableRtiHtml,
   buildRtiRoute,
   buildTacticalRainfallAlert,
   estimateFlightProgress,
@@ -661,5 +662,20 @@ describe("formatters & layman civic public seam", () => {
     ];
     expect(searchKeralaCorpus(hits, "Cochin Medical College")[0]?.id).toBe("gmc-ernakulam");
     expect(searchKeralaCorpus(hits, "REC Calicut")[0]?.id).toBe("u-nitc");
+  });
+
+  it("builds CSP-safe A4 printable RTI HTML without inline onclick handlers and escapes fields", () => {
+    const html = buildPrintableRtiHtml({
+      tier: "state",
+      portalName: "Kerala State RTI Online",
+      portalUrl: "https://rtionline.kerala.gov.in/?q=<script>",
+      draftText: "To: SPIO <PWD>\nSubject: Road & DLP warranty",
+    });
+    expect(html).toContain("FORM OF APPLICATION FOR INFORMATION");
+    expect(html).toContain('id="ashareeri-print-rti-btn"');
+    expect(html).not.toContain("onclick=");
+    expect(html).toContain("To: SPIO &lt;PWD&gt;");
+    expect(html).toContain("Road &amp; DLP warranty");
+    expect(html).not.toContain("<script>");
   });
 });
