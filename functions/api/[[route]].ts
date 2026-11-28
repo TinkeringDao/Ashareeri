@@ -9,6 +9,31 @@ import {
 
 interface PagesContext {
   request: Request;
+  waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+interface CfCache {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+function getEdgeCache(): CfCache | null {
+  const g = globalThis as unknown as { caches?: { default?: CfCache } };
+  return g.caches?.default ?? null;
+}
+
+function isCacheablePublicResponse(res: Response): boolean {
+  if (res.status !== 200) return false;
+  const cc = (res.headers.get("Cache-Control") ?? "").toLowerCase();
+  if (!cc.includes("public") || cc.includes("no-store") || cc.includes("private")) return false;
+  const m = cc.match(/s-maxage=(\d+)/);
+  return Boolean(m && Number(m[1]) > 0);
+}
+
+function withCacheHeader(res: Response, status: "HIT" | "MISS"): Response {
+  const headers = new Headers(res.headers);
+  headers.set("X-Ashareeri-Cache", status);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
 const PINNED_GEOCODE_HOSTS = new Set(["photon.komoot.io", "nominatim.openstreetmap.org"]);
@@ -708,24 +733,48 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const url = new URL(context.request.url);
   const { pathname } = url;
 
-  if (pathname === "/api/geocode") return handleGeocode(url);
-  if (pathname === "/api/reverse") return handleReverse(url);
-  if (pathname === "/api/telemetry") return handleTelemetry(url);
-  if (pathname === "/api/radar") return handleRadar();
-  if (pathname === "/api/kerala-weather") return handleKeralaWeather();
-  if (pathname === "/api/imd-radar") return handleImdRadar(url);
-  if (pathname === "/api/flights") return handleFlights();
-  if (pathname === "/api/flight-route") return handleFlightRoute(url);
-  if (pathname === "/api/airport-flights") return handleAirportFlights(url);
-  if (pathname === "/api/marine") return handleMarine(url);
-
-  if (pathname.startsWith("/api/pwd/")) {
-    const pwdRes = await handleKeralaPwdRequest(pathname);
-    if (pwdRes) return pwdRes;
+  const cache = getEdgeCache();
+  const cacheKey = new Request(url.toString(), { method: "GET" });
+  if (cache) {
+    try {
+      const hit = await cache.match(cacheKey);
+      if (hit) return withCacheHeader(hit, "HIT");
+    } catch {
+      // Fall through to upstream fetch on transient cache read error
+    }
   }
 
-  return new Response("Not Found", {
-    status: 404,
-    headers: { "Cache-Control": "no-store" },
-  });
+  let response: Response;
+  if (pathname === "/api/geocode") response = await handleGeocode(url);
+  else if (pathname === "/api/reverse") response = await handleReverse(url);
+  else if (pathname === "/api/telemetry") response = await handleTelemetry(url);
+  else if (pathname === "/api/radar") response = await handleRadar();
+  else if (pathname === "/api/kerala-weather") response = await handleKeralaWeather();
+  else if (pathname === "/api/imd-radar") response = await handleImdRadar(url);
+  else if (pathname === "/api/flights") response = await handleFlights();
+  else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
+  else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);
+  else if (pathname === "/api/marine") response = await handleMarine(url);
+  else if (pathname.startsWith("/api/pwd/")) {
+    const pwdRes = await handleKeralaPwdRequest(pathname);
+    response =
+      pwdRes ??
+      new Response("Not Found", {
+        status: 404,
+        headers: { "Cache-Control": "no-store" },
+      });
+  } else {
+    response = new Response("Not Found", {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
+  if (cache && isCacheablePublicResponse(response)) {
+    const putPromise = cache.put(cacheKey, response.clone()).catch(() => {});
+    if (context.waitUntil) context.waitUntil(putPromise);
+    else await putPromise;
+  }
+
+  return withCacheHeader(response, "MISS");
 }
