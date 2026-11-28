@@ -3,6 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { normalizeProjectStatus } from "./formatters";
+import { withCivicDataRelease } from "./civicCache";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import {
@@ -644,7 +645,10 @@ export class AshareeriMapEngine {
     this.hydratedSources.add(key);
     // Pass absolute URL directly so MapLibre's background WebWorker performs fetch + JSON.parse + tiling
     // completely off the main thread (eliminating 1.5 MB main-thread parse & postMessage structuredClone!)
-    const resolvedUrl = url.startsWith("http") ? url : `${window.location.origin}${url}`;
+    const versionedPath = withCivicDataRelease(url);
+    const resolvedUrl = versionedPath.startsWith("http")
+      ? versionedPath
+      : `${window.location.origin}${versionedPath}`;
     src.setData(resolvedUrl);
   }
 
