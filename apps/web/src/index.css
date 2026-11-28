@@ -319,6 +319,131 @@ a:focus-visible {
   animation: pop-star-twinkle 3.6s ease-in-out 1.1s infinite;
 }
 
+/* Narangamittayi Citrus-Wedge Candy Micro-Choreography (60fps GPU transform + opacity) */
+@keyframes nm-candy-invite {
+  0%, 68%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  73% {
+    transform: translate3d(0, -1.5px, 0) rotate(-8deg) scale(1.12);
+  }
+  79% {
+    transform: translate3d(0, -1.2px, 0) rotate(7deg) scale(1.14);
+  }
+  85% {
+    transform: translate3d(0, -0.5px, 0) rotate(-4deg) scale(1.06);
+  }
+  91% {
+    transform: translate3d(0, 0, 0) rotate(2deg) scale(1.02);
+  }
+}
+
+@keyframes nm-wedge-red-fan {
+  0%, 68%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  76%, 83% {
+    transform: translate(-0.8px, -0.6px) rotate(-6deg);
+  }
+}
+
+@keyframes nm-wedge-yellow-fan {
+  0%, 68%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  76%, 83% {
+    transform: translate(0.8px, 0.3px) rotate(5deg);
+  }
+}
+
+@keyframes nm-sugar-sparkle {
+  0%, 66%, 94%, 100% {
+    opacity: 0.72;
+    transform: scale(0.92);
+  }
+  77% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+}
+
+@keyframes nm-halo-pulse {
+  0%, 66%, 100% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+  76% {
+    opacity: 0.78;
+    transform: scale(1.38);
+  }
+  92% {
+    opacity: 0;
+    transform: scale(1.68);
+  }
+}
+
+.nm-candy-icon {
+  transform-origin: center;
+  transition: transform 220ms var(--ease-out-expo);
+}
+
+.nm-candy-icon[data-active="false"] {
+  animation: nm-candy-invite 4.4s var(--ease-out-expo) 1.2s infinite;
+}
+
+.nm-candy-icon .nm-wedge-red,
+.nm-candy-icon .nm-wedge-yellow,
+.nm-candy-icon .nm-sugar-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 220ms var(--ease-out-expo), opacity 220ms ease;
+}
+
+.nm-candy-icon[data-active="false"] .nm-wedge-red {
+  animation: nm-wedge-red-fan 4.4s var(--ease-out-expo) 1.2s infinite;
+}
+
+.nm-candy-icon[data-active="false"] .nm-wedge-yellow {
+  animation: nm-wedge-yellow-fan 4.4s var(--ease-out-expo) 1.2s infinite;
+}
+
+.nm-candy-icon[data-active="false"] .nm-sugar-glint {
+  animation: nm-sugar-sparkle 4.4s ease-in-out 1.2s infinite;
+}
+
+.nm-trigger:hover .nm-candy-icon {
+  animation-play-state: paused;
+  transform: translate3d(0, -1px, 0) scale(1.14);
+}
+
+.nm-trigger:hover .nm-wedge-red {
+  animation: none;
+  transform: translate(-1px, -0.7px) rotate(-7deg);
+}
+
+.nm-trigger:hover .nm-wedge-yellow {
+  animation: none;
+  transform: translate(1px, 0.4px) rotate(6deg);
+}
+
+.nm-beacon-ring {
+  pointer-events: none;
+  position: absolute;
+  inset: 3px;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(255, 214, 10, 0.55) 0%, rgba(242, 61, 22, 0.28) 55%, rgba(242, 61, 22, 0) 76%);
+  opacity: 0;
+  animation: nm-halo-pulse 4.4s var(--ease-out-expo) 1.2s infinite;
+}
+
+[data-theme="tactical"] .nm-beacon-ring {
+  background: radial-gradient(circle, rgba(255, 214, 10, 0.62) 0%, rgba(251, 146, 60, 0.32) 55%, rgba(251, 146, 60, 0) 78%);
+}
+
+.nm-logo-emblem {
+  animation: pop-spring-in 420ms var(--ease-out-expo) both;
+}
+
 .animate-dock {
   animation: dock-enter 320ms var(--ease-out-expo) both;
 }

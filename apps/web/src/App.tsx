@@ -926,14 +926,17 @@ export function App() {
               ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
               : "Gift a Narangamittayi Forward"
           }
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`nm-trigger relative inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             narangamittayiOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
-          <span className="hidden 2xl:inline">
+          <span className="relative inline-flex items-center justify-center">
+            {!narangamittayiOpen && <span className="nm-beacon-ring" aria-hidden="true" />}
+            <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[18px] w-auto shrink-0" />
+          </span>
+          <span className="hidden xl:inline">
             {lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}
           </span>
         </button>
@@ -1003,10 +1006,10 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setRightSheet("narangamittayi")}
-                className="flex w-full items-center justify-between rounded-[7px] border border-[var(--border-subtle)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
+                className="nm-trigger flex w-full items-center justify-between rounded-[7px] border border-[var(--border-subtle)] bg-transparent px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
               >
                 <span className="flex items-center gap-2">
-                  <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
+                  <NarangamittayiCandyIcon active={narangamittayiOpen} className="h-4 w-auto shrink-0" />
                   <span>
                     {lang === "ml"
                       ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
@@ -1306,11 +1309,11 @@ export function App() {
         <button
           type="button"
           onClick={() => toggleRightSheet("narangamittayi")}
-          className={`inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
+          className={`nm-trigger inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
             theme === "tactical" ? "md:border-0 md:pl-0 border-l border-[var(--border-hairline)] pl-2.5" : "border-l border-[var(--border-hairline)] pl-2.5"
           }`}
         >
-          <NarangamittayiCandyIcon className="h-4 w-auto shrink-0" />
+          <NarangamittayiCandyIcon active={narangamittayiOpen} className="h-4 w-auto shrink-0" />
           <span>
             {theme === "tactical"
               ? lang === "ml"

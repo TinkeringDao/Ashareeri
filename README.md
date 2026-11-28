@@ -214,7 +214,7 @@ Ashareeri never shows ads, paywalls, or a "Buy Me a Coffee" tip jar. If this map
 
 - **Pallium India** (Thiruvananthapuram, Kerala — WHO-recognized hospice & palliative care)
 - **Alpha Palliative Care** (Thrissur, Kerala — free community-led home & inpatient hospice care)
-- **ASHWINI — Gudalur Adivasi Hospital** (Wayanad–Nilgiris border — Adivasi-owned forest healthcare)
+- **ASHWINI (Association for Health Welfare in the Nilgiris)** (Gudalur, Wayanad–Nilgiris hills — community-run hospital & rural primary healthcare)
 - **Aravind Eye Care System (Govel Trust)** & **Seva Foundation** (free & subsidized sight-restoring eye care)
 - **The Satsang Foundation** (Satsang Vidyalaya free rural schools, Annadaanam hunger relief & MyTree ecology)
 

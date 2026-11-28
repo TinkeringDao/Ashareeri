@@ -6,7 +6,7 @@ export type NarangamittayiCauseRaw =
   | "children-education"
   | "hunger-relief"
   | "forest-ecology"
-  | "forest-adivasi-welfare"
+  | "rural-health"
   | "hospice-palliative"
   | "gift-of-sight";
 
@@ -15,7 +15,7 @@ export type NarangamittayiFilterId =
   | "children-education"
   | "hunger-relief"
   | "hospice-palliative"
-  | "forest-adivasi"
+  | "rural-health"
   | "gift-of-sight";
 
 export interface NarangamittayiNgo {
@@ -140,14 +140,14 @@ export const NARANGAMITTAYI_MANIFEST: NarangamittayiManifest = {
     },
     {
       id: "ashwini-gudalur",
-      name: "ASHWINI (Gudalur Adivasi Hospital)",
-      nameMl: "അശ്വിനി (ഗൂഡല്ലൂർ ആദിവാസി ആശുപത്രി)",
-      tagline: "Adivasi-owned healthcare for Nilgiris & Wayanad border forest tribes",
-      taglineMl: "നീലഗിരി-വയനാട് വനമേഖലയിലെ ആദിവാസി സമൂഹം നയിക്കുന്ന ആശുപത്രിയും ആരോഗ്യ സേവനവും",
+      name: "ASHWINI (Health Welfare in the Nilgiris)",
+      nameMl: "അശ്വിനി (നീലഗിരി ആരോഗ്യ ക്ഷേമ സംഘം)",
+      tagline: "Community-run hospital & rural primary healthcare across the Nilgiris–Wayanad hills",
+      taglineMl: "നീലഗിരി-വയനാട് മലയോര മേഖലയിലെ ജനകീയ ആശുപത്രിയും ഗ്രാമീണ ആരോഗ്യ സേവനവും",
       location: "Gudalur, Nilgiris (Kerala–TN Border)",
       locationMl: "ഗൂഡല്ലൂർ, നീലഗിരി (കേരള-തമിഴ്നാട് അതിർത്തി)",
       donateUrl: "https://ashwini.org/donate/",
-      causes: ["forest-adivasi-welfare"],
+      causes: ["rural-health"],
       registrations: { indian80G: true, fcra: true, fcraNumber: "075970084", us501c3: true },
       donorAccess: ["india-upi-domestic", "international-fcra", "us-tax-deductible"],
     },
@@ -163,15 +163,12 @@ export const NARANGAMITTAYI_CAUSE_FILTERS: ReadonlyArray<{
   { id: "children-education", labelEn: "Children & Education", labelMl: "കുട്ടികളും വിദ്യാഭ്യാസവും" },
   { id: "hunger-relief", labelEn: "Hunger Relief", labelMl: "അന്നദാനം" },
   { id: "hospice-palliative", labelEn: "Hospice & Palliative", labelMl: "സാന്ത്വന പരിചരണം" },
-  { id: "forest-adivasi", labelEn: "Forest Dwellers / Adivasi", labelMl: "ആദിവാസി / വനമേഖല" },
+  { id: "rural-health", labelEn: "Rural & Community Health", labelMl: "ഗ്രാമീണ ആരോഗ്യസേവനം" },
   { id: "gift-of-sight", labelEn: "Gift of Sight", labelMl: "നേത്രചികിത്സ" },
 ];
 
 export function filterNarangamittayiNgos(filter: NarangamittayiFilterId): readonly NarangamittayiNgo[] {
   if (filter === "all") return NARANGAMITTAYI_MANIFEST.ngos;
-  if (filter === "forest-adivasi") {
-    return NARANGAMITTAYI_MANIFEST.ngos.filter((n) => n.causes.includes("forest-adivasi-welfare"));
-  }
   return NARANGAMITTAYI_MANIFEST.ngos.filter((n) => n.causes.includes(filter));
 }
 
@@ -180,40 +177,66 @@ export function getNarangamittayiDisclaimer(lang: "en" | "ml" | "de"): string {
 }
 
 /**
- * Compact 16–20px icon of Kerala's iconic unwrapped citrus-wedge Narangamittayi
- * (paired tangerine-red & sunny lemon-yellow embossed half-moon segments).
+ * Compact 16–20px animated icon of Kerala's iconic unwrapped citrus-wedge Narangamittayi
+ * (paired tangerine-red & sunny lemon-yellow embossed half-moon segments with a periodic
+ * tactile candy-clink wiggle and sugar-crystal glint when idle to invite curious clicks).
  */
-export function NarangamittayiCandyIcon({ className = "h-4 w-4" }: { className?: string }) {
+export function NarangamittayiCandyIcon({
+  className = "h-4 w-4",
+  active = false,
+}: {
+  className?: string;
+  active?: boolean;
+}) {
   return (
-    <svg viewBox="0 0 28 22" fill="none" aria-hidden="true" className={className}>
+    <svg
+      viewBox="0 0 30 24"
+      fill="none"
+      aria-hidden="true"
+      data-active={active ? "true" : "false"}
+      className={`nm-candy-icon overflow-visible ${className}`}
+    >
       {/* Back tangerine-red citrus wedge */}
-      <g transform="translate(10.5, 9.2) rotate(-20)">
-        <path
-          d="M -8.2 -1 C -7.4 -3.2 -4 -3 -1.6 -2.3 Q 0 -1.9 1.6 -2.3 C 4 -3 7.4 -3.2 8.2 -1 C 9.4 3.2 5.6 7 0 7 C -5.6 7 -9.4 3.2 -8.2 -1 Z"
-          fill="#F23D16"
-          stroke="#0B1016"
-          strokeWidth="1.45"
-          strokeLinejoin="round"
-        />
-        <path d="M -1.5 -1 L -4.2 3.8 M 1.5 -1 L 4.2 3.8" stroke="#FFD0B5" strokeWidth="1.05" strokeLinecap="round" />
+      <g transform="translate(11.2, 10.2) rotate(-20)">
+        <g className="nm-wedge-red">
+          <path
+            d="M -8.2 -1 C -7.4 -3.2 -4 -3 -1.6 -2.3 Q 0 -1.9 1.6 -2.3 C 4 -3 7.4 -3.2 8.2 -1 C 9.4 3.2 5.6 7 0 7 C -5.6 7 -9.4 3.2 -8.2 -1 Z"
+            fill="#F23D16"
+            stroke="#0B1016"
+            strokeWidth="1.45"
+            strokeLinejoin="round"
+          />
+          <path d="M -1.5 -1 L -4.2 3.8 M 1.5 -1 L 4.2 3.8" stroke="#FFD0B5" strokeWidth="1.05" strokeLinecap="round" />
+        </g>
       </g>
       {/* Front sunny lemon-yellow citrus wedge */}
-      <g transform="translate(17.2, 12.8) rotate(10)">
-        <path
-          d="M -8.4 -1 C -7.6 -3.2 -4 -3 -1.6 -2.3 Q 0 -1.9 1.6 -2.3 C 4 -3 7.6 -3.2 8.4 -1 C 9.6 3.3 5.8 7.2 0 7.2 C -5.8 7.2 -9.6 3.3 -8.4 -1 Z"
-          fill="#FFD60A"
-          stroke="#0B1016"
-          strokeWidth="1.45"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M -2.2 -0.8 L -5 3.6 M 0 -0.5 L 0 4.6 M 2.2 -0.8 L 5 3.6"
-          stroke="#A85E00"
-          strokeWidth="1.05"
-          strokeLinecap="round"
-        />
-        <circle cx="-3.2" cy="1.2" r="0.7" fill="#FFFFFF" />
-        <circle cx="3.4" cy="1.8" r="0.7" fill="#FFFFFF" />
+      <g transform="translate(18.0, 13.8) rotate(10)">
+        <g className="nm-wedge-yellow">
+          <path
+            d="M -8.4 -1 C -7.6 -3.2 -4 -3 -1.6 -2.3 Q 0 -1.9 1.6 -2.3 C 4 -3 7.6 -3.2 8.4 -1 C 9.6 3.3 5.8 7.2 0 7.2 C -5.8 7.2 -9.6 3.3 -8.4 -1 Z"
+            fill="#FFD60A"
+            stroke="#0B1016"
+            strokeWidth="1.45"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M -2.2 -0.8 L -5 3.6 M 0 -0.5 L 0 4.6 M 2.2 -0.8 L 5 3.6"
+            stroke="#A85E00"
+            strokeWidth="1.05"
+            strokeLinecap="round"
+          />
+          <g className="nm-sugar-glint">
+            <circle cx="-3.2" cy="1.2" r="0.75" fill="#FFFFFF" />
+            <circle cx="3.4" cy="1.8" r="0.75" fill="#FFFFFF" />
+            <path
+              d="M 7.2 -5.2 L 7.7 -3.7 L 9.2 -3.2 L 7.7 -2.7 L 7.2 -1.2 L 6.7 -2.7 L 5.2 -3.2 L 6.7 -3.7 Z"
+              fill="#FFFDF0"
+              stroke="#0B1016"
+              strokeWidth="0.45"
+              strokeLinejoin="round"
+            />
+          </g>
+        </g>
       </g>
     </svg>
   );
@@ -226,7 +249,7 @@ export function NarangamittayiCandyIcon({ className = "h-4 w-4" }: { className?:
  */
 export function NarangamittayiLogo({ className = "h-12 w-auto" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 140 104" fill="none" aria-hidden="true" className={className}>
+    <svg viewBox="0 0 140 104" fill="none" aria-hidden="true" className={`nm-logo-emblem ${className}`}>
       <defs>
         <linearGradient id="nm-ui-red-top" x1="18%" y1="8%" x2="82%" y2="94%">
           <stop offset="0%" stopColor="#FF7433" />
