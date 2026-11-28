@@ -206,6 +206,16 @@ Click **About** (`ആമുഖം`) in the top-right bar (or **TinkeringDao Labs
 
 ---
 
+### 16. Gift a Narangamittayi Forward (`0%` Cut · Direct Official NGO Links Only)
+
+Ashareeri never shows ads, paywalls, or tip jars. If this map helped your family or neighbourhood, click **Gift a Narangamittayi Forward** (`ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ`) in the bottom bar to donate directly on the official websites of **6 independently vetted non-partisan charities** across rural schooling, hunger relief, Kerala home hospice care, Adivasi healthcare, and sight-restoring eye care — with `0%` platform fee, zero intermediaries, and zero tracking parameters.
+
+<p align="center">
+  <img src="docs/screenshots/narangamittayi-forward.jpg" alt="Gift a Narangamittayi Forward drawer with the Kerala citrus-wedge candy mark, mandatory non-affiliation disclaimer, cause filter pills, 80G/FCRA/501c3 badges, and direct official NGO donation links" width="100%" />
+</p>
+
+---
+
 ## University & College Students Welcome
 
 We actively invite students across Kerala, India, and worldwide — from **KTU engineering colleges, CUSAT, NIT Calicut, IIT Palakkad, IISER TVM, Digital University Kerala, Kerala / MG / Calicut / Kannur Universities, NUALS law clinics, GIS departments, Malayalam literature programmes, and campus FOSS clubs (TinkerHub, ICFOSS, FOSSCell, IEEE, NSS)** — to contribute!

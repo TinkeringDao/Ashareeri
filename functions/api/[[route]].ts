@@ -7,8 +7,13 @@ import {
   type OpenMeteoModelSample,
 } from "../../packages/compliance/src/index";
 
-interface PagesContext {
-  request: Request;
+interface PagesAssetsBinding {
+  fetch: (input: Request | string) => Promise<Response>;
+}
+
+export interface PagesContext {
+  request: Request & { cf?: { colo?: string } };
+  env?: { ASSETS?: PagesAssetsBinding };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 
@@ -34,6 +39,27 @@ function withCacheHeader(res: Response, status: "HIT" | "MISS"): Response {
   const headers = new Headers(res.headers);
   headers.set("X-Ashareeri-Cache", status);
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+const KNOWN_API_ROUTES = new Set([
+  "/api/health",
+  "/api/geocode",
+  "/api/reverse",
+  "/api/telemetry",
+  "/api/radar",
+  "/api/kerala-weather",
+  "/api/imd-radar",
+  "/api/flights",
+  "/api/flight-route",
+  "/api/airport-flights",
+  "/api/marine",
+]);
+
+export function classifyApiRouteBucket(pathname: string): string {
+  if (KNOWN_API_ROUTES.has(pathname)) return pathname;
+  if (pathname.startsWith("/api/pwd/dlp/")) return "/api/pwd/dlp";
+  if (pathname.startsWith("/api/pwd/mvt/")) return "/api/pwd/mvt";
+  return "/api/not_found";
 }
 
 const PINNED_GEOCODE_HOSTS = new Set(["photon.komoot.io", "nominatim.openstreetmap.org"]);
@@ -718,20 +744,76 @@ async function handleFlightRoute(url: URL): Promise<Response> {
   );
 }
 
-/**
- * Production Cloudflare Pages Function handling all pinned, zero-API-key `/api/*` endpoints
- * with strict DPDP Act 2023 PII scrubbing, SSRF/redirect blocking, HTML-masquerade rejection,
- * and 2xx-only edge caching.
- */
-export async function onRequest(context: PagesContext): Promise<Response> {
-  if (context.request.method !== "GET") {
-    return new Response("Method Not Allowed", {
-      status: 405,
-      headers: { "Cache-Control": "no-store" },
-    });
+async function handleHealth(context: PagesContext, url: URL): Promise<Response> {
+  const summaryReq = new Request(new URL("/data/state-summary.json", url.origin).toString(), {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+
+  let dataAsOf: string | null = null;
+  let retrievedAt: string | null = null;
+  let dataAgeHours: number | null = null;
+  let counts: Record<string, number | null> | null = null;
+  const numOrNull = (val: unknown): number | null =>
+    typeof val === "number" && Number.isFinite(val) ? val : null;
+
+  try {
+    const res = context.env?.ASSETS ? await context.env.ASSETS.fetch(summaryReq) : await fetch(summaryReq);
+    if (res.ok) {
+      const summary = (await res.json()) as {
+        as_of_date?: string;
+        retrieved_at?: string;
+        counts?: Record<string, unknown>;
+      };
+      dataAsOf = typeof summary.as_of_date === "string" ? summary.as_of_date : null;
+      retrievedAt = typeof summary.retrieved_at === "string" ? summary.retrieved_at : null;
+      if (retrievedAt) {
+        const parsedMs = Date.parse(retrievedAt);
+        if (!Number.isNaN(parsedMs)) {
+          dataAgeHours = Number(Math.max(0, (Date.now() - parsedMs) / 3_600_000).toFixed(2));
+        }
+      }
+      if (summary.counts && typeof summary.counts === "object") {
+        counts = {
+          wards: numOrNull(summary.counts.wards_indexed ?? summary.counts.wards_2025),
+          lsgi: numOrNull(summary.counts.lsgi_polygons ?? summary.counts.lsgi_total),
+          pwd_roads: numOrNull(summary.counts.pwd_road_sections),
+          kiifb_projects: numOrNull(summary.counts.kiifb_projects),
+        };
+      }
+    }
+  } catch {
+    // Degrade gracefully without throwing
   }
-  const url = new URL(context.request.url);
+
+  const stale = dataAgeHours === null || dataAgeHours > 24;
+  return Response.json(
+    {
+      status: stale ? "degraded" : "ok",
+      service: "ashareeri-edge",
+      colo: context.request.cf?.colo ?? "edge",
+      checked_at: new Date().toISOString(),
+      data_as_of: dataAsOf,
+      data_retrieved_at: retrievedAt,
+      data_age_hours: dataAgeHours,
+      stale,
+      counts,
+      privacy: "zero-cookies,zero-client-beacons,zero-pii-logs",
+    },
+    {
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
+}
+
+async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Response> {
   const { pathname } = url;
+
+  if (pathname === "/api/health") return handleHealth(context, url);
 
   const cache = getEdgeCache();
   const cacheKey = new Request(url.toString(), { method: "GET" });
@@ -777,4 +859,46 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   }
 
   return withCacheHeader(response, "MISS");
+}
+
+/**
+ * Production Cloudflare Pages Function handling all pinned, zero-API-key `/api/*` endpoints
+ * with strict DPDP Act 2023 PII scrubbing, SSRF/redirect blocking, HTML-masquerade rejection,
+ * 2xx-only edge caching, `Server-Timing` diagnostics, and zero-PII structured edge logs.
+ */
+export async function onRequest(context: PagesContext): Promise<Response> {
+  if (context.request.method !== "GET") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+  const t0 = performance.now();
+  const url = new URL(context.request.url);
+  const routeBucket = classifyApiRouteBucket(url.pathname);
+  const rawRes = await dispatchApiRoute(context, url);
+  const durationMs = Math.max(0, Math.round(performance.now() - t0));
+
+  const headers = new Headers(rawRes.headers);
+  headers.set("Server-Timing", `edge;dur=${durationMs}`);
+
+  const colo = context.request.cf?.colo ?? "edge";
+  const logLine = JSON.stringify({
+    event: "ashareeri_api",
+    route: routeBucket,
+    status: rawRes.status,
+    duration_ms: durationMs,
+    colo,
+  });
+  if (rawRes.status >= 500) {
+    console.error(logLine);
+  } else {
+    console.log(logLine);
+  }
+
+  return new Response(rawRes.body, {
+    status: rawRes.status,
+    statusText: rawRes.statusText,
+    headers,
+  });
 }
