@@ -16,6 +16,7 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
   "marine-api.open-meteo.com",
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
+const PINNED_IMD_RADAR_HOSTS = new Set(["mausam.imd.gov.in"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
@@ -261,16 +262,18 @@ async function handleTelemetry(url: URL): Promise<Response> {
   const hourly = (wx?.hourly ?? {}) as Record<string, unknown>;
   const aqCur = (aq?.current ?? {}) as Record<string, unknown>;
   const probs = Array.isArray(hourly.precipitation_probability)
-    ? (hourly.precipitation_probability as number[]).slice(0, 12)
+    ? (hourly.precipitation_probability as number[])
     : [];
-  const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]).slice(0, 12) : [];
+  const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]) : [];
   const soilTemps = Array.isArray(hourly.soil_temperature_0cm) ? (hourly.soil_temperature_0cm as number[]) : [];
   const soilMoist = Array.isArray(hourly.soil_moisture_0_to_1cm) ? (hourly.soil_moisture_0_to_1cm as number[]) : [];
-  const istHour = (new Date().getUTCHours() + 5) % 24;
+  const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
   const hourIdx = Math.min(istHour, Math.max(0, soilMoist.length - 1));
-  const maxRainProb6h = probs.length > 0 ? Math.max(...probs.slice(0, 6)) : null;
+  const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 12));
+  const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 12));
+  const maxRainProb6h = nextProbs.length > 0 ? Math.max(...nextProbs) : null;
   const totalRain6h =
-    rains.length > 0 ? Number(rains.slice(0, 6).reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
+    nextRains.length > 0 ? Number(nextRains.reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
 
   return jsonResponse(
     {
@@ -523,21 +526,35 @@ async function handleKeralaWeather(): Promise<Response> {
   ];
   const lats = pts.map((p) => p.lat).join(",");
   const lons = pts.map((p) => p.lon).join(",");
-  type OpenMeteoDistrictRow = { current?: Record<string, unknown>; hourly?: Record<string, number[]> };
+  type OpenMeteoDistrictRow = {
+    current?: Record<string, unknown>;
+    hourly?: Record<string, number[]>;
+    daily?: Record<string, number[]>;
+  };
+
+  const metarCloudPct = (raw: string): number | null => {
+    if (!raw) return null;
+    if (/\bOVC\d{3}/.test(raw)) return 95;
+    if (/\bBKN\d{3}/.test(raw)) return 75;
+    if (/\bSCT\d{3}/.test(raw)) return 45;
+    if (/\bFEW\d{3}/.test(raw)) return 20;
+    if (/\b(?:CAVOK|SKC|CLR|NSC)\b/.test(raw)) return 5;
+    return null;
+  };
 
   const [rawBest, rawGfs, rawIcon, metarRows] = await Promise.all([
     fetchJsonPinned<OpenMeteoDistrictRow[]>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&timezone=Asia%2FKolkata`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
     ),
     fetchJsonPinned<OpenMeteoDistrictRow[]>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
     ),
     fetchJsonPinned<OpenMeteoDistrictRow[]>(
-      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
       7000,
     ),
@@ -566,12 +583,18 @@ async function handleKeralaWeather(): Promise<Response> {
     );
 
   const districts = pts.map((p, idx) => {
-    const bCur = rawBest[idx]?.current ?? {};
-    const gCur = Array.isArray(rawGfs) ? (rawGfs[idx]?.current ?? {}) : {};
-    const iCur = Array.isArray(rawIcon) ? (rawIcon[idx]?.current ?? {}) : {};
-    const bHr = rawBest[idx]?.hourly ?? {};
-    const gHr = Array.isArray(rawGfs) ? (rawGfs[idx]?.hourly ?? {}) : {};
-    const iHr = Array.isArray(rawIcon) ? (rawIcon[idx]?.hourly ?? {}) : {};
+    const bRow = rawBest[idx];
+    const gRow = Array.isArray(rawGfs) ? rawGfs[idx] : undefined;
+    const iRow = Array.isArray(rawIcon) ? rawIcon[idx] : undefined;
+    const bCur = bRow?.current ?? {};
+    const gCur = gRow?.current ?? {};
+    const iCur = iRow?.current ?? {};
+    const bHr = bRow?.hourly ?? {};
+    const gHr = gRow?.hourly ?? {};
+    const iHr = iRow?.hourly ?? {};
+    const bDay = bRow?.daily ?? {};
+    const gDay = gRow?.daily ?? {};
+    const iDay = iRow?.daily ?? {};
 
     const hrPrecip = Math.max(
       bHr.precipitation?.[istHour] ?? 0,
@@ -579,23 +602,71 @@ async function handleKeralaWeather(): Promise<Response> {
       iHr.precipitation?.[istHour] ?? 0,
     );
     const rainMm = Number(Math.max(curPrecip(bCur), curPrecip(gCur), curPrecip(iCur), hrPrecip).toFixed(1));
-    const rainProbPct = Math.max(
-      bHr.precipitation_probability?.[istHour] ?? 0,
-      gHr.precipitation_probability?.[istHour] ?? 0,
-      iHr.precipitation_probability?.[istHour] ?? 0,
+
+    const sumWindow = (arr?: number[]) =>
+      (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).reduce((a, b) => a + (b || 0), 0);
+    const next6hRainMm = Number(
+      Math.max(sumWindow(bHr.precipitation), sumWindow(gHr.precipitation), sumWindow(iHr.precipitation)).toFixed(1),
     );
-    const cloudSamples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover].filter(
-      (v): v is number => typeof v === "number",
+    const todayRainMm = Number(
+      Math.max(
+        bDay.precipitation_sum?.[0] ?? 0,
+        gDay.precipitation_sum?.[0] ?? 0,
+        iDay.precipitation_sum?.[0] ?? 0,
+      ).toFixed(1),
     );
-    const cloudPct =
-      cloudSamples.length > 0 ? Math.round(cloudSamples.reduce((a, b) => a + b, 0) / cloudSamples.length) : null;
+
+    const maxWindow = (arr?: number[]) => {
+      const sl = (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).filter((v) => typeof v === "number");
+      return sl.length > 0 ? Math.max(...sl) : 0;
+    };
+    const rainProbPct = Math.round(
+      Math.max(
+        maxWindow(bHr.precipitation_probability),
+        maxWindow(gHr.precipitation_probability),
+        maxWindow(iHr.precipitation_probability),
+      ),
+    );
+    const todayRainProbPct = Math.round(
+      Math.max(
+        bDay.precipitation_probability_max?.[0] ?? 0,
+        gDay.precipitation_probability_max?.[0] ?? 0,
+        iDay.precipitation_probability_max?.[0] ?? 0,
+        rainProbPct,
+      ),
+    );
+
+    let peakHr = -1;
+    let peakVal = 0;
+    for (let h = istHour; h < 24; h++) {
+      const v = Math.max(bHr.precipitation?.[h] ?? 0, gHr.precipitation?.[h] ?? 0);
+      if (v > peakVal) {
+        peakVal = v;
+        peakHr = h;
+      }
+    }
+    const peakRainHourIst = peakVal >= 0.2 && peakHr >= 0 ? `${String(peakHr).padStart(2, "0")}:00 IST` : null;
+
+    const rawMetar = metarByIcao.get(p.metar) ?? "";
+    const mCloud = metarCloudPct(rawMetar);
+    const ecmwfCloud = typeof bCur.cloud_cover === "number" ? bCur.cloud_cover : null;
+    let cloudPct: number | null = ecmwfCloud;
+    if (ecmwfCloud !== null && mCloud !== null) {
+      cloudPct = Math.round(ecmwfCloud * 0.6 + mCloud * 0.4);
+    } else if (mCloud !== null) {
+      cloudPct = mCloud;
+    } else {
+      const samples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover]
+        .filter((v): v is number => typeof v === "number")
+        .sort((a, b) => a - b);
+      cloudPct = samples.length > 0 ? Math.round(samples[Math.floor(samples.length / 2)]!) : null;
+    }
 
     const wmoCode = Math.max(
       typeof bCur.weather_code === "number" ? bCur.weather_code : 0,
       typeof gCur.weather_code === "number" ? gCur.weather_code : 0,
       typeof iCur.weather_code === "number" ? iCur.weather_code : 0,
     );
-    const rawMetar = metarByIcao.get(p.metar) ?? "";
     const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|TS)\b/.test(rawMetar);
     const isRaining = rainMm > 0 || wmoCode >= 51 || metarRain;
 
@@ -607,7 +678,13 @@ async function handleKeralaWeather(): Promise<Response> {
       tempC: typeof bCur.temperature_2m === "number" ? Math.round(bCur.temperature_2m) : null,
       cloudPct,
       rainMm,
-      rainProbPct: Math.round(rainProbPct),
+      next6hRainMm,
+      todayRainMm,
+      rainProbPct,
+      todayRainProbPct,
+      peakRainHourIst,
+      metarStation: p.metar,
+      metarRaw: rawMetar,
       isRaining,
       windKmh: typeof bCur.wind_speed_10m === "number" ? Math.round(bCur.wind_speed_10m) : null,
       windDirDeg: typeof bCur.wind_direction_10m === "number" ? Math.round(bCur.wind_direction_10m) : 250,
@@ -615,6 +692,34 @@ async function handleKeralaWeather(): Promise<Response> {
   });
 
   return jsonResponse({ available: true, fetchedAt: new Date().toISOString(), districts }, 200, 300);
+}
+
+async function handleImdRadar(url: URL): Promise<Response> {
+  const station = url.searchParams.get("station") === "koc" ? "koc" : "tvm";
+  const product = url.searchParams.get("product") === "caz" ? "caz" : "sri";
+  const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
+  try {
+    const res = await fetchPinnedUpstream(upstream, {
+      allowedHosts: PINNED_IMD_RADAR_HOSTS,
+      timeoutMs: 8000,
+      forbidHtmlContentType: true,
+    });
+    if (!res.ok || res.bytes.byteLength === 0) {
+      return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+    }
+    const copy = new Uint8Array(res.bytes.byteLength);
+    copy.set(res.bytes);
+    return new Response(copy.buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/gif",
+        "X-Content-Type-Options": "nosniff",
+        ...buildEdgeCacheHeaders(200, 300),
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+  }
 }
 
 async function handleFlightRoute(url: URL): Promise<Response> {
@@ -713,6 +818,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   if (pathname === "/api/telemetry") return handleTelemetry(url);
   if (pathname === "/api/radar") return handleRadar();
   if (pathname === "/api/kerala-weather") return handleKeralaWeather();
+  if (pathname === "/api/imd-radar") return handleImdRadar(url);
   if (pathname === "/api/flights") return handleFlights();
   if (pathname === "/api/flight-route") return handleFlightRoute(url);
   if (pathname === "/api/airport-flights") return handleAirportFlights(url);

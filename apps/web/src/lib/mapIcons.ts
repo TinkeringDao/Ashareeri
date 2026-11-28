@@ -517,33 +517,66 @@ export function registerDistrictLabelSprites(
  */
 export function registerWeatherPillSprites(
   map: MapLibreMap,
-  districts: Array<{ id: string; tempC: number | null; cloudPct: number | null; rainMm: number; rainProbPct?: number; isRaining?: boolean }>,
+  districts: Array<{
+    id: string;
+    tempC: number | null;
+    cloudPct: number | null;
+    rainMm: number;
+    todayRainMm?: number;
+    rainProbPct?: number;
+    todayRainProbPct?: number;
+    isRaining?: boolean;
+  }>,
   theme: ThemeMode,
 ): void {
   const isDark = theme === "tactical";
-  const border = isDark ? "rgba(56, 212, 222, 0.82)" : "rgba(255, 255, 255, 0.94)";
 
   for (const d of districts) {
     const tempStr = d.tempC !== null ? `${d.tempC}°C` : "—";
-    const raining = Boolean(d.isRaining || d.rainMm > 0);
-    const bg = raining
+    const rainingNow = Boolean(d.isRaining || d.rainMm > 0);
+    const todayMm = d.todayRainMm ?? 0;
+    const peakProb = Math.max(d.rainProbPct ?? 0, d.todayRainProbPct ?? 0);
+    const rainExpectedToday = !rainingNow && (todayMm >= 0.4 || peakProb >= 50);
+
+    const border = rainingNow
       ? isDark
-        ? "rgba(8, 51, 88, 0.94)"
-        : "rgba(3, 105, 161, 0.93)"
-      : isDark
-        ? "rgba(11, 22, 34, 0.90)"
-        : "rgba(14, 116, 144, 0.90)";
-    const enLabel = raining
-      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm Rain` : "Rain"}`
-      : (d.rainProbPct ?? 0) >= 40
-        ? `${tempStr} · ${d.rainProbPct}% Rain`
+        ? "rgba(56, 189, 248, 0.96)"
+        : "rgba(255, 255, 255, 0.96)"
+      : rainExpectedToday
+        ? isDark
+          ? "rgba(56, 212, 222, 0.9)"
+          : "rgba(255, 255, 255, 0.95)"
+        : isDark
+          ? "rgba(148, 180, 207, 0.72)"
+          : "rgba(255, 255, 255, 0.92)";
+
+    const bg = rainingNow
+      ? isDark
+        ? "rgba(7, 65, 115, 0.95)"
+        : "rgba(3, 105, 161, 0.95)"
+      : rainExpectedToday
+        ? isDark
+          ? "rgba(11, 40, 68, 0.93)"
+          : "rgba(14, 116, 144, 0.93)"
+        : isDark
+          ? "rgba(11, 22, 34, 0.90)"
+          : "rgba(20, 83, 94, 0.88)";
+
+    const enLabel = rainingNow
+      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm/h Rain` : "Rain Now"}`
+      : rainExpectedToday
+        ? todayMm >= 0.4
+          ? `${tempStr} · ${peakProb}% Rain · ${todayMm.toFixed(1)}mm`
+          : `${tempStr} · ${peakProb}% Rain`
         : d.cloudPct !== null
           ? `${tempStr} · ${d.cloudPct}% Cloud`
           : tempStr;
-    const mlLabel = raining
-      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm മഴ` : "മഴ"}`
-      : (d.rainProbPct ?? 0) >= 40
-        ? `${tempStr} · ${d.rainProbPct}% മഴ`
+    const mlLabel = rainingNow
+      ? `${tempStr} · ${d.rainMm > 0 ? `${d.rainMm.toFixed(1)}mm മഴ` : "ഇപ്പോൾ മഴ"}`
+      : rainExpectedToday
+        ? todayMm >= 0.4
+          ? `${tempStr} · ${peakProb}% മഴ · ${todayMm.toFixed(1)}mm`
+          : `${tempStr} · ${peakProb}% മഴ`
         : d.cloudPct !== null
           ? `${tempStr} · ${d.cloudPct}% മേഘം`
           : tempStr;

@@ -186,16 +186,20 @@ export function buildCitizenBrief(
 
   if (entity.kind === "weather") {
     const distMl = formatDistrictMl(entity.district);
+    const todayMm = entity.todayRainMm ?? 0;
+    const todayProb = Math.max(entity.rainProbPct, entity.todayRainProbPct ?? 0);
+    const peakNoteEn = entity.peakRainHourIst ? ` (peak expected around ${entity.peakRainHourIst})` : "";
+    const peakNoteMl = entity.peakRainHourIst ? ` (${entity.peakRainHourIst} മണിയോടെ കൂടുതൽ സാധ്യത)` : "";
     const condEn = entity.isRaining
-      ? `Active rain detected (${entity.rainMm > 0 ? `${entity.rainMm} mm/h` : "ground METAR / convective showers"})`
-      : entity.rainProbPct >= 40
-        ? `Elevated rain chance (${entity.rainProbPct}% current hour · ${entity.cloudPct ?? "—"}% cloud cover)`
-        : `${entity.cloudPct ?? "—"}% cloud cover · ${entity.rainProbPct}% current-hour rain chance`;
+      ? `Active rainfall detected (${entity.rainMm > 0 ? `${entity.rainMm} mm/h` : "ground METAR / convective showers"} · ${todayMm.toFixed(1)} mm forecast today)`
+      : todayMm >= 0.4 || todayProb >= 50
+        ? `Rain forecast today: ${todayMm.toFixed(1)} mm (${todayProb}% peak probability)${peakNoteEn}`
+        : `${entity.cloudPct ?? "—"}% sky cover · ${todayProb}% today rain chance`;
     const condMl = entity.isRaining
-      ? `സജീവ മഴ രേഖപ്പെടുത്തി (${entity.rainMm > 0 ? `${entity.rainMm} മി.മീ/മണിക്കൂർ` : "തത്സമയ മഴ"})`
-      : entity.rainProbPct >= 40
-        ? `മഴയ്ക്ക് സാധ്യത (${entity.rainProbPct}% · ${entity.cloudPct ?? "—"}% മേഘം)`
-        : `${entity.cloudPct ?? "—"}% മേഘാവരണം · ${entity.rainProbPct}% മഴ സാധ്യത`;
+      ? `സജീവ മഴ രേഖപ്പെടുത്തി (${entity.rainMm > 0 ? `${entity.rainMm} മി.മീ/മണിക്കൂർ` : "തത്സമയ മഴ"} · ഇന്ന് ആകെ ~${todayMm.toFixed(1)} മി.മീ)`
+      : todayMm >= 0.4 || todayProb >= 50
+        ? `ഇന്ന് മഴയ്ക്ക് സാധ്യത: ~${todayMm.toFixed(1)} മി.മീ (${todayProb}% സാധ്യത)${peakNoteMl}`
+        : `${entity.cloudPct ?? "—"}% മേഘാവരണം · ഇന്ന് ${todayProb}% മഴ സാധ്യത`;
     return {
       summaryTitle,
       plainHeadline: isMl
@@ -203,10 +207,10 @@ export function buildCitizenBrief(
         : `Live weather in ${entity.district} District: ${entity.tempC !== null ? `${entity.tempC}°C` : "—"} — ${condEn}.`,
       bullets: [
         {
-          label: isMl ? "അന്താരാഷ്ട്ര ഡാറ്റാ സ്രോതസ്സുകൾ" : "International weather & radar sources",
+          label: isMl ? "അന്താരാഷ്ട്ര മോഡലുകളും IMD ഡോപ്ലർ റഡാറും" : "International consensus + IMD Doppler radar",
           text: isMl
-            ? "യൂറോപ്യൻ ECMWF, അമേരിക്കൻ NOAA GFS, ജർമൻ DWD ICON അന്താരാഷ്ട്ര കാലാവസ്ഥാ മോഡലുകളും തിരുവനന്തപുരം/കൊച്ചി/കോഴിക്കോട്/കണ്ണൂർ വിമാനത്താവള METAR നിരീക്ഷണങ്ങളും RainViewer റഡാറും സംയോജിപ്പിച്ചാണ് ഇത് തയ്യാറാക്കുന്നത്."
-            : "Fused live from 4 international sources: European ECMWF, US NOAA GFS, German DWD ICON numerical weather models, global FAA/NOAA airport ground METAR stations (VOTV/VOCI/VOCL/VOKN), and RainViewer composite — paired with IMD Kerala Doppler Radar links below.",
+            ? "യൂറോപ്യൻ ECMWF, യു.എസ് NOAA GFS, ജർമൻ DWD ICON അന്താരാഷ്ട്ര മോഡലുകളും കേരളത്തിലെ 4 വിമാനത്താവള METAR ഗ്രൗണ്ട് സ്റ്റേഷനുകളും (VOTV/VOCI/VOCL/VOKN) IMD തിരുവനന്തപുരം/കൊച്ചി ഡോപ്ലർ വെതർ റഡാറും സംയോജിപ്പിച്ചാണ് വിവരങ്ങൾ കാണിക്കുന്നത്."
+            : "Calibrated live from European ECMWF, US NOAA GFS, and German DWD ICON numerical models, grounded with physical airport METAR weather stations (VOTV/VOCI/VOCL/VOKN) and live IMD Thiruvananthapuram & Kochi Doppler Weather Radar scans below.",
         },
       ],
       jargonTerms: [],

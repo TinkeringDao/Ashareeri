@@ -350,18 +350,21 @@ function keralaPwdProxyPlugin(): Plugin {
             const hourly = (wx?.hourly ?? {}) as Record<string, unknown>;
             const aqCur = (aq?.current ?? {}) as Record<string, unknown>;
             const probs = Array.isArray(hourly.precipitation_probability)
-              ? (hourly.precipitation_probability as number[]).slice(0, 12)
+              ? (hourly.precipitation_probability as number[])
               : [];
-            const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]).slice(0, 12) : [];
+            const rains = Array.isArray(hourly.rain) ? (hourly.rain as number[]) : [];
             const soilTemps = Array.isArray(hourly.soil_temperature_0cm)
               ? (hourly.soil_temperature_0cm as number[])
               : [];
             const soilMoist = Array.isArray(hourly.soil_moisture_0_to_1cm)
               ? (hourly.soil_moisture_0_to_1cm as number[])
               : [];
-            const hourIdx = Math.min(new Date().getHours(), Math.max(0, soilMoist.length - 1));
-            const maxRainProb6h = probs.length > 0 ? Math.max(...probs.slice(0, 6)) : null;
-            const totalRain6h = rains.length > 0 ? Number(rains.slice(0, 6).reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
+            const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
+            const hourIdx = Math.min(istHour, Math.max(0, soilMoist.length - 1));
+            const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 12));
+            const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 12));
+            const maxRainProb6h = nextProbs.length > 0 ? Math.max(...nextProbs) : null;
+            const totalRain6h = nextRains.length > 0 ? Number(nextRains.reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
 
             const payload = JSON.stringify({
               available: Boolean(wx || aq),
@@ -451,9 +454,9 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // 0d-2. Live 14-District Kerala Weather, Precipitation, Cloud Cover & Ground METAR Consensus (zero API key)
+        // 0d-2. Live 14-District Kerala Weather, Multi-Model Rain Forecast & Ground METAR Consensus (zero API key)
         if (url === "/api/kerala-weather") {
-          const hit = geocodeCache.get("kerala-weather-14");
+          const hit = geocodeCache.get("kerala-weather-14-v2");
           if (hit && hit.expires > Date.now()) {
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
@@ -480,18 +483,27 @@ function keralaPwdProxyPlugin(): Plugin {
           const lats = pts.map((p) => p.lat).join(",");
           const lons = pts.map((p) => p.lon).join(",");
           const headers = { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" };
+          const metarCloudPct = (raw: string): number | null => {
+            if (!raw) return null;
+            if (/\bOVC\d{3}/.test(raw)) return 95;
+            if (/\bBKN\d{3}/.test(raw)) return 75;
+            if (/\bSCT\d{3}/.test(raw)) return 45;
+            if (/\bFEW\d{3}/.test(raw)) return 20;
+            if (/\b(?:CAVOK|SKC|CLR|NSC)\b/.test(raw)) return 5;
+            return null;
+          };
           try {
             const [bestResp, gfsResp, iconResp, metarResp] = await Promise.all([
               fetch(
-                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&timezone=Asia%2FKolkata`,
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&timezone=Asia%2FKolkata`,
                 { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
               ),
               fetch(
-                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
                 { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
               ).catch(() => null),
               fetch(
-                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
+                `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
                 { headers, redirect: "error", signal: AbortSignal.timeout(7000) },
               ).catch(() => null),
               fetch("https://aviationweather.gov/api/data/metar?ids=VOTV,VOCI,VOCL,VOKN&format=json", {
@@ -506,9 +518,10 @@ function keralaPwdProxyPlugin(): Plugin {
               res.end(JSON.stringify({ available: false, districts: [] }));
               return;
             }
-            const rawBest = (await bestResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>;
-            const rawGfs = gfsResp && gfsResp.ok ? ((await gfsResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>) : [];
-            const rawIcon = iconResp && iconResp.ok ? ((await iconResp.json()) as Array<{ current?: Record<string, unknown>; hourly?: Record<string, number[]> }>) : [];
+            type OmRow = { current?: Record<string, unknown>; hourly?: Record<string, number[]>; daily?: Record<string, number[]> };
+            const rawBest = (await bestResp.json()) as OmRow[];
+            const rawGfs = gfsResp && gfsResp.ok ? ((await gfsResp.json()) as OmRow[]) : [];
+            const rawIcon = iconResp && iconResp.ok ? ((await iconResp.json()) as OmRow[]) : [];
             const metarRows = metarResp && metarResp.ok ? ((await metarResp.json()) as Array<{ icaoId?: string; rawOb?: string }>) : [];
             const metarByIcao = new Map<string, string>();
             for (const m of Array.isArray(metarRows) ? metarRows : []) {
@@ -517,12 +530,18 @@ function keralaPwdProxyPlugin(): Plugin {
             const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
 
             const districts = pts.map((p, idx) => {
-              const bCur = (Array.isArray(rawBest) ? rawBest[idx]?.current : undefined) ?? {};
-              const gCur = (Array.isArray(rawGfs) ? rawGfs[idx]?.current : undefined) ?? {};
-              const iCur = (Array.isArray(rawIcon) ? rawIcon[idx]?.current : undefined) ?? {};
-              const bHr = (Array.isArray(rawBest) ? rawBest[idx]?.hourly : undefined) ?? {};
-              const gHr = (Array.isArray(rawGfs) ? rawGfs[idx]?.hourly : undefined) ?? {};
-              const iHr = (Array.isArray(rawIcon) ? rawIcon[idx]?.hourly : undefined) ?? {};
+              const bRow = Array.isArray(rawBest) ? rawBest[idx] : undefined;
+              const gRow = Array.isArray(rawGfs) ? rawGfs[idx] : undefined;
+              const iRow = Array.isArray(rawIcon) ? rawIcon[idx] : undefined;
+              const bCur = bRow?.current ?? {};
+              const gCur = gRow?.current ?? {};
+              const iCur = iRow?.current ?? {};
+              const bHr = bRow?.hourly ?? {};
+              const gHr = gRow?.hourly ?? {};
+              const iHr = iRow?.hourly ?? {};
+              const bDay = bRow?.daily ?? {};
+              const gDay = gRow?.daily ?? {};
+              const iDay = iRow?.daily ?? {};
 
               const curPrecip = (c: Record<string, unknown>) =>
                 Math.max(
@@ -536,25 +555,71 @@ function keralaPwdProxyPlugin(): Plugin {
                 iHr.precipitation?.[istHour] ?? 0,
               );
               const rainMm = Number(Math.max(curPrecip(bCur), curPrecip(gCur), curPrecip(iCur), hrPrecip).toFixed(1));
-              const rainProbPct = Math.max(
-                bHr.precipitation_probability?.[istHour] ?? 0,
-                gHr.precipitation_probability?.[istHour] ?? 0,
-                iHr.precipitation_probability?.[istHour] ?? 0,
+
+              const sumWindow = (arr?: number[]) =>
+                (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).reduce((a, b) => a + (b || 0), 0);
+              const next6hRainMm = Number(
+                Math.max(sumWindow(bHr.precipitation), sumWindow(gHr.precipitation), sumWindow(iHr.precipitation)).toFixed(1),
               );
-              const cloudSamples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover].filter(
-                (v): v is number => typeof v === "number",
+              const todayRainMm = Number(
+                Math.max(
+                  bDay.precipitation_sum?.[0] ?? 0,
+                  gDay.precipitation_sum?.[0] ?? 0,
+                  iDay.precipitation_sum?.[0] ?? 0,
+                ).toFixed(1),
               );
-              const cloudPct =
-                cloudSamples.length > 0
-                  ? Math.round(cloudSamples.reduce((a, b) => a + b, 0) / cloudSamples.length)
-                  : null;
+
+              const maxWindow = (arr?: number[]) => {
+                const sl = (arr ?? []).slice(istHour, Math.min(24, istHour + 6)).filter((v) => typeof v === "number");
+                return sl.length > 0 ? Math.max(...sl) : 0;
+              };
+              const rainProbPct = Math.round(
+                Math.max(
+                  maxWindow(bHr.precipitation_probability),
+                  maxWindow(gHr.precipitation_probability),
+                  maxWindow(iHr.precipitation_probability),
+                ),
+              );
+              const todayRainProbPct = Math.round(
+                Math.max(
+                  bDay.precipitation_probability_max?.[0] ?? 0,
+                  gDay.precipitation_probability_max?.[0] ?? 0,
+                  iDay.precipitation_probability_max?.[0] ?? 0,
+                  rainProbPct,
+                ),
+              );
+
+              let peakHr = -1;
+              let peakVal = 0;
+              for (let h = istHour; h < 24; h++) {
+                const v = Math.max(bHr.precipitation?.[h] ?? 0, gHr.precipitation?.[h] ?? 0);
+                if (v > peakVal) {
+                  peakVal = v;
+                  peakHr = h;
+                }
+              }
+              const peakRainHourIst = peakVal >= 0.2 && peakHr >= 0 ? `${String(peakHr).padStart(2, "0")}:00 IST` : null;
+
+              const rawMetar = metarByIcao.get(p.metar) ?? "";
+              const mCloud = metarCloudPct(rawMetar);
+              const ecmwfCloud = typeof bCur.cloud_cover === "number" ? bCur.cloud_cover : null;
+              let cloudPct: number | null = ecmwfCloud;
+              if (ecmwfCloud !== null && mCloud !== null) {
+                cloudPct = Math.round(ecmwfCloud * 0.6 + mCloud * 0.4);
+              } else if (mCloud !== null) {
+                cloudPct = mCloud;
+              } else {
+                const samples = [bCur.cloud_cover, gCur.cloud_cover, iCur.cloud_cover]
+                  .filter((v): v is number => typeof v === "number")
+                  .sort((a, b) => a - b);
+                cloudPct = samples.length > 0 ? Math.round(samples[Math.floor(samples.length / 2)]!) : null;
+              }
 
               const wmoCode = Math.max(
                 typeof bCur.weather_code === "number" ? bCur.weather_code : 0,
                 typeof gCur.weather_code === "number" ? gCur.weather_code : 0,
                 typeof iCur.weather_code === "number" ? iCur.weather_code : 0,
               );
-              const rawMetar = metarByIcao.get(p.metar) ?? "";
               const metarRain = /\b(?:\+|-|VC)?(?:RA|DZ|SHRA|TSRA|TS)\b/.test(rawMetar);
               const isRaining = rainMm > 0 || wmoCode >= 51 || metarRain;
 
@@ -566,14 +631,20 @@ function keralaPwdProxyPlugin(): Plugin {
                 tempC: typeof bCur.temperature_2m === "number" ? Math.round(bCur.temperature_2m) : null,
                 cloudPct,
                 rainMm,
-                rainProbPct: Math.round(rainProbPct),
+                next6hRainMm,
+                todayRainMm,
+                rainProbPct,
+                todayRainProbPct,
+                peakRainHourIst,
+                metarStation: p.metar,
+                metarRaw: rawMetar,
                 isRaining,
                 windKmh: typeof bCur.wind_speed_10m === "number" ? Math.round(bCur.wind_speed_10m) : null,
                 windDirDeg: typeof bCur.wind_direction_10m === "number" ? Math.round(bCur.wind_direction_10m) : 250,
               };
             });
             const body = JSON.stringify({ available: true, fetchedAt: new Date().toISOString(), districts });
-            geocodeCache.set("kerala-weather-14", { expires: Date.now() + 300_000, body });
+            geocodeCache.set("kerala-weather-14-v2", { expires: Date.now() + 300_000, body });
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
             res.setHeader("Cache-Control", "public, max-age=300");
@@ -583,6 +654,41 @@ function keralaPwdProxyPlugin(): Plugin {
             res.statusCode = 200;
             res.setHeader("Content-Type", "application/json");
             res.end(JSON.stringify({ available: false, districts: [] }));
+            return;
+          }
+        }
+
+        // 0d-3. Pinned Live IMD Kerala Doppler Weather Radar Image Proxy (Kochi & Thiruvananthapuram DWR)
+        if (url.startsWith("/api/imd-radar")) {
+          const parsed = new URL(url, "http://127.0.0.1");
+          const station = parsed.searchParams.get("station") === "koc" ? "koc" : "tvm";
+          const product = parsed.searchParams.get("product") === "caz" ? "caz" : "sri";
+          const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
+          try {
+            const resp = await fetch(upstream, {
+              headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
+              redirect: "error",
+              signal: AbortSignal.timeout(8000),
+            });
+            if (!resp.ok) {
+              res.statusCode = 502;
+              res.end();
+              return;
+            }
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.byteLength > 2 * 1024 * 1024) {
+              res.statusCode = 502;
+              res.end();
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader("Content-Type", "image/gif");
+            res.setHeader("Cache-Control", "public, max-age=300");
+            res.end(buf);
+            return;
+          } catch {
+            res.statusCode = 504;
+            res.end();
             return;
           }
         }

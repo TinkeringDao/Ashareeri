@@ -436,25 +436,37 @@ describe("formatters & layman civic public seam", () => {
     expect(prog.progressPct).toBeGreaterThan(85);
     expect(prog.etaIst).toContain("IST");
 
-    // Weather pill nodes omit RTI
-    expect(
-      isRtiApplicable({
-        kind: "weather",
-        id: "wx-07",
-        name: "Ernakulam",
-        district: "Ernakulam",
-        tempC: 26,
-        cloudPct: 60,
-        rainMm: 0,
-        rainProbPct: 30,
-        isRaining: false,
-        windKmh: 12,
-        windDirDeg: 250,
-        sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
-        lon: 76.3,
-        lat: 9.98,
-      }),
-    ).toBe(false);
+    // Weather pill nodes omit RTI and summarize today's rainfall + peak IST hour in EN & ML
+    const wxEntity = {
+      kind: "weather" as const,
+      id: "wx-07",
+      name: "Ernakulam",
+      district: "Ernakulam",
+      tempC: 27,
+      cloudPct: 24,
+      rainMm: 0,
+      next6hRainMm: 1.8,
+      todayRainMm: 3.3,
+      rainProbPct: 65,
+      todayRainProbPct: 97,
+      peakRainHourIst: "19:00 IST",
+      metarStation: "VOCI",
+      metarRaw: "METAR VOCI 280230Z 00000KT 4000 BR FEW015 26/24 Q1015 NOSIG",
+      isRaining: false,
+      windKmh: 12,
+      windDirDeg: 250,
+      sourceUrl: "https://mausam.imd.gov.in/thiruvananthapuram/",
+      lon: 76.3,
+      lat: 9.98,
+    };
+    expect(isRtiApplicable(wxEntity)).toBe(false);
+    const wxBriefEn = buildCitizenBrief(wxEntity, "en", null);
+    expect(wxBriefEn.plainHeadline).toContain("3.3 mm");
+    expect(wxBriefEn.plainHeadline).toContain("97%");
+    expect(wxBriefEn.plainHeadline).toContain("19:00 IST");
+    const wxBriefMl = buildCitizenBrief(wxEntity, "ml", null);
+    expect(wxBriefMl.plainHeadline).toContain("3.3");
+    expect(assertFactualCopy(wxBriefMl.plainHeadline)).toBe(true);
   });
 
   it("builds a zero-PII developer issue telemetry snapshot and scrubs accidental phone/email tokens", () => {
