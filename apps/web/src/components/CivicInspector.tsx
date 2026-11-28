@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Anchor,
@@ -83,8 +83,17 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const [copied, setCopied] = useState(false);
   const [radarStation, setRadarStation] = useState<"tvm" | "koc">("tvm");
   const [radarProduct, setRadarProduct] = useState<"sri" | "caz">("sri");
+  const copyTimerRef = useRef<number | null>(null);
   const t = COPY[lang];
   const isMl = lang === "ml";
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     setShowStatusHelp(false);
@@ -108,14 +117,19 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
     const ac = new AbortController();
 
-    fetch(`/api/telemetry?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetry>) : { available: false }))
-      .then((tel) => {
-        if (!ac.signal.aborted) setTelemetry(tel);
-      })
-      .catch(() => {
-        if (!ac.signal.aborted) setTelemetry(null);
-      });
+    // Skip single-model ground telemetry on district consensus weather nodes & airborne ADS-B aircraft
+    if (entity.kind === "weather" || entity.kind === "aircraft") {
+      setTelemetry(null);
+    } else {
+      fetch(`/api/telemetry?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
+        .then((r) => (r.ok ? (r.json() as Promise<LiveTelemetry>) : { available: false }))
+        .then((tel) => {
+          if (!ac.signal.aborted) setTelemetry(tel);
+        })
+        .catch(() => {
+          if (!ac.signal.aborted) setTelemetry(null);
+        });
+    }
 
     if (entity.kind === "maritime") {
       fetch(`/api/marine?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
@@ -178,15 +192,22 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
     if (entity.kind !== "pwd-road" || !entity.sectionId) {
       setDlp(null);
+      setLoadingDlp(false);
       return () => ac.abort();
     }
 
     setLoadingDlp(true);
     fetch(`/api/pwd/dlp/${encodeURIComponent(entity.sectionId)}`, { signal: ac.signal })
-      .then((r) => r.json())
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<PwdDlpDetails>)
+          : ({ available: false, sectionId: entity.sectionId, sourceUrl: "https://pwdrmms.kerala.gov.in/citizen/" } as PwdDlpDetails),
+      )
       .then((data: PwdDlpDetails) => {
-        setDlp(data);
-        setLoadingDlp(false);
+        if (!ac.signal.aborted) {
+          setDlp(data);
+          setLoadingDlp(false);
+        }
       })
       .catch(() => {
         if (!ac.signal.aborted) {
@@ -221,13 +242,20 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const distMeta =
     summary?.districts.find((d) => d.name.toLowerCase() === distName.toLowerCase()) ?? null;
   const brief = buildCitizenBrief(entity, lang, distMeta);
+  const hasValidIata = entity.kind === "airport" && Boolean(entity.iata && /^[A-Z]{3}$/.test(entity.iata));
 
   const copyDraft = () => {
-    if (!rti) return;
-    void navigator.clipboard.writeText(rti.draftText).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    if (!rti || !navigator.clipboard) return;
+    navigator.clipboard
+      .writeText(rti.draftText)
+      .then(() => {
+        setCopied(true);
+        if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+      })
+      .catch(() => {
+        // Ignore clipboard permission denial
+      });
   };
 
   const entityKey =
@@ -289,11 +317,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             : `Live ADS-B Aircraft (${entity.aircraftType || entity.source})`
           : entity.kind === "airport"
             ? isMl
-              ? `${entity.iata} · വിമാനത്താവളം`
-              : `${entity.iata} · ${entity.category}`
+              ? `${hasValidIata ? entity.iata : entity.icao || "ICAO"} · ${hasValidIata ? "വിമാനത്താവളം" : "നാവിക വ്യോമകേന്ദ്രം"}`
+              : `${hasValidIata ? entity.iata : entity.icao || "ICAO"} · ${entity.category}`
             : entity.kind === "maritime"
               ? isMl
-                ? `തുറമുഖം / ജെട്ടി · ${formatDistrictMl(entity.district)}`
+                ? `${entity.subKind === "lighthouse" ? "ലൈറ്റ്ഹൗസ് (DGLL)" : entity.subKind === "water-metro" ? "വാട്ടർ മെട്രോ" : entity.subKind === "jetty" ? "ബോട്ട് ജെട്ടി" : "തുറമുഖം"} · ${formatDistrictMl(entity.district)}`
                 : `${entity.category} · ${entity.authority}`
               : entity.kind === "nhai-highway"
                 ? isMl
@@ -309,7 +337,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                       : `${entity.category} · ${entity.authority}`
                     : entity.kind === "university"
                       ? isMl
-                        ? `പൊതു സർവകലാശാല · ${formatDistrictMl(entity.district)}`
+                        ? `${entity.category.toLowerCase().includes("medical") ? "ഗവ. മെഡിക്കൽ കോളേജ്" : entity.category.toLowerCase().includes("engineering") ? "ഗവ. എൻജിനീയറിംഗ് കോളേജ്" : entity.category.toLowerCase().includes("national importance") ? "ദേശീയ പ്രാധാന്യമുള്ള സ്ഥാപനം" : "പൊതു സർവകലാശാല / ഗവേഷണ കേന്ദ്രം"} · ${formatDistrictMl(entity.district)}`
                         : entity.category
                       : entity.kind === "festival"
                         ? isMl
@@ -373,8 +401,10 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
   return (
     <aside
+      role="dialog"
+      aria-label={title}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[60px] bottom-12 z-20 flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Editorial Dossier Header */}
       <div key={entityKey} className="animate-swap flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
@@ -419,6 +449,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               <button
                 type="button"
                 onClick={() => setShowStatusHelp((v) => !v)}
+                aria-expanded={showStatusHelp}
                 className={`status-pill status-${statusKey} border-0 cursor-pointer`}
               >
                 <span>{isMl ? statusMeta.labelMl : statusMeta.labelEn}</span>
@@ -447,7 +478,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
       </div>
 
       {/* Scrollable Editorial Body */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-hairline)]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)]">
         {/* 1. PLAIN-LANGUAGE EDITORIAL LEAD */}
         <section className="px-4 py-3.5">
           <div className="border-l-2 border-[var(--accent-primary)] pl-3 space-y-2">
@@ -530,6 +561,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <button
                     type="button"
                     onClick={() => setRadarStation("tvm")}
+                    aria-pressed={radarStation === "tvm"}
                     className={`rounded-[4px] border px-1.5 py-0.5 font-semibold cursor-pointer ${
                       radarStation === "tvm"
                         ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
@@ -541,6 +573,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <button
                     type="button"
                     onClick={() => setRadarStation("koc")}
+                    aria-pressed={radarStation === "koc"}
                     className={`rounded-[4px] border px-1.5 py-0.5 font-semibold cursor-pointer ${
                       radarStation === "koc"
                         ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
@@ -552,6 +585,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <button
                     type="button"
                     onClick={() => setRadarProduct((p) => (p === "sri" ? "caz" : "sri"))}
+                    aria-label={isMl ? "റഡാർ യൂണിറ്റ് മാറ്റുക (mm/hr അല്ലെങ്കിൽ dBZ)" : "Toggle radar product (mm/hr or dBZ)"}
                     className="rounded-[4px] border border-[var(--border-subtle)] bg-transparent px-1.5 py-0.5 font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
                   >
                     {radarProduct === "sri" ? "mm/hr" : "dBZ"}
@@ -743,7 +777,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         })()}
 
         {/* 1b-2. LIVE AIRPORT INBOUND ARRIVALS & OUTBOUND DEPARTURES BOARD */}
-        {entity.kind === "airport" && (
+        {entity.kind === "airport" && hasValidIata && (
           <section className="px-4 py-3 space-y-2.5">
             <div className="flex items-center justify-between text-[11.5px]">
               <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
@@ -1174,11 +1208,24 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                     </div>
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തദ്ദേശ സ്ഥാപനം" : "Local body"}</dt>
-                      <dd className="m-0">{entity.lsgiName}</dd>
+                      <dd className="m-0">{isMl ? formatDistrictMl(entity.lsgiName) : entity.lsgiName}</dd>
                     </div>
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
-                      <dd className="m-0">{entity.district}</dd>
+                      <dd className="m-0">{isMl ? formatDistrictMl(entity.district) : entity.district}</dd>
+                    </div>
+                  </dl>
+                )}
+
+                {entity.kind === "taluk" && (
+                  <dl className="m-0 grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "താലൂക്ക് ഐ.ഡി" : "Taluk ID"}</dt>
+                      <dd className="tabular-nums m-0 font-semibold">{entity.id}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
+                      <dd className="m-0 font-semibold">{isMl ? formatDistrictMl(entity.district) : entity.district}</dd>
                     </div>
                   </dl>
                 )}
@@ -1206,11 +1253,115 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <dl className="m-0 grid grid-cols-2 gap-3">
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
-                      <dd className="m-0 font-semibold">{entity.district || "—"}</dd>
+                      <dd className="m-0 font-semibold">
+                        {entity.district ? (isMl ? formatDistrictMl(entity.district) : entity.district) : "—"}
+                      </dd>
                     </div>
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "SEC കോഡ്" : "SEC code"}</dt>
                       <dd className="tabular-nums m-0 font-semibold">{entity.id || "—"}</dd>
+                    </div>
+                  </dl>
+                )}
+
+                {(entity.kind === "university" ||
+                  entity.kind === "ecology" ||
+                  entity.kind === "festival" ||
+                  entity.kind === "public-industry" ||
+                  entity.kind === "maritime" ||
+                  entity.kind === "forest") && (
+                  <dl className="m-0 space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വിഭാഗം" : "Category"}</dt>
+                        <dd className="m-0 font-medium">{entity.category || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
+                        <dd className="m-0 font-medium">
+                          {entity.district ? (isMl ? formatDistrictMl(entity.district) : entity.district) : "—"}
+                        </dd>
+                      </div>
+                    </div>
+                    {"authority" in entity && entity.authority && (
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ചുമതലയുള്ള അതോറിറ്റി" : "Governing authority"}</dt>
+                        <dd className="m-0">{entity.authority}</dd>
+                      </div>
+                    )}
+                    {entity.notes && (
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഔദ്യോഗിക കുറിപ്പ്" : "Record notes"}</dt>
+                        <dd className="m-0 text-[var(--ink-secondary)]">{entity.notes}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+
+                {entity.kind === "airport" && (
+                  <dl className="m-0 space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">IATA / ICAO</dt>
+                        <dd className="tabular-nums m-0 font-semibold">
+                          {hasValidIata ? entity.iata : "—"} / {entity.icao || "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല" : "District"}</dt>
+                        <dd className="m-0 font-medium">{isMl ? formatDistrictMl(entity.district) : entity.district}</dd>
+                      </div>
+                    </div>
+                    {entity.notes && (
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വിവരണം" : "Facility notes"}</dt>
+                        <dd className="m-0 text-[var(--ink-secondary)]">{entity.notes}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+
+                {entity.kind === "aircraft" && (
+                  <dl className="m-0 grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">ICAO24 Hex</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">{entity.hex}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "സ്രോതസ്സ്" : "ADS-B source"}</dt>
+                      <dd className="m-0 font-medium">{entity.source}</dd>
+                    </div>
+                  </dl>
+                )}
+
+                {entity.kind === "nhai-highway" && (
+                  <dl className="m-0 space-y-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പാത കോഡ്" : "Route code"}</dt>
+                        <dd className="tabular-nums m-0 font-semibold">{entity.routeCode}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "മേഖല" : "Corridor"}</dt>
+                        <dd className="m-0">{isMl ? formatDistrictMl(entity.district) : entity.district}</dd>
+                      </div>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "അതോറിറ്റി" : "Authority"}</dt>
+                      <dd className="m-0">{entity.authority}</dd>
+                    </div>
+                  </dl>
+                )}
+
+                {entity.kind === "ksrtc" && (
+                  <dl className="m-0 grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തത്സമയ സ്റ്റോപ്പുകൾ" : "Live Swift stops"}</dt>
+                      <dd className="tabular-nums m-0 font-semibold">{formatCount(entity.stopsTotal)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "OD റൂട്ടുകൾ" : "OD routes"}</dt>
+                      <dd className="tabular-nums m-0 font-semibold">{formatCount(entity.routesTotal)}</dd>
                     </div>
                   </dl>
                 )}
@@ -1319,7 +1470,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "അവസ്ഥ / ജില്ല" : "Status / District"}</dt>
                       <dd className="m-0">
-                        {entity.statusRaw} ({entity.district || "—"})
+                        {entity.statusRaw} ({entity.district ? (isMl ? formatDistrictMl(entity.district) : entity.district) : "—"})
                       </dd>
                     </div>
                   </dl>
@@ -1366,7 +1517,8 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                     <div>
                       <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ജില്ല / റഫറൻസ്" : "District / Reference"}</dt>
                       <dd className="m-0 font-medium">
-                        {entity.district || "—"} {entity.year ? `(${entity.year})` : ""}
+                        {entity.district ? (isMl ? formatDistrictMl(entity.district) : entity.district) : "—"}{" "}
+                        {entity.year ? `(${entity.year})` : ""}
                       </dd>
                     </div>
                     {entity.material && (
@@ -1476,9 +1628,13 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                   <div className="border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-relaxed text-[var(--ink-secondary)] space-y-1">
                     <div>
                       <strong className="text-[var(--ink-primary)]">{isMl ? "അപേക്ഷാ ഫീസ്:" : "Filing cost:"}</strong>{" "}
-                      {isMl
-                        ? `₹${akshaya?.statutory_fee_inr ?? 10} സർക്കാർ ഫീസ് (BPL കാർഡ് ഉടമകൾക്ക് സൗജന്യം · പകർപ്പിന് ₹${akshaya?.copy_fee_per_page_inr ?? 3}/പേജ്).`
-                        : `₹${akshaya?.statutory_fee_inr ?? 10} statutory fee (₹0 FREE for BPL ration cardholders · ₹${akshaya?.copy_fee_per_page_inr ?? 3}/page copy under S.R.O. 790/2021).`}
+                      {rti.tier === "central"
+                        ? isMl
+                          ? "₹10 കേന്ദ്ര RTI ഫീസ് — rtionline.gov.in (UPI/കാർഡ്) അല്ലെങ്കിൽ ₹10 പോസ്റ്റൽ ഓർഡർ (BPL കാർഡ് ഉടമകൾക്ക് സൗജന്യം)."
+                          : "₹10 Central RTI fee via rtionline.gov.in (UPI/NetBanking) or ₹10 Indian Postal Order (₹0 FREE for BPL cardholders)."
+                        : isMl
+                          ? `₹${akshaya?.statutory_fee_inr ?? 10} സർക്കാർ ഫീസ് (BPL കാർഡ് ഉടമകൾക്ക് സൗജന്യം · പകർപ്പിന് ₹${akshaya?.copy_fee_per_page_inr ?? 3}/പേജ്).`
+                          : `₹${akshaya?.statutory_fee_inr ?? 10} statutory fee (₹0 FREE for BPL ration cardholders · ₹${akshaya?.copy_fee_per_page_inr ?? 3}/page copy under S.R.O. 790/2021).`}
                     </div>
                     <div>
                       <strong className="text-[var(--ink-primary)]">{isMl ? "സഹായത്തിന്:" : "Need help filing?"}</strong>{" "}

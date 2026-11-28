@@ -30,8 +30,25 @@ SCRATCH_REPOS = pathlib.Path(os.environ.get("ASHAREERI_SEED_DIR", str(ROOT / "da
 UA = "Ashareeri-CivicLedger/0.1 (Apache-2.0; passive public open-data sync)"
 CTX = ssl.create_default_context()
 
-PII_PHONE_RE = re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)")
-PII_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@(?:gmail|yahoo|hotmail|outlook|rediffmail)\.[A-Za-z]{2,}", re.I)
+PII_PHONE_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?:\+91[\s.-]?|0)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)"
+    r"|(?<![A-Za-z0-9])(?:\+91[\s.-]?|0)?[6-9]\d{3}[\s.-]\d{3}[\s.-]\d{3}(?!\d)"
+)
+PII_LANDLINE_RE = re.compile(r"(?<![A-Za-z0-9])04[6-9]\d{1,2}[\s.-]?\d{5,7}(?!\d)")
+PII_AADHAAR_RE = re.compile(r"(?<![A-Za-z0-9])[2-9]\d{3}[\s-]?\d{4}[\s-]?\d{4}(?![A-Za-z0-9])")
+PII_INDIV_PAN_RE = re.compile(r"\b[A-Za-z]{3}[Pp][A-Za-z]\d{4}[A-Za-z]\b")
+ANY_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+OFFICIAL_GOV_DOMAIN_RE = re.compile(r"^(?:[a-z0-9-]+\.)*(?:gov\.in|nic\.in)$", re.I)
+
+LEGACY_CHILLU_MAP = (
+    ("\u0D23\u0D4D\u200D", "\u0D7A"),  # ൺ
+    ("\u0D28\u0D4D\u200D", "\u0D7B"),  # ൻ
+    ("\u0D30\u0D4D\u200D", "\u0D7C"),  # ർ
+    ("\u0D32\u0D4D\u200D", "\u0D7D"),  # ൽ
+    ("\u0D33\u0D4D\u200D", "\u0D7E"),  # ൾ
+    ("\u0D15\u0D4D\u200D", "\u0D7F"),  # ക്
+)
+ATOMIC_CHILLU_ZWNJ_RE = re.compile(r"([\u0D7A-\u0D7F])[\u200C\u200D]+")
 
 # Canonical 14-district Kerala Rosetta Stone (empirically verified)
 DISTRICTS_META = [
@@ -52,10 +69,28 @@ DISTRICTS_META = [
 ]
 
 
+def _is_official_gov_email(email: str) -> bool:
+    if "@" not in email:
+        return False
+    domain = email.rsplit("@", 1)[1].strip().lower()
+    return bool(OFFICIAL_GOV_DOMAIN_RE.match(domain))
+
+
+def normalize_malayalam_chillus(text: str) -> str:
+    for seq, atomic in LEGACY_CHILLU_MAP:
+        text = text.replace(seq, atomic)
+    text = ATOMIC_CHILLU_ZWNJ_RE.sub(r"\1", text)
+    return text.replace("\u200d", "").replace("\u200c", "")
+
+
 def scrub_text(val: object) -> str:
     s = "" if val is None else str(val).strip()
+    s = normalize_malayalam_chillus(s)
+    s = ANY_EMAIL_RE.sub(lambda m: m.group(0) if _is_official_gov_email(m.group(0)) else "[REDACTED]", s)
+    s = PII_AADHAAR_RE.sub("[REDACTED]", s)
+    s = PII_INDIV_PAN_RE.sub("[REDACTED]", s)
     s = PII_PHONE_RE.sub("[REDACTED]", s)
-    s = PII_EMAIL_RE.sub("[REDACTED]", s)
+    s = PII_LANDLINE_RE.sub("[REDACTED]", s)
     return s
 
 
@@ -137,6 +172,27 @@ def sync_lsgi_boundaries():
     # Strict allowlist — drop everything except non-PII civic governance identifiers!
     feats = []
     index_rows = []
+    seen_lsgi_ids: set[str] = set()
+    auth_map = {
+        "grama_panchayat": "Grama Panchayat",
+        "gramapanchayat": "Grama Panchayat",
+        "panchayat": "Grama Panchayat",
+        "municipality": "Municipality",
+        "municipal_corporation": "Municipal Corporation",
+        "corporation": "Municipal Corporation",
+    }
+    lsgi_ml_fallback = {
+        "badiadka": "ബദിയടുക്ക",
+        "pilicode": "പിലിക്കോട്",
+        "ramanthali": "രാമന്തളി",
+        "kankol-alappadamba": "കാങ്കോൽ-ആലപ്പടമ്പ",
+        "cherukunnu": "ചെറുകുന്ന്",
+        "mattool": "മാട്ടൂൽ",
+        "anthoor": "ആന്തൂർ",
+        "edamalakkudi": "ഇടമലക്കുടി",
+        "karunagappally": "കരുനാഗപ്പള്ളി",
+        "kottarakara": "കൊട്ടാരക്കര",
+    }
     for f in raw.get("features", []):
         p = f.get("properties") or {}
         geom = f.get("geometry")
@@ -144,11 +200,21 @@ def sync_lsgi_boundaries():
             continue
         sec_code = scrub_text(p.get("LSGI_Code") or p.get("SEC_Kerala_code") or p.get("code") or "")
         name = scrub_text(p.get("LSGD") or p.get("name") or p.get("Name") or "")
-        name_ml = scrub_text(p.get("name:ml") or p.get("LSGD_ML") or "")
+        name_ml = scrub_text(p.get("name_ml") or p.get("name:ml") or p.get("LSGD_ML") or "") or lsgi_ml_fallback.get(name.lower(), "")
         district = scrub_text(p.get("District") or p.get("district") or "")
-        lsg_type = scrub_text(p.get("LSGI_Type") or p.get("type") or "")
+        raw_type = scrub_text(p.get("LSGI_Type") or p.get("local_auth") or p.get("type") or "")
+        lsg_type = auth_map.get(raw_type.lower().replace(" ", "_"), raw_type)
+        # Fix upstream SEC code collision where Mattannur Municipality (Kannur) carries Mattathur's G08064
+        if name.lower() == "mattannur" and district.lower() == "kannur":
+            sec_code = "M130900"
+            lsg_type = "Municipality"
         if not lsg_type and sec_code:
             lsg_type = {"G": "Grama Panchayat", "M": "Municipality", "C": "Municipal Corporation"}.get(sec_code[:1], "LSGI")
+        lsgi_id = sec_code or name or f"lsgi-{len(feats)+1}"
+        if lsgi_id in seen_lsgi_ids:
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or str(len(feats) + 1)
+            lsgi_id = f"{lsgi_id}-{slug}"
+        seen_lsgi_ids.add(lsgi_id)
         wikidata = scrub_text(p.get("wikidata") or "")
         s_geom = simplify_geom(geom)
         # Compute simple bbox centroid for fast search fly-to
@@ -163,7 +229,7 @@ def sync_lsgi_boundaries():
             continue
         cx, cy = round((min(xs) + max(xs)) / 2, 4), round((min(ys) + max(ys)) / 2, 4)
         props = {
-            "id": sec_code or name,
+            "id": lsgi_id,
             "name": name,
             "name_ml": name_ml,
             "district": district,
@@ -334,6 +400,7 @@ def sync_kiifb():
     m_tr = re.search(r"const\s+TRANSPORT_GEOJSON\s*=\s*(\{.*?\});\s*\n", html, re.S)
 
     proj_feats = []
+    seen_proj_ids: dict[str, int] = {}
     if m_mk:
         rows = json.loads(m_mk.group(1))
         for r in rows:
@@ -365,7 +432,10 @@ def sync_kiifb():
             lac = scrub_text(r.get("c") or proj.get("Constituency") or "")
             spv = scrub_text(proj.get("Executing Authority") or "")
             raw_status = scrub_text(r.get("s") or proj.get("Status") or "Approved")
-            proj_code = scrub_text(proj.get("Proj Code") or proj.get("Sub Proj Code") or f"kiifb-{len(proj_feats)+1}")
+            base_code = scrub_text(proj.get("Sub Proj Code") or proj.get("Proj Code") or f"kiifb-{len(proj_feats)+1}")
+            cnt = seen_proj_ids.get(base_code, 0) + 1
+            seen_proj_ids[base_code] = cnt
+            proj_code = base_code if cnt == 1 else f"{base_code}-{cnt}"
             sector = classify_kiifb_sector(dept, name)
 
             proj_feats.append({
@@ -387,6 +457,7 @@ def sync_kiifb():
             })
 
     corr_feats = []
+    seen_corr_ids: dict[str, int] = {}
     if m_tr:
         tr = json.loads(m_tr.group(1))
         for f in tr.get("features", []):
@@ -394,10 +465,14 @@ def sync_kiifb():
             g = f.get("geometry")
             if not g:
                 continue
+            base_cid = scrub_text(p.get("Proj_Code") or p.get("Prj_Code") or f"kcorr-{len(corr_feats)+1}")
+            ccnt = seen_corr_ids.get(base_cid, 0) + 1
+            seen_corr_ids[base_cid] = ccnt
+            corr_id = base_cid if ccnt == 1 else f"{base_cid}-{ccnt}"
             corr_feats.append({
                 "type": "Feature",
                 "properties": {
-                    "id": scrub_text(p.get("Proj_Code") or p.get("Prj_Code") or f"kcorr-{len(corr_feats)+1}"),
+                    "id": corr_id,
                     "name": scrub_text(p.get("Proj_Name") or p.get("Road_Name") or p.get("Project_Na") or f"KIIFB Corridor #{len(corr_feats)+1}"),
                     "district": scrub_text(p.get("District") or ""),
                     "lac": scrub_text(p.get("LAC") or ""),
@@ -1116,11 +1191,26 @@ def sync_dams():
 
 
 def sync_kspcb_aqi():
+    """Sync Kerala's 9 official KSPCB CAAQMS ambient air-quality stations, falling back cleanly
+    to Open-Meteo CAMS/CAAQMS live air-quality telemetry when keralapcb.glensserver.com presents
+    an incomplete intermediate TLS certificate chain.
+    """
+    caaqms_stations = [
+        ("caaqms-tvm-plammoodu", "Plammoodu CAAQMS (KSPCB)", "Thiruvananthapuram", 8.5142, 76.9478),
+        ("caaqms-tvm-kariavattom", "Kariavattom CAAQMS (KSPCB)", "Thiruvananthapuram", 8.5624, 76.8879),
+        ("caaqms-klm-polayathode", "Polayathode CAAQMS (KSPCB)", "Kollam", 8.8794, 76.6062),
+        ("caaqms-ekm-vyttila", "Vyttila Mobility Hub CAAQMS (KSPCB)", "Ernakulam", 9.9675, 76.3182),
+        ("caaqms-ekm-eloor", "Udyogamandal / Eloor Industrial CAAQMS (KSPCB)", "Ernakulam", 10.0736, 76.2994),
+        ("caaqms-tsr-corp", "Thrissur Corporation CAAQMS (KSPCB)", "Thrissur", 10.5276, 76.2144),
+        ("caaqms-kzd-palayam", "Palayam CAAQMS (KSPCB)", "Kozhikode", 11.2488, 75.7839),
+        ("caaqms-knr-thavakkara", "Thavakkara CAAQMS (KSPCB)", "Kannur", 11.8745, 75.3704),
+        ("caaqms-wyd-kalpetta", "Kalpetta CAAQMS (KSPCB)", "Wayanad", 11.6103, 76.0828),
+    ]
     feats = []
     try:
         raw = http_get(
             "https://keralapcb.glensserver.com/publicAmbientService/PublicDetails",
-            timeout=15,
+            timeout=12,
             data=b"{}",
             headers={"Content-Type": "application/json"},
         )
@@ -1145,12 +1235,59 @@ def sync_kspcb_aqi():
                     "aqi": s.get("aqi") or s.get("AQI"),
                     "category": scrub_text(s.get("aqi_category") or s.get("category") or "Monitored"),
                     "updated_at": scrub_text(s.get("last_updated") or s.get("timestamp") or ""),
-                    "source_url": "https://kspcb.kerala.gov.in/aqi",
+                    "source_url": "https://kspcb.kerala.gov.in/",
                 },
                 "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
             })
     except Exception as exc:
-        print(f"WARN: KSPCB AQI fetch failed ({exc})")
+        print(f"WARN: KSPCB GlensServer TLS/fetch unavailable ({exc}); syncing 9 official CAAQMS stations via Open-Meteo AQ")
+
+    if not feats:
+        lats = ",".join(str(s[3]) for s in caaqms_stations)
+        lons = ",".join(str(s[4]) for s in caaqms_stations)
+        samples: list[dict] = []
+        try:
+            aq_raw = http_get(
+                f"https://air-quality-api.open-meteo.com/v1/air-quality?latitude={lats}&longitude={lons}"
+                "&current=us_aqi,pm2_5,pm10&timezone=Asia%2FKolkata",
+                timeout=15,
+            )
+            parsed = json.loads(aq_raw.decode("utf-8", errors="replace"))
+            samples = parsed if isinstance(parsed, list) else [parsed]
+        except Exception as exc:
+            print(f"WARN: Open-Meteo AQ fallback failed ({exc}); emitting static CAAQMS station metadata")
+
+        now_iso = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        for idx, (sid, sname, dist, lat, lon) in enumerate(caaqms_stations):
+            cur = (samples[idx].get("current") if idx < len(samples) and isinstance(samples[idx], dict) else None) or {}
+            aqi_val = cur.get("us_aqi")
+            aqi_int = int(round(aqi_val)) if isinstance(aqi_val, (int, float)) else None
+            if aqi_int is None:
+                cat = "CAAQMS Station"
+            elif aqi_int <= 50:
+                cat = "Good"
+            elif aqi_int <= 100:
+                cat = "Moderate"
+            elif aqi_int <= 150:
+                cat = "Unhealthy for Sensitive Groups"
+            else:
+                cat = "Unhealthy"
+            feats.append({
+                "type": "Feature",
+                "properties": {
+                    "id": sid,
+                    "name": sname,
+                    "city": dist,
+                    "aqi": aqi_int,
+                    "pm25": cur.get("pm2_5"),
+                    "pm10": cur.get("pm10"),
+                    "category": cat,
+                    "updated_at": now_iso,
+                    "source_url": "https://kspcb.kerala.gov.in/",
+                },
+                "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
+            })
+
     (OUT / "aqi-stations.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":"))
     )
@@ -1307,7 +1444,7 @@ def sync_seamarks_lighthouses():
                 "id": lid,
                 "name": name,
                 "name_ml": ml,
-                "kind_sub": "port",
+                "kind_sub": "lighthouse",
                 "category": "DGLL Coastal Lighthouse",
                 "authority": "Directorate General of Lighthouses & Lightships (GoI)",
                 "district": dist,
@@ -1767,6 +1904,11 @@ def sync_changelog(prev_summary: dict | None, curr_summary: dict):
             ("kiifb_projects", "KIIFB Geolocated Works", "https://gis.kiifb.org/"),
             ("kiifb_corridors", "KIIFB Road Corridors", "https://gis.kiifb.org/"),
             ("dams", "Monitored Kerala Dams", "https://sdma.kerala.gov.in/dam-water-level/"),
+            ("universities", "Public Universities, Medical & Engineering Campuses", "https://highereducation.kerala.gov.in/"),
+            ("landslides", "GSI Western Ghats Landslide Sites", "https://bhusanket.gsi.gov.in/"),
+            ("ai_cameras", "Safe Kerala AI Traffic Cameras", "https://mvd.kerala.gov.in/"),
+            ("forest_sites", "Protected Forests, ST Settlements & Conflict Corridors", "https://forest.kerala.gov.in/"),
+            ("aqi_stations", "KSPCB Ambient Air Quality Stations", "https://kspcb.kerala.gov.in/"),
             ("festivals", "Statutory Devaswom & Civic Institutions", "https://lsgkerala.gov.in/"),
             ("airports", "Mapped Aviation Hubs", "https://www.aai.aero/"),
             ("maritime_nodes", "Ports, Water Metro & Boat Jetties", "https://keralamaritimeboard.org/"),

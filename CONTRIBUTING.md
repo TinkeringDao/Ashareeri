@@ -76,7 +76,7 @@ git checkout -b feat/your-concise-topic
 # 2. Sync public Kerala datasets into apps/web/public/data/ (gitignored)
 python3 scripts/sync_phase1_data.py
 
-# 3. Run the compliance guardrail test suite (15 seam tests + ledger check)
+# 3. Run the compliance guardrail test suite (18+ seam tests + ledger check)
 npm --prefix packages/compliance ci
 npm --prefix packages/compliance run typecheck
 npm --prefix packages/compliance test

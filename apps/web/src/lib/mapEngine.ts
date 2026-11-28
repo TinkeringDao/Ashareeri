@@ -134,7 +134,6 @@ export class AshareeriMapEngine {
   private callbacks: MapEngineCallbacks;
   private focusPoint: { lon: number; lat: number; label: string } | null = null;
   private pulseRaf: number | null = null;
-  private radarTimer: number | null = null;
   private flightsTimer: number | null = null;
   private weatherCanvas: HTMLCanvasElement | null = null;
   private weatherRaf: number | null = null;
@@ -158,7 +157,6 @@ export class AshareeriMapEngine {
     windDirDeg: number;
   }> = [];
   private weatherParticles: Array<{ x: number; y: number; age: number; maxAge: number }> = [];
-  private radarFrames: string[] = [];
   private liveStats: LiveOsintStats = {
     flightsCount: null,
     flightsSource: null,
@@ -190,11 +188,21 @@ export class AshareeriMapEngine {
       pitch: 0,
       bearing: 0,
       maxPitch: 70,
-      attributionControl: { compact: true },
+      attributionControl: false,
     });
 
     this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+
+    this.map.once("load", () => {
+      if (this.destroyed || typeof window === "undefined") return;
+      if (window.innerWidth < 1440) {
+        const attrib = cfg.container.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show");
+        attrib?.classList.remove("maplibregl-compact-show");
+        attrib?.removeAttribute("open");
+      }
+    });
 
     this.map.on("style.load", () => {
       if (this.destroyed) return;
@@ -660,7 +668,17 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.nilaavu ? "visible" : "none" },
         paint: {
           "fill-color": this.nilaavuFillExpression(),
-          "fill-opacity": isDark ? 0.38 : 0.34,
+          "fill-opacity": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            6.5,
+            isDark ? 0.16 : 0.14,
+            9.5,
+            isDark ? 0.28 : 0.25,
+            12,
+            isDark ? 0.38 : 0.34,
+          ],
         },
       });
     }
@@ -672,9 +690,19 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.lsgi || this.visibleLayers.nilaavu ? "visible" : "none" },
         paint: {
           "line-color": isDark ? "#5ee2e8" : "#0b5d63",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.9, 11, 1.85, 15, 2.6],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.42, 9.5, 1.15, 13, 2.2, 15, 2.6],
           "line-dasharray": [4, 2],
-          "line-opacity": isDark ? 0.82 : 0.78,
+          "line-opacity": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            6.5,
+            isDark ? 0.18 : 0.16,
+            8.5,
+            isDark ? 0.44 : 0.4,
+            11.5,
+            isDark ? 0.82 : 0.78,
+          ],
         },
       });
     }
@@ -691,7 +719,7 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.taluks ? "visible" : "none" },
         paint: {
           "fill-color": isDark ? "#284c66" : "#154c8a",
-          "fill-opacity": 0.05,
+          "fill-opacity": 0.04,
         },
       });
     }
@@ -703,8 +731,8 @@ export class AshareeriMapEngine {
         layout: { visibility: this.visibleLayers.taluks ? "visible" : "none" },
         paint: {
           "line-color": isDark ? "#74b9ff" : "#154c8a",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.1, 11, 2.2],
-          "line-opacity": 0.72,
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.85, 11, 2.1],
+          "line-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.42, 10, 0.72],
         },
       });
     }
@@ -849,6 +877,8 @@ export class AshareeriMapEngine {
             "case",
             ["in", "Return", ["coalesce", ["get", "status_raw"], ""]],
             "icon-kiifb-stalled",
+            ["in", "Complete", ["coalesce", ["get", "status_raw"], ""]],
+            "icon-kiifb-completed",
             ["==", ["get", "sector"], "school"],
             "icon-kiifb-school",
             ["==", ["get", "sector"], "hospital"],
@@ -917,7 +947,7 @@ export class AshareeriMapEngine {
       });
     }
 
-    // 6b. Kerala Universities & Premier Campuses (21 verified campuses)
+    // 6b. Kerala Public Universities, INIs, Govt Medical & Engineering Campuses (50 verified campuses)
     if (!this.map.getSource("universities")) {
       this.map.addSource("universities", { type: "geojson", data: "/data/universities.geojson" });
     }
@@ -929,13 +959,13 @@ export class AshareeriMapEngine {
         layout: {
           visibility: this.visibleLayers.universities ? "visible" : "none",
           "icon-image": "icon-university",
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.48, 11, 0.84],
-          "icon-allow-overlap": true,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.44, 11, 0.84],
+          "icon-allow-overlap": ["step", ["zoom"], false, 8.5, true],
         },
       });
     }
 
-    // 6c. Kerala Pooram, Fireworks & Cultural Festivals (12 animated spark beacons)
+    // 6c. Statutory Devaswom Boards & Government Civic Institutions (10 verified records)
     if (!this.map.getSource("festivals")) {
       this.map.addSource("festivals", { type: "geojson", data: "/data/festivals.geojson" });
     }
@@ -983,8 +1013,8 @@ export class AshareeriMapEngine {
         layout: {
           visibility: this.visibleLayers.landslides ? "visible" : "none",
           "icon-image": "icon-landslide",
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.48, 12, 0.84],
-          "icon-allow-overlap": true,
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.44, 12, 0.84],
+          "icon-allow-overlap": ["step", ["zoom"], false, 10, true],
         },
       });
     }
@@ -1285,7 +1315,9 @@ export class AshareeriMapEngine {
       this.map.setLayoutProperty("live-flights-symbol", "visibility", "visible");
     }
     await this.fetchAndRenderFlights();
+    if (this.destroyed || !this.visibleLayers["live-flights"]) return;
     this.flightsTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void this.fetchAndRenderFlights();
     }, 15_000);
   }
@@ -1294,13 +1326,6 @@ export class AshareeriMapEngine {
     this.stopFlightsLoop();
     if (this.map.getLayer("live-flights-symbol")) {
       this.map.setLayoutProperty("live-flights-symbol", "visibility", "none");
-    }
-  }
-
-  private stopRadarLoop() {
-    if (this.radarTimer !== null) {
-      window.clearInterval(this.radarTimer);
-      this.radarTimer = null;
     }
   }
 
@@ -1476,8 +1501,6 @@ export class AshareeriMapEngine {
   }
 
   private async enableRainRadar() {
-    this.stopRadarLoop();
-
     // Live 14-District Kerala Weather & Multi-Model Rainfall Ensemble (ECMWF + GFS + ICON + METAR) + Wind Animation
     // Note: RainViewer lacks IMD Kochi/Thiruvananthapuram Doppler coverage over Kerala (producing empty tiles over Kerala
     // and isolated blotches in Tamil Nadu), so live IMD DWR radar scans are proxied cleanly inside the district Weather Dossier.
@@ -1505,7 +1528,14 @@ export class AshareeriMapEngine {
           windDirDeg?: number;
         }>;
       };
-      if (!this.destroyed && this.visibleLayers["rain-radar"] && wxData.available && Array.isArray(wxData.districts) && wxData.districts.length > 0) {
+      if (
+        !this.destroyed &&
+        this.map.isStyleLoaded() &&
+        this.visibleLayers["rain-radar"] &&
+        wxData.available &&
+        Array.isArray(wxData.districts) &&
+        wxData.districts.length > 0
+      ) {
         this.weatherStations = wxData.districts.map((d) => ({
           ...d,
           windDirDeg: typeof d.windDirDeg === "number" ? d.windDirDeg : 250,
@@ -1635,7 +1665,6 @@ export class AshareeriMapEngine {
   }
 
   private disableRainRadar() {
-    this.stopRadarLoop();
     this.stopWeatherAnimation();
     if (this.map.getLayer("kerala-weather-rain-halo")) {
       this.map.setLayoutProperty("kerala-weather-rain-halo", "visibility", "none");
@@ -1643,12 +1672,6 @@ export class AshareeriMapEngine {
     if (this.map.getLayer("kerala-weather-pills")) {
       this.map.setLayoutProperty("kerala-weather-pills", "visibility", "none");
     }
-    this.radarFrames.forEach((_, idx) => {
-      const lyrId = `rain-radar-layer-${idx}`;
-      if (this.map.getLayer(lyrId)) {
-        this.map.setLayoutProperty(lyrId, "visibility", "none");
-      }
-    });
   }
 
   private stopPulse() {
@@ -1847,17 +1870,22 @@ export class AshareeriMapEngine {
           lat,
         });
       } else if (top.layer.id === "maritime-symbol" || top.layer.id === "seamarks-lighthouses") {
+        const isLighthouse = top.layer.id === "seamarks-lighthouses" || p.kind_sub === "lighthouse";
         this.callbacks.onSelect({
           kind: "maritime",
           id: String(p.id ?? ""),
-          name: String(p.name ?? "Kerala Maritime Hub"),
+          name: String(p.name ?? (isLighthouse ? "DGLL Lighthouse" : "Kerala Maritime Hub")),
           nameMl: String(p.name_ml ?? ""),
-          subKind: (p.kind_sub as "port" | "harbour" | "water-metro" | "jetty") ?? "jetty",
-          category: String(p.category ?? "Maritime"),
-          authority: String(p.authority ?? "Kerala Maritime Board"),
+          subKind: isLighthouse
+            ? "lighthouse"
+            : ((p.kind_sub as "port" | "harbour" | "water-metro" | "jetty") ?? "jetty"),
+          category: String(p.category ?? (isLighthouse ? "DGLL Coastal Lighthouse" : "Maritime")),
+          authority: String(
+            p.authority ?? (isLighthouse ? "Directorate General of Lighthouses & Lightships (GoI)" : "Kerala Maritime Board"),
+          ),
           district: String(p.district ?? ""),
           notes: String(p.notes ?? ""),
-          sourceUrl: String(p.source_url ?? "https://keralamaritimeboard.org/"),
+          sourceUrl: String(p.source_url ?? (isLighthouse ? "https://www.dgll.nic.in/" : "https://keralamaritimeboard.org/")),
           lon,
           lat,
         });
@@ -2206,7 +2234,6 @@ export class AshareeriMapEngine {
   public destroy() {
     this.destroyed = true;
     this.stopPulse();
-    this.stopRadarLoop();
     this.stopWeatherAnimation();
     this.stopFlightsLoop();
     if (this.weatherCanvas) {

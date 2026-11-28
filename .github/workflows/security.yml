@@ -80,10 +80,16 @@ jobs:
             exit 1
           fi
 
-          # 3. Hijacked & retired domain denylist check (all 11 denylisted domains)
-          if git grep -nI -E -e '(openbudgetsindia\.org|indiabullsmf\.com|localbodydata\.com|kiifb\.kerala\.gov\.in|go\.kerala\.gov\.in|egazette\.kerala\.gov\.in|progressreport\.kerala\.gov\.in|keralamfirst\.kerala\.gov\.in|xvfcgrant\.in|hckerala\.nic\.in|keralasic\.gov\.in)' -- \
+          # 3. Hijacked & retired domain denylist check (all 21 denylisted domains)
+          if git grep -nI -E -e '(openbudgetsindia\.org|indiabullsmf\.com|localbodydata\.com|kiifb\.kerala\.gov\.in|go\.kerala\.gov\.in|egazette\.kerala\.gov\.in|progressreport\.kerala\.gov\.in|keralamfirst\.kerala\.gov\.in|sankhya\.lsgkerala\.gov\.in|saankhya\.lsgkerala\.gov\.in|xvfcgrant\.in|audit\.kerala\.gov\.in|localfund\.kerala\.gov\.in|ild\.lsgkerala\.gov\.in|sevana\.lsgkerala\.gov\.in|hckerala\.nic\.in|keralasic\.gov\.in|gis\.smartcitytvm\.in|csml\.co\.in|missionantyodaya\.nic\.in|ombudsmanlsgd\.kerala\.gov\.in)' -- \
             ':(exclude).github/workflows/security.yml' ':(exclude)packages/compliance/**' ':(exclude)docs/DATA_SOURCES.md' ':(exclude)scripts/triage_public_report.py' ':(exclude)scripts/test_triage_public_report.py'; then
             echo "ERROR: Hijacked or denylisted domain reference detected outside compliance denylist." >&2
+            exit 1
+          fi
+
+          # 3b. Cloudflare _headers single-source parity check
+          if ! cmp -s config/cloudflare/_headers apps/web/public/_headers; then
+            echo "ERROR: config/cloudflare/_headers and apps/web/public/_headers have drifted out of sync." >&2
             exit 1
           fi
 

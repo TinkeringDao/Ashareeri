@@ -1,18 +1,15 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import { computeDistrictWeatherConsensus, type OpenMeteoModelSample } from "../../packages/compliance/src/index";
-
-const PII_PHONE_RE = /(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)/g;
-const PII_EMAIL_RE = /[A-Za-z0-9._%+-]+@(?:gmail|yahoo|hotmail|outlook|rediffmail)\.[A-Za-z]{2,}/gi;
+import {
+  computeDistrictWeatherConsensus,
+  handleKeralaPwdRequest,
+  scrubNullableField,
+  type OpenMeteoModelSample,
+} from "../../packages/compliance/src/index";
 
 function scrubPersonalContact(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  const text = String(value)
-    .replace(PII_PHONE_RE, "[REDACTED]")
-    .replace(PII_EMAIL_RE, "[REDACTED]")
-    .trim();
-  return text.length > 0 ? text : null;
+  return scrubNullableField(value);
 }
 
 /**
@@ -336,12 +333,12 @@ function keralaPwdProxyPlugin(): Plugin {
             const [wxResp, aqResp] = await Promise.all([
               fetch(wxUrl, {
                 headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-                redirect: "error",
+                redirect: "manual",
                 signal: AbortSignal.timeout(6000),
               }),
               fetch(aqUrl, {
                 headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-                redirect: "error",
+                redirect: "manual",
                 signal: AbortSignal.timeout(6000),
               }),
             ]);
@@ -362,8 +359,8 @@ function keralaPwdProxyPlugin(): Plugin {
               : [];
             const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
             const hourIdx = Math.min(istHour, Math.max(0, soilMoist.length - 1));
-            const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 12));
-            const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 12));
+            const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 6));
+            const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 6));
             const maxRainProb6h = nextProbs.length > 0 ? Math.max(...nextProbs) : null;
             const totalRain6h = nextRains.length > 0 ? Number(nextRains.reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
 
@@ -421,7 +418,7 @@ function keralaPwdProxyPlugin(): Plugin {
           try {
             const resp = await fetch("https://api.rainviewer.com/public/weather-maps.json", {
               headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "error",
+              redirect: "manual",
               signal: AbortSignal.timeout(6000),
             });
             if (!resp.ok) {
@@ -562,7 +559,7 @@ function keralaPwdProxyPlugin(): Plugin {
           try {
             const resp = await fetch(upstream, {
               headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "error",
+              redirect: "manual",
               signal: AbortSignal.timeout(8000),
             });
             if (!resp.ok) {
@@ -618,7 +615,7 @@ function keralaPwdProxyPlugin(): Plugin {
           try {
             const resp = await fetch("https://api.adsb.lol/v2/point/10.35/76.35/250", {
               headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)", Accept: "application/json" },
-              redirect: "error",
+              redirect: "manual",
               signal: AbortSignal.timeout(6500),
             });
             if (resp.ok) {
@@ -660,7 +657,7 @@ function keralaPwdProxyPlugin(): Plugin {
                 "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
                 {
                   headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)", Accept: "application/json" },
-                  redirect: "error",
+                  redirect: "manual",
                   signal: AbortSignal.timeout(6500),
                 },
               );
@@ -734,7 +731,7 @@ function keralaPwdProxyPlugin(): Plugin {
           try {
             const resp = await fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`, {
               headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "error",
+              redirect: "manual",
               signal: AbortSignal.timeout(5000),
             });
             if (!resp.ok) {
@@ -858,7 +855,7 @@ function keralaPwdProxyPlugin(): Plugin {
                 `https://opensky-network.org/api/flights/${kind}?airport=${icao}&begin=${beginSec}&end=${nowSec}`,
                 {
                   headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)", Accept: "application/json" },
-                  redirect: "error",
+                  redirect: "manual",
                   signal: AbortSignal.timeout(7000),
                 },
               );
@@ -927,7 +924,7 @@ function keralaPwdProxyPlugin(): Plugin {
               `&current=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,sea_surface_temperature,ocean_current_velocity,ocean_current_direction`;
             const resp = await fetch(mUrl, {
               headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "error",
+              redirect: "manual",
               signal: AbortSignal.timeout(6000),
             });
             if (!resp.ok) {
@@ -965,99 +962,32 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // 1. Pinned Kerala PWD iROADS Mapbox Vector Tiles (8,921 road sections / 31,296 km)
-        const mvtMatch = url.match(/^\/api\/pwd\/mvt\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.mvt(?:\?.*)?$/);
-        if (mvtMatch) {
-          const [, z, x, y] = mvtMatch;
-          const upstream = `https://pwdrmms.kerala.gov.in/citizen/kstp-network-sections/${z}/${x}/${y}.mvt`;
-          try {
-            const resp = await fetch(upstream, {
-              headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "error",
-              signal: AbortSignal.timeout(8000),
-            });
-            if (resp.status === 204 || resp.status === 404) {
-              res.statusCode = 204;
-              res.end();
-              return;
-            }
-            if (!resp.ok) {
-              res.statusCode = 502;
-              res.end();
-              return;
-            }
-            const buf = Buffer.from(await resp.arrayBuffer());
-            if (buf.byteLength > 2 * 1024 * 1024) {
-              res.statusCode = 502;
-              res.end();
-              return;
-            }
-            res.statusCode = 200;
-            res.setHeader("Content-Type", "application/vnd.mapbox-vector-tile");
-            res.setHeader("Cache-Control", "public, max-age=86400");
+        // 1 & 2. Pinned Kerala PWD iROADS MVT tiles & per-road DLP lookup via @ashareeri/compliance
+        if (url.startsWith("/api/pwd/")) {
+          const parsed = new URL(url, "http://127.0.0.1");
+          const pwdRes = await handleKeralaPwdRequest(parsed.pathname);
+          if (pwdRes) {
+            res.statusCode = pwdRes.status;
+            pwdRes.headers.forEach((val, key) => res.setHeader(key, val));
+            const buf = Buffer.from(await pwdRes.arrayBuffer());
             res.end(buf);
-            return;
-          } catch {
-            res.statusCode = 504;
-            res.end();
             return;
           }
         }
 
-        // 2. Pinned Kerala PWD Per-Road DLP Accountability Lookup (strictly numeric section ID)
-        const dlpMatch = url.match(/^\/api\/pwd\/dlp\/(\d{1,10})(?:\?.*)?$/);
-        if (dlpMatch) {
-          const sectionId = dlpMatch[1];
-          const upstream = `https://apipwdrmms.kerala.gov.in/identity/api/v1/shared-data/network-sections/${sectionId}/defect-liability-period-details?unit=KM`;
-          try {
-            const resp = await fetch(upstream, {
-              headers: {
-                "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)",
-                "shared-public-key": "kstp-citizen-portal",
-                TenantId: "kstp",
-                Accept: "application/json",
-              },
-              redirect: "error",
-              signal: AbortSignal.timeout(8000),
-            });
-            if (!resp.ok) {
-              res.statusCode = 200;
-              res.setHeader("Content-Type", "application/json");
-              res.end(JSON.stringify({ available: false, sectionId, sourceUrl: "https://pwdrmms.kerala.gov.in/citizen/" }));
-              return;
-            }
-            const raw = (await resp.json()) as Record<string, unknown>;
-            const data = (raw.data ?? raw) as Record<string, unknown>;
-            // Strict DPDP Act 2023 allowlist — strip personal mobile numbers & personal emails
-            const clean = {
-              available: true,
-              sectionId,
-              roadName: scrubPersonalContact(data.roadName ?? data.sectionName),
-              division: scrubPersonalContact(data.divisionName ?? data.division),
-              subDivision: scrubPersonalContact(data.subDivisionName ?? data.subDivision),
-              sectionOffice: scrubPersonalContact(data.sectionOfficeName ?? data.section),
-              contractor: scrubPersonalContact(data.contractorName ?? data.nameOfContractor),
-              workDescription: scrubPersonalContact(data.workName ?? data.nameOfWork ?? data.description),
-              dlpStartDate: scrubPersonalContact(data.dlpStartDate ?? data.workCompletionDate),
-              dlpEndDate: scrubPersonalContact(data.dlpEndDate ?? data.dlpExpiryDate),
-              officeEmail:
-                typeof data.officeEmail === "string" && data.officeEmail.endsWith(".gov.in")
-                  ? data.officeEmail
-                  : null,
-              sourceUrl: "https://pwdrmms.kerala.gov.in/citizen/",
-              retrievedAt: new Date().toISOString(),
-            };
-            res.statusCode = 200;
-            res.setHeader("Content-Type", "application/json");
-            res.setHeader("Cache-Control", "public, max-age=3600");
-            res.end(JSON.stringify(clean));
-            return;
-          } catch {
-            res.statusCode = 200;
-            res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify({ available: false, sectionId, sourceUrl: "https://pwdrmms.kerala.gov.in/citizen/" }));
-            return;
-          }
+        if (url.startsWith("/api/health")) {
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-store");
+          res.end(
+            JSON.stringify({
+              status: "ok",
+              service: "ashareeri-dev",
+              checked_at: new Date().toISOString(),
+              privacy: "zero-cookies,zero-client-beacons,zero-pii-logs",
+            }),
+          );
+          return;
         }
 
         next();

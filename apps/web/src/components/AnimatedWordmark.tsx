@@ -232,10 +232,11 @@ function easeInOutCubic(x: number): number {
 interface AnimatedWordmarkProps {
   height?: number;
   durationMs?: number;
+  lang?: "en" | "ml";
   className?: string;
 }
 
-export function AnimatedWordmark({ height = 88, durationMs = 2000, className = "" }: AnimatedWordmarkProps) {
+export function AnimatedWordmark({ height = 88, durationMs = 2000, lang = "en", className = "" }: AnimatedWordmarkProps) {
   const highlightRefs = useRef<(SVGPathElement | null)[]>([]);
   const fillRefs = useRef<(SVGPathElement | null)[]>([]);
   const originRef = useRef<SVGCircleElement | null>(null);
@@ -325,8 +326,8 @@ export function AnimatedWordmark({ height = 88, durationMs = 2000, className = "
     <button
       type="button"
       onClick={play}
-      title="ashareeri — click to replay pop-art calligraphy"
-      aria-label="ashareeri — replay pop-art wordmark animation"
+      title={lang === "ml" ? "അശരീരി — ആനിമേഷൻ വീണ്ടും കാണാൻ ക്ലിക്ക് ചെയ്യുക" : "ashareeri — click to replay pop-art calligraphy"}
+      aria-label={lang === "ml" ? "അശരീരി — ലോഗോ ആനിമേഷൻ വീണ്ടും പ്രവർത്തിപ്പിക്കുക" : "ashareeri — replay pop-art wordmark animation"}
       className={`group pop-wordmark inline-flex items-center bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent-primary)] ${className}`}
     >
       <svg

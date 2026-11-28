@@ -34,59 +34,145 @@ import type {
   WardIndexRow,
 } from "./lib/types";
 
-// Curated zero-clutter default (5 clean high-signal layers ON; PWD roads, LSGI cobweb & dense point clouds OFF until toggled)
-const INITIAL_LAYERS: Record<LayerId, boolean> = {
+// Launch with 19 of 21 civic layers active so first-time visitors immediately see Kerala's rich public map;
+// only the two dense statewide road-polyline overlays stay off until toggled, and user choices persist locally.
+export const INITIAL_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": true,
   airports: true,
-  maritime: false,
-  seamarks: false,
-  ksrtc: false,
-  lsgi: false,
-  taluks: false,
-  nilaavu: false,
+  maritime: true,
+  seamarks: true,
+  ksrtc: true,
+  lsgi: true,
+  taluks: true,
+  nilaavu: true,
   "pwd-roads": false,
   "nhai-highways": true,
   "kiifb-corridors": false,
-  "kiifb-projects": false,
-  "public-industry": false,
-  universities: false,
-  ecology: false,
-  forests: false,
-  festivals: false,
-  "ai-cameras": false,
+  "kiifb-projects": true,
+  "public-industry": true,
+  universities: true,
+  ecology: true,
+  forests: true,
+  festivals: true,
+  "ai-cameras": true,
   dams: true,
-  landslides: false,
+  landslides: true,
 };
 
+export const VISIBLE_LAYERS_STORAGE_KEY = "ashareeri.visibleLayers.v2";
+
+export function loadInitialVisibleLayers(
+  storage?: Pick<Storage, "getItem"> | null,
+): Record<LayerId, boolean> {
+  const base: Record<LayerId, boolean> = { ...INITIAL_LAYERS };
+  const target =
+    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  if (!target) return base;
+  try {
+    const raw = target.getItem(VISIBLE_LAYERS_STORAGE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return base;
+    for (const key of Object.keys(INITIAL_LAYERS) as LayerId[]) {
+      if (typeof parsed[key] === "boolean") {
+        base[key] = parsed[key];
+      }
+    }
+  } catch {
+    // Ignore blocked or malformed localStorage
+  }
+  return base;
+}
+
+export function persistVisibleLayers(
+  layers: Record<LayerId, boolean>,
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
+  resetToDefault = false,
+): void {
+  const target =
+    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  if (!target) return;
+  try {
+    if (resetToDefault) {
+      target.removeItem(VISIBLE_LAYERS_STORAGE_KEY);
+    } else {
+      target.setItem(VISIBLE_LAYERS_STORAGE_KEY, JSON.stringify(layers));
+    }
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
 type PointFC = {
-  features: Array<{ properties: Record<string, unknown>; geometry: { coordinates: [number, number] } }>;
+  features: Array<{ properties: Record<string, unknown>; geometry: { type?: string; coordinates: [number, number] } }>;
 };
 
 type LineFC = {
-  features: Array<{ properties: Record<string, unknown>; geometry: { coordinates: Array<[number, number]> } }>;
+  features: Array<{ properties: Record<string, unknown>; geometry: { type?: string; coordinates: unknown } }>;
 };
+
+function firstLonLatFromGeometry(coords: unknown): [number, number] | null {
+  if (!Array.isArray(coords) || coords.length === 0) return null;
+  if (typeof coords[0] === "number" && typeof coords[1] === "number") {
+    return [coords[0], coords[1]];
+  }
+  const mid = coords[Math.floor(coords.length / 2)] ?? coords[0];
+  return firstLonLatFromGeometry(mid);
+}
 
 export function App() {
   const mapHostRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<AshareeriMapEngine | null>(null);
+  const reverseAbortRef = useRef<AbortController | null>(null);
 
   const [theme, setTheme] = useState<ThemeMode>("daylight");
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
   const [terrain, setTerrain] = useState(false);
   const [lang, setLang] = useState<Language>("en");
+  const [layersOpen, setLayersOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 900 : true,
+  );
   const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | null>(null);
-  const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(INITIAL_LAYERS);
+  const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
+    loadInitialVisibleLayers(),
+  );
+  const layersOpenRef = useRef(layersOpen);
+  layersOpenRef.current = layersOpen;
+  const visibleLayersRef = useRef(visibleLayers);
+  visibleLayersRef.current = visibleLayers;
+
   const almanacOpen = rightSheet === "almanac";
   const aboutOpen = rightSheet === "about";
   const narangamittayiOpen = rightSheet === "narangamittayi";
+  const collapseLayersOnCompact = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 900) {
+      layersOpenRef.current = false;
+      setLayersOpen(false);
+    }
+  };
+  const handleSetLayersOpen = useCallback((nextOrUpdater: boolean | ((prev: boolean) => boolean)) => {
+    const next =
+      typeof nextOrUpdater === "function" ? nextOrUpdater(layersOpenRef.current) : nextOrUpdater;
+    layersOpenRef.current = next;
+    setLayersOpen(next);
+    if (next && typeof window !== "undefined" && window.innerWidth < 900) {
+      reverseAbortRef.current?.abort();
+      setRightSheet(null);
+      setSelected(null);
+      engineRef.current?.clearFocusMarker();
+    }
+  }, []);
   const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi") => {
-    setRightSheet((cur) => {
-      const next = cur === target ? null : target;
-      if (next !== null) setSelected(null);
-      return next;
-    });
+    reverseAbortRef.current?.abort();
+    const next = rightSheet === target ? null : target;
+    setRightSheet(next);
+    if (next !== null) {
+      setSelected(null);
+      engineRef.current?.clearFocusMarker();
+      collapseLayersOnCompact();
+    }
   };
 
   const [summary, setSummary] = useState<StateSummary | null>(null);
@@ -109,12 +195,20 @@ export function App() {
   const hasRightDrawer = Boolean(selected || rightSheet !== null);
   const tacticalStyleLabel =
     basemap === "satellite"
-      ? "HYBRID SAT"
+      ? lang === "ml"
+        ? "ഹൈബ്രിഡ് ഉപഗ്രഹം"
+        : "HYBRID SAT"
       : terrain
-        ? "3D TERRAIN"
+        ? lang === "ml"
+          ? "3D ഭൂപ്രകൃതി"
+          : "3D TERRAIN"
         : globe
-          ? "3D GLOBE"
-          : "OSINT DARK";
+          ? lang === "ml"
+            ? "3D ഭൂഗോളം"
+            : "3D GLOBE"
+          : lang === "ml"
+            ? "ടാക്ടിക്കൽ ഡാർക്ക്"
+            : "OSINT DARK";
   const issueTelemetry = useMemo(() => {
     const allKeys = Object.keys(visibleLayers) as LayerId[];
     const active = allKeys.filter((k) => visibleLayers[k]);
@@ -140,10 +234,33 @@ export function App() {
   }, [theme]);
 
   useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  useEffect(() => {
     if (selected) {
       setRightSheet(null);
+      if (typeof window !== "undefined" && window.innerWidth < 900) {
+        setLayersOpen(false);
+      }
     }
   }, [selected]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (rightSheet !== null) {
+        setRightSheet(null);
+      } else if (selected !== null) {
+        setSelected(null);
+        engineRef.current?.clearFocusMarker();
+      } else if (layersOpen && typeof window !== "undefined" && window.innerWidth < 900) {
+        setLayersOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [layersOpen, rightSheet, selected]);
 
   // Load verified Kerala public-data manifests & build instant 25,000+ record phonetic search index
   useEffect(() => {
@@ -161,6 +278,7 @@ export function App() {
       safeJson<WardIndexRow[]>("/data/wards-index.json", []),
       safeJson<PointFC>("/data/airports.geojson", { features: [] }),
       safeJson<PointFC>("/data/maritime.geojson", { features: [] }),
+      safeJson<LineFC>("/data/seamarks-kerala.geojson", { features: [] }),
       safeJson<PointFC>("/data/ksrtc-hubs.geojson", { features: [] }),
       safeJson<PointFC>("/data/public-industry.geojson", { features: [] }),
       safeJson<LineFC>("/data/nhai-highways.geojson", { features: [] }),
@@ -172,10 +290,12 @@ export function App() {
       ),
       safeJson<PointFC>("/data/festivals.geojson", { features: [] }),
       safeJson<PointFC>("/data/kiifb-projects.geojson", { features: [] }),
+      safeJson<LineFC>("/data/kiifb-corridors.geojson", { features: [] }),
       safeJson<PointFC>("/data/ai-cameras.geojson", { features: [] }),
       safeJson<PointFC>("/data/dams.geojson", { features: [] }),
+      safeJson<PointFC>("/data/landslides.geojson", { features: [] }),
     ])
-      .then(([sum, changes, lsgis, taluks, wards, airports, maritime, ksrtcHubs, pubInd, nhai, univs, eco, forests, fests, kiifb, cams, dams]) => {
+      .then(([sum, changes, lsgis, taluks, wards, airports, maritime, seamarks, ksrtcHubs, pubInd, nhai, univs, eco, forests, fests, kiifb, kiifbCorridors, cams, dams, landslides]) => {
         if (!active) return;
         setSummary(sum);
         setChangelog(changes);
@@ -281,10 +401,14 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const iataRaw = String(p.iata ?? "");
+          const hasValidIata = /^[A-Z]{3}$/.test(iataRaw);
           pushHit({
             id: String(p.id ?? ""),
-            title: `${String(p.name ?? "")} (${String(p.iata ?? "")})`,
+            title: hasValidIata ? `${String(p.name ?? "")} (${iataRaw})` : String(p.name ?? ""),
+            titleMl: mlClean ? (hasValidIata ? `${mlClean} (${iataRaw})` : mlClean) : String(p.name ?? ""),
             subtitle: `${String(p.category ?? "Airport")}, ${String(p.district ?? "")}`,
+            subtitleMl: `വിമാനത്താവളം · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "airport",
             lon,
             lat,
@@ -294,7 +418,7 @@ export function App() {
               id: String(p.id ?? ""),
               name: String(p.name ?? "Kerala Airport"),
               nameMl: mlClean,
-              iata: String(p.iata ?? ""),
+              iata: iataRaw,
               icao: String(p.icao ?? ""),
               category: String(p.category ?? "Airport"),
               district: String(p.district ?? ""),
@@ -310,10 +434,13 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const subKind = (p.kind_sub as "port" | "harbour" | "water-metro" | "jetty" | "lighthouse") ?? "jetty";
           pushHit({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
             subtitle: `${String(p.category ?? "Maritime")}, ${String(p.district ?? "")}`,
+            subtitleMl: `${subKind === "water-metro" ? "വാട്ടർ മെട്രോ" : subKind === "jetty" ? "ബോട്ട് ജെട്ടി" : subKind === "harbour" ? "മത്സ്യബന്ധന തുറമുഖം" : "തുറമുഖം"} · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "maritime",
             lon,
             lat,
@@ -323,12 +450,44 @@ export function App() {
               id: String(p.id ?? ""),
               name: String(p.name ?? "Maritime Hub"),
               nameMl: mlClean,
-              subKind: (p.kind_sub as "port" | "harbour" | "water-metro" | "jetty") ?? "jetty",
+              subKind,
               category: String(p.category ?? "Maritime"),
               authority: String(p.authority ?? "Kerala Maritime Board"),
               district: String(p.district ?? ""),
               notes: String(p.notes ?? ""),
               sourceUrl: String(p.source_url ?? "https://keralamaritimeboard.org/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
+        for (const f of seamarks.features) {
+          if (f.geometry.type !== "Point" || !Array.isArray(f.geometry.coordinates)) continue;
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates as [number, number];
+          const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          pushHit({
+            id: String(p.id ?? ""),
+            title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
+            subtitle: `${String(p.category ?? "DGLL Coastal Lighthouse")}, ${String(p.district ?? "")}`,
+            subtitleMl: `ലൈറ്റ്ഹൗസ് (DGLL) · ${formatDistrictMl(String(p.district ?? ""))}`,
+            kind: "maritime",
+            lon,
+            lat,
+            zoom: 14.2,
+            payload: {
+              kind: "maritime",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "Kerala Lighthouse"),
+              nameMl: mlClean,
+              subKind: "lighthouse",
+              category: String(p.category ?? "DGLL Coastal Lighthouse"),
+              authority: String(p.authority ?? "Directorate General of Lighthouses & Lightships (GoI)"),
+              district: String(p.district ?? ""),
+              notes: String(p.notes ?? ""),
+              sourceUrl: String(p.source_url ?? "https://www.dgll.nic.in/"),
               lon,
               lat,
             },
@@ -342,7 +501,9 @@ export function App() {
           pushHit({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
             subtitle: `KSRTC Bus Terminal, ${String(p.district ?? "")}`,
+            subtitleMl: `KSRTC ബസ് ടെർമിനൽ · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "ksrtc",
             lon,
             lat,
@@ -367,10 +528,13 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const subKind = (p.kind_sub as "waste" | "psu-factory" | "industrial-park" | "solar-farm") ?? "psu-factory";
           pushHit({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
             subtitle: `${String(p.category ?? "Public Facility")}, ${String(p.district ?? "")}`,
+            subtitleMl: `${subKind === "solar-farm" ? "പൊതു സോളാർ പാർക്ക്" : subKind === "waste" ? "മാലിന്യ സംസ്കരണം" : subKind === "industrial-park" ? "പൊതു വ്യവസായ പാർക്ക്" : "പൊതുമേഖലാ സ്ഥാപനം"} · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "public-industry",
             lon,
             lat,
@@ -380,7 +544,7 @@ export function App() {
               id: String(p.id ?? ""),
               name: String(p.name ?? "Public Facility"),
               nameMl: mlClean,
-              subKind: (p.kind_sub as "waste" | "psu-factory" | "industrial-park" | "solar-farm") ?? "psu-factory",
+              subKind,
               category: String(p.category ?? "Public Facility"),
               authority: String(p.authority ?? "Government of Kerala"),
               district: String(p.district ?? ""),
@@ -394,13 +558,14 @@ export function App() {
 
         for (const f of nhai.features) {
           const p = f.properties;
-          const pts = f.geometry.coordinates;
-          const mid = pts[Math.floor(pts.length / 2)] ?? [76.27, 10.45];
+          const mid = firstLonLatFromGeometry(f.geometry.coordinates) ?? [76.27, 10.45];
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
           pushHit({
             id: String(p.id ?? ""),
             title: String(p.name ?? "National Highway"),
+            titleMl: mlClean || String(p.name ?? "National Highway"),
             subtitle: `${String(p.route_code ?? "NHAI")} · ${String(p.authority ?? "NHAI")}`,
+            subtitleMl: `ദേശീയപാത · ${formatDistrictMl(String(p.district ?? "Kerala"))}`,
             kind: "nhai-highway",
             lon: mid[0],
             lat: mid[1],
@@ -425,10 +590,14 @@ export function App() {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           const mlClean = normalizeMalayalamChillus(String(p.name_ml ?? ""));
+          const catRaw = String(p.category ?? "University");
+          const catLow = catRaw.toLowerCase();
           pushHit({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
-            subtitle: `${String(p.category ?? "University")}, ${String(p.district ?? "")}`,
+            titleMl: mlClean || String(p.name ?? ""),
+            subtitle: `${catRaw}, ${String(p.district ?? "")}`,
+            subtitleMl: `${catLow.includes("medical") ? "ഗവ. മെഡിക്കൽ കോളേജ്" : catLow.includes("engineering") ? "ഗവ. എൻജിനീയറിംഗ് കോളേജ്" : catLow.includes("national importance") ? "ദേശീയ പ്രാധാന്യമുള്ള സ്ഥാപനം" : "പൊതു സർവകലാശാല"} · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "university",
             lon,
             lat,
@@ -438,7 +607,7 @@ export function App() {
               id: String(p.id ?? ""),
               name: String(p.name ?? ""),
               nameMl: mlClean,
-              category: String(p.category ?? "University"),
+              category: catRaw,
               district: String(p.district ?? ""),
               notes: String(p.notes ?? ""),
               sourceUrl: String(p.source_url ?? "https://highereducation.kerala.gov.in/"),
@@ -455,7 +624,9 @@ export function App() {
           pushHit({
             id: String(p.id ?? ""),
             title: mlClean ? `${String(p.name ?? "")} (${mlClean})` : String(p.name ?? ""),
+            titleMl: mlClean || String(p.name ?? ""),
             subtitle: `${String(p.category ?? "Ecology")}, ${String(p.district ?? "")}`,
+            subtitleMl: `പരിസ്ഥിതി & കൃഷി · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "ecology",
             lon,
             lat,
@@ -553,7 +724,9 @@ export function App() {
           pushHit({
             id: String(p.id ?? ""),
             title: String(p.name ?? ""),
+            titleMl: String(p.name ?? ""),
             subtitle: `${String(p.department ?? "KIIFB")}, ${String(p.district ?? "")}`,
+            subtitleMl: `കിഫ്ബി പ്രവൃത്തി · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "kiifb-project",
             lon,
             lat,
@@ -578,13 +751,48 @@ export function App() {
           });
         }
 
+        for (const f of kiifbCorridors.features) {
+          const p = f.properties;
+          const mid = firstLonLatFromGeometry(f.geometry.coordinates);
+          if (!mid) continue;
+          const statusRaw = String(p.status_raw ?? "Approved");
+          pushHit({
+            id: `kcorr-${String(p.id ?? "")}`,
+            title: String(p.name ?? "KIIFB Road Corridor"),
+            titleMl: String(p.name ?? "KIIFB Road Corridor"),
+            subtitle: `KIIFB Highway Upgrade, ${String(p.district ?? "")}`,
+            subtitleMl: `കിഫ്ബി റോഡ് ഇടനാഴി · ${formatDistrictMl(String(p.district ?? ""))}`,
+            kind: "kiifb-corridor",
+            lon: mid[0],
+            lat: mid[1],
+            zoom: 12.6,
+            payload: {
+              kind: "kiifb-corridor",
+              id: String(p.id ?? ""),
+              name: String(p.name ?? "KIIFB Road Corridor"),
+              district: String(p.district ?? ""),
+              contractor: String(p.contractor ?? ""),
+              asCr: p.as_cr !== undefined && p.as_cr !== null ? Number(p.as_cr) : null,
+              paidCr: p.paid_cr !== undefined && p.paid_cr !== null ? Number(p.paid_cr) : null,
+              achievedPct: p.achieved_pct !== undefined && p.achieved_pct !== null ? Number(p.achieved_pct) : null,
+              statusRaw,
+              statusKey: normalizeProjectStatus(statusRaw),
+              sourceUrl: String(p.source_url ?? "https://gis.kiifb.org/"),
+              lon: mid[0],
+              lat: mid[1],
+            },
+          });
+        }
+
         for (const f of cams.features) {
           const p = f.properties;
           const [lon, lat] = f.geometry.coordinates;
           pushHit({
             id: String(p.id ?? ""),
             title: String(p.location ?? p.id ?? ""),
+            titleMl: String(p.location ?? p.id ?? ""),
             subtitle: `Safe Kerala AI Camera, ${String(p.district ?? "")}`,
+            subtitleMl: `സേഫ് കേരള AI ക്യാമറ · ${formatDistrictMl(String(p.district ?? ""))}`,
             kind: "ai-camera",
             lon,
             lat,
@@ -639,6 +847,35 @@ export function App() {
           dList.push(dHit);
         }
         setDamHits(dList);
+
+        for (const f of landslides.features) {
+          const p = f.properties;
+          const [lon, lat] = f.geometry.coordinates;
+          const loc = String(p.location ?? p.id ?? "Landslide Site");
+          pushHit({
+            id: String(p.id ?? ""),
+            title: loc,
+            titleMl: loc,
+            subtitle: `GSI Landslide Risk Site, ${String(p.district ?? "")}`,
+            subtitleMl: `GSI ഉരുൾപൊട്ടൽ മേഖല · ${formatDistrictMl(String(p.district ?? ""))}`,
+            kind: "landslide",
+            lon,
+            lat,
+            zoom: 13.8,
+            payload: {
+              kind: "landslide",
+              id: String(p.id ?? ""),
+              location: loc,
+              district: String(p.district ?? ""),
+              year: String(p.year ?? ""),
+              material: String(p.material ?? ""),
+              sourceUrl: String(p.source_url ?? "https://bhusanket.gsi.gov.in/"),
+              lon,
+              lat,
+            },
+          });
+        }
+
         setSearchCorpus(hits);
       })
       .catch(() => {
@@ -662,15 +899,19 @@ export function App() {
       districts: summary.districts,
       callbacks: {
         onSelect: (entity) => {
+          reverseAbortRef.current?.abort();
           setRightSheet(null);
           setSelected(entity);
         },
         onBlankClick: (lon, lat) => {
+          reverseAbortRef.current?.abort();
+          const ac = new AbortController();
+          reverseAbortRef.current = ac;
           setRightSheet(null);
-          fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`)
+          fetch(`/api/reverse?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}`, { signal: ac.signal })
             .then((r) => (r.ok ? (r.json() as Promise<ReverseAddress>) : ({ available: false } as ReverseAddress)))
             .then((rev: ReverseAddress) => {
-              if (!rev.available || !rev.displayName) return;
+              if (ac.signal.aborted || !rev.available || !rev.displayName) return;
               const name =
                 [rev.houseNumber, rev.street].filter(Boolean).join(" ") ||
                 rev.locality ||
@@ -692,7 +933,7 @@ export function App() {
               });
             })
             .catch(() => {
-              // ignore reverse geocode network error
+              // ignore reverse geocode abort or network error
             });
         },
         onCursorMove: (coords) => setCursor(coords),
@@ -701,6 +942,7 @@ export function App() {
     });
     engineRef.current = engine;
     return () => {
+      reverseAbortRef.current?.abort();
       engine.destroy();
       engineRef.current = null;
     };
@@ -725,21 +967,26 @@ export function App() {
   }, [terrain]);
 
   const handleToggleLayer = useCallback((id: LayerId) => {
-    setVisibleLayers((prev) => {
-      const next = !prev[id];
-      engineRef.current?.setLayerVisibility(id, next);
-      return { ...prev, [id]: next };
-    });
+    const prev = visibleLayersRef.current;
+    const next = !prev[id];
+    const updated = { ...prev, [id]: next };
+    visibleLayersRef.current = updated;
+    persistVisibleLayers(updated);
+    setVisibleLayers(updated);
+    engineRef.current?.setLayerVisibility(id, next);
   }, []);
 
   const handleSetAllLayers = useCallback((mode: "all" | "none" | "default") => {
     const next = buildLayerPreset(mode, INITIAL_LAYERS);
+    visibleLayersRef.current = next;
+    persistVisibleLayers(next, undefined, mode === "default");
     setVisibleLayers(next);
     engineRef.current?.setAllLayersVisibility(next);
   }, []);
 
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
+      reverseAbortRef.current?.abort();
       setRightSheet(null);
       // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure target layer is ON
       const resolvedHit =
@@ -760,20 +1007,30 @@ export function App() {
         "kiifb-corridor": "kiifb-corridors",
         "ai-camera": "ai-cameras",
         taluk: "taluks",
+        lsgi: "lsgi",
+        landslide: "landslides",
         airport: "airports",
         "nhai-highway": "nhai-highways",
       };
-      const targetLayer = resolvedHit.payload ? kindToLayer[resolvedHit.payload.kind] : undefined;
-      if (targetLayer && !visibleLayers[targetLayer]) {
-        setVisibleLayers((prev) => ({ ...prev, [targetLayer]: true }));
+      const targetLayer =
+        resolvedHit.payload?.kind === "maritime" && resolvedHit.payload.subKind === "lighthouse"
+          ? "seamarks"
+          : resolvedHit.payload
+            ? kindToLayer[resolvedHit.payload.kind]
+            : undefined;
+      if (targetLayer && !visibleLayersRef.current[targetLayer]) {
+        const updated = { ...visibleLayersRef.current, [targetLayer]: true };
+        visibleLayersRef.current = updated;
+        persistVisibleLayers(updated);
+        setVisibleLayers(updated);
         engineRef.current?.setLayerVisibility(targetLayer, true);
       }
 
       engineRef.current?.setFocusMarker(resolvedHit.lon, resolvedHit.lat, resolvedHit.title);
       engineRef.current?.flyTo(resolvedHit.lon, resolvedHit.lat, resolvedHit.zoom);
-      if (resolvedHit.payload) setSelected(resolvedHit.payload);
+      setSelected(resolvedHit.payload ?? null);
     },
-    [damHits, visibleLayers],
+    [damHits],
   );
 
   const handleResetView = useCallback(() => {
@@ -804,6 +1061,8 @@ export function App() {
       <LayerRail
         lang={lang}
         theme={theme}
+        layersOpen={layersOpen}
+        onSetLayersOpen={handleSetLayersOpen}
         liveStats={liveStats}
         summary={summary}
         searchCorpus={searchCorpus}
@@ -817,7 +1076,7 @@ export function App() {
 
       {/* Top-Right Single Unified Instrument Dock (Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
       <nav
-        aria-label="Map view and almanac controls"
+        aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
@@ -825,14 +1084,27 @@ export function App() {
           type="button"
           onClick={() => toggleRightSheet("almanac")}
           aria-pressed={almanacOpen}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          aria-label={
+            lang === "ml"
+              ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
+              : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
+          }
+          title={
+            lang === "ml"
+              ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
+              : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
+          }
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             almanacOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <IndianRupee className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
+          <span className="hidden lg:inline 2xl:hidden">
+            {lang === "ml" ? "ബജറ്റ്" : "Budget"}
+          </span>
+          <span className="hidden 2xl:inline">
             {lang === "ml"
               ? `ബജറ്റ് · ${kollavarsham.monthMl} ${kollavarsham.day}`
               : `Taxpayer Budget · ${kollavarsham.monthEn} ${kollavarsham.day}`}
@@ -844,39 +1116,43 @@ export function App() {
           type="button"
           onClick={() => setBasemap((b) => (b === "vector" ? "satellite" : "vector"))}
           aria-pressed={basemap === "satellite"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          aria-label={lang === "ml" ? "ഉപഗ്രഹ ദൃശ്യം (ഹൈബ്രിഡ്)" : "Hybrid satellite view"}
+          title={basemap === "vector" ? t.satellite : t.vector}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             basemap === "satellite"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           {basemap === "vector" ? <Satellite className="h-3.5 w-3.5" /> : <MapIcon className="h-3.5 w-3.5" />}
-          <span className="hidden md:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
+          <span className="hidden xl:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
         </button>
 
-        {/* Western Ghats 3D Terrain */}
+        {/* Western Ghats 3D Terrain (hidden on narrow phones to preserve wordmark clearance) */}
         <button
           type="button"
           onClick={() => setTerrain((v) => !v)}
           aria-pressed={terrain}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          aria-label={t.terrain}
+          title={t.terrain}
+          className={`hidden sm:inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             terrain
               ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Mountain className="h-3.5 w-3.5" />
-          <span className="hidden xl:inline">{t.terrain}</span>
+          <span className="hidden 2xl:inline">{t.terrain}</span>
         </button>
 
-        {/* 3D Globe */}
+        {/* 3D Globe (hidden on narrow phones to preserve wordmark clearance) */}
         <button
           type="button"
           onClick={() => setGlobe((g) => !g)}
           aria-pressed={globe}
-          aria-label={globe ? t.flat : t.globe}
+          aria-label={t.globe}
           title={globe ? t.flat : t.globe}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden sm:inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             globe
               ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
@@ -891,7 +1167,7 @@ export function App() {
           onClick={() => setTheme((prev) => (prev === "daylight" ? "tactical" : "daylight"))}
           aria-label={theme === "daylight" ? t.tactical : t.daylight}
           title={theme === "daylight" ? t.tactical : t.daylight}
-          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2 sm:px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
         >
           {theme === "daylight" ? (
             <Moon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
@@ -904,11 +1180,19 @@ export function App() {
         <button
           type="button"
           onClick={() => setLang((l) => (l === "en" ? "ml" : "en"))}
+          aria-label={lang === "en" ? "Switch interface and map labels to Malayalam" : "ഇംഗ്ലീഷിലേക്ക് മാറുക"}
           title={lang === "en" ? "Switch to Malayalam" : "ഇംഗ്ലീഷിലേക്ക് മാറുക"}
-          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-3 text-[12px] font-semibold leading-none text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2 sm:px-3 text-[12px] font-semibold leading-none text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
         >
           <Languages className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          <span>{lang === "en" ? "മലയാളം" : "EN"}</span>
+          {lang === "en" ? (
+            <>
+              <span className="min-[400px]:hidden">മല</span>
+              <span className="hidden min-[400px]:inline">മലയാളം</span>
+            </>
+          ) : (
+            <span>EN</span>
+          )}
         </button>
 
         {/* Gift a Narangamittayi Forward — Zero-Touch Charity Forward */}
@@ -926,7 +1210,7 @@ export function App() {
               ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
               : "Gift a Narangamittayi Forward"
           }
-          className={`nm-trigger relative inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`nm-trigger relative inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             narangamittayiOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
@@ -947,22 +1231,25 @@ export function App() {
           onClick={() => toggleRightSheet("about")}
           aria-pressed={aboutOpen}
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          title={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             aboutOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Info className="h-3.5 w-3.5 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
-          <span className="hidden lg:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
+          <span className="hidden xl:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
         </button>
       </nav>
 
       {/* About Ashareeri, TinkeringDao Labs & Open Prior-Art Sheet */}
       {aboutOpen && (
         <aside
+          role="dialog"
+          aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 top-[60px] z-30 flex w-[416px] max-w-[calc(100vw-24px)] max-h-[calc(100vh-108px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -976,14 +1263,14 @@ export function App() {
             <button
               type="button"
               onClick={() => setRightSheet(null)}
-              aria-label="Close about panel"
+              aria-label={lang === "ml" ? "വിവരങ്ങൾ അടയ്ക്കുക" : "Close about panel"}
               className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          <div className="overflow-y-auto divide-y divide-[var(--border-hairline)] text-[12.5px]">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)] text-[12.5px]">
             <section className="px-4 py-3.5 space-y-2.5 leading-relaxed text-[var(--ink-secondary)]">
               <p className="m-0">
                 {lang === "ml"
@@ -1050,7 +1337,11 @@ export function App() {
                   rel="noopener noreferrer"
                   className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
                 >
-                  <span>CERN Zenodo Monograph (10.5281/zenodo.24615300)</span>
+                  <span>
+                    {lang === "ml"
+                      ? "CERN Zenodo ഗവേഷണ രേഖ (10.5281/zenodo.24615300)"
+                      : "CERN Zenodo Monograph (10.5281/zenodo.24615300)"}
+                  </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
@@ -1059,7 +1350,11 @@ export function App() {
                   rel="noopener noreferrer"
                   className="flex items-center justify-between py-2 font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)]"
                 >
-                  <span>CERN Zenodo Software Archive (10.5281/zenodo.24615302)</span>
+                  <span>
+                    {lang === "ml"
+                      ? "CERN Zenodo സോഫ്റ്റ്‌വെയർ ആർക്കൈവ് (10.5281/zenodo.24615302)"
+                      : "CERN Zenodo Software Archive (10.5281/zenodo.24615302)"}
+                  </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
@@ -1124,8 +1419,8 @@ export function App() {
       {/* Shadowbroker-Inspired Dismissible Dashed-Amber Tactical Civic Watch Callouts (Tactical Dark only, auto-hidden when any right drawer opens) */}
       {theme === "tactical" && !hasRightDrawer && (
         <div
-          aria-label="Live Kerala civic watch alerts"
-          className="fixed bottom-[170px] right-3 z-20 flex w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2"
+          aria-label={lang === "ml" ? "തത്സമയ കേരള ജാഗ്രതാ അറിയിപ്പുകൾ" : "Live Kerala civic watch alerts"}
+          className="fixed bottom-[170px] right-3 z-20 hidden w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2 min-[900px]:flex"
         >
           {rainfallAlert && !dismissedAlerts.rain && (
             <div className="tactical-alert-card animate-dock relative rounded-[6px] px-3 py-2.5 text-center">
@@ -1135,7 +1430,7 @@ export function App() {
                   e.stopPropagation();
                   setDismissedAlerts((prev) => ({ ...prev, rain: true }));
                 }}
-                aria-label="Dismiss rainfall watch callout"
+                aria-label={lang === "ml" ? "മഴ മുന്നറിയിപ്പ് ഒഴിവാക്കുക" : "Dismiss rainfall watch callout"}
                 className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
               >
                 <X className="h-3 w-3" />
@@ -1169,7 +1464,7 @@ export function App() {
                   e.stopPropagation();
                   setDismissedAlerts((prev) => ({ ...prev, mullaperiyar: true }));
                 }}
-                aria-label="Dismiss Mullaperiyar watch callout"
+                aria-label={lang === "ml" ? "മുല്ലപ്പെരിയാർ അറിയിപ്പ് ഒഴിവാക്കുക" : "Dismiss Mullaperiyar watch callout"}
                 className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
               >
                 <X className="h-3 w-3" />
@@ -1204,15 +1499,15 @@ export function App() {
         </div>
       )}
 
-      {/* Shadowbroker-Inspired Bottom-Center Wide Tactical Telemetry Console (Tactical Dark only) */}
+      {/* Shadowbroker-Inspired Bottom Map-Corridor Tactical Telemetry Console (Tactical Dark >=900px only; unified with Narangamittayi & legal links so 0px overlap) */}
       {theme === "tactical" && (
         <div
-          aria-label="Live Tactical OSINT telemetry console"
-          className="tactical-hud-bar animate-dock fixed bottom-3 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-[7px] px-3 py-1 md:flex"
+          aria-label={lang === "ml" ? "തത്സമയ ടാക്ടിക്കൽ നിരീക്ഷണ കൺസോൾ" : "Live Tactical OSINT telemetry console"}
+          className="tactical-hud-bar animate-dock fixed bottom-3 min-[900px]:left-[388px] lg:left-[412px] 2xl:left-1/2 z-20 hidden 2xl:-translate-x-1/2 max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] 2xl:max-w-[calc(100vw-880px)] items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-[7px] px-3 py-1 min-[900px]:flex"
         >
           <div className="flex flex-col leading-tight">
             <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
-              {lang === "ml" ? "നിർദ്ദേശാങ്കം" : "COORDINATES"}
+              {lang === "ml" ? "സ്ഥാനം" : "COORDINATES"}
             </span>
             <span className="tabular-nums text-[11px] font-semibold text-[#5ee2e8]">
               {cursor.lat.toFixed(4)}°N, {cursor.lon.toFixed(4)}°E{" "}
@@ -1224,7 +1519,7 @@ export function App() {
             <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
               {lang === "ml" ? "മേഖല" : "LOCATION"}
             </span>
-            <span className="max-w-[122px] truncate text-[11px] font-semibold text-[#e2eefc]">
+            <span className="max-w-[118px] truncate text-[11px] font-semibold text-[#e2eefc]">
               {hoveredDistrict
                 ? lang === "ml"
                   ? hoveredDistrict.name_ml
@@ -1235,7 +1530,7 @@ export function App() {
             </span>
           </div>
 
-          <div className="hidden flex-col border-l border-cyan-300/15 pl-2.5 leading-tight lg:flex">
+          <div className="hidden flex-col border-l border-cyan-300/15 pl-2.5 leading-tight xl:flex">
             <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">
               {lang === "ml" ? "ശൈലി" : "STYLE"}
             </span>
@@ -1244,10 +1539,10 @@ export function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5 border-l border-cyan-300/15 pl-2.5 text-[10.5px] font-semibold">
+          <div className="flex items-center gap-2 border-l border-cyan-300/15 pl-2.5 text-[10.5px] font-semibold">
             <span className="inline-flex items-center gap-1 text-[#9eb8d2]">
               <span className="tactical-live-dot" aria-hidden="true" />
-              <span className="text-[9px] tracking-wider text-[#6e8aa8]">ADS-B</span>
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">{lang === "ml" ? "വിമാനം" : "ADS-B"}</span>
               <span className="tabular-nums text-[#5ee2e8]">
                 {liveStats?.flightsCount !== null && liveStats?.flightsCount !== undefined
                   ? formatCount(liveStats.flightsCount)
@@ -1256,52 +1551,72 @@ export function App() {
             </span>
             <span className="inline-flex items-center gap-1 text-[#9eb8d2]">
               <span className="tactical-live-dot" aria-hidden="true" />
-              <span className="text-[9px] tracking-wider text-[#6e8aa8]">RAIN</span>
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">{lang === "ml" ? "മഴ" : "RAIN"}</span>
               <span className="tabular-nums text-[#5ee2e8]">
                 {liveStats && liveStats.totalWeatherDistricts > 0
                   ? `${liveStats.rainTodayDistrictCount}/${liveStats.totalWeatherDistricts}`
                   : "—"}
               </span>
             </span>
-            <span className="hidden items-center gap-1 text-[#9eb8d2] lg:inline-flex">
+            <span className="hidden items-center gap-1 text-[#9eb8d2] xl:inline-flex">
               <span className="tactical-live-dot" aria-hidden="true" />
-              <span className="text-[9px] tracking-wider text-[#6e8aa8]">DAMS</span>
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">{lang === "ml" ? "അണക്കെട്ട്" : "DAMS"}</span>
               <span className="tabular-nums text-[#5ee2e8]">
                 {summary ? formatCount(summary.counts.dams) : "—"}
               </span>
             </span>
             <span className="hidden items-center gap-1 text-[#9eb8d2] 2xl:inline-flex">
               <span className="tactical-live-dot" aria-hidden="true" />
-              <span className="text-[9px] tracking-wider text-[#6e8aa8]">CAMS</span>
+              <span className="text-[9px] tracking-wider text-[#6e8aa8]">{lang === "ml" ? "ക്യാമറ" : "CAMS"}</span>
               <span className="tabular-nums text-[#5ee2e8]">
                 {summary ? formatCount(summary.counts.ai_cameras) : "—"}
               </span>
             </span>
-            <span className="hidden items-center gap-1 text-[#9eb8d2] 2xl:inline-flex">
-              <span className="tactical-live-dot" aria-hidden="true" />
-              <span className="text-[9px] tracking-wider text-[#6e8aa8]">KIIFB</span>
-              <span className="tabular-nums text-[#5ee2e8]">
-                {summary ? formatCount(summary.counts.kiifb_projects) : "—"}
-              </span>
-            </span>
+          </div>
+
+          <div className="flex items-center gap-2 border-l border-cyan-300/15 pl-2.5 text-[10.5px]">
+            <button
+              type="button"
+              onClick={() => toggleRightSheet("narangamittayi")}
+              className="nm-trigger inline-flex shrink-0 items-center gap-1 border-0 bg-transparent p-0 text-[10.5px] font-semibold text-[#fbbf24] hover:underline cursor-pointer"
+            >
+              <NarangamittayiCandyIcon active={narangamittayiOpen} className="h-[15px] w-auto shrink-0" />
+              <span>{lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}</span>
+            </button>
+            <a
+              href="https://tinkeringdao.dev/impressum/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden shrink-0 border-l border-cyan-300/15 pl-2 text-[#84a0bc] no-underline hover:text-[#e2eefc] hover:underline lg:inline"
+            >
+              {lang === "ml" ? "നിയമ വിവരം" : "Impressum"}
+            </a>
+            <a
+              href="https://tinkeringdao.dev/datenschutz/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden shrink-0 border-l border-cyan-300/15 pl-2 text-[#84a0bc] no-underline hover:text-[#e2eefc] hover:underline xl:inline"
+            >
+              {lang === "ml" ? "സ്വകാര്യത" : "Privacy"}
+            </a>
           </div>
         </div>
       )}
 
-      {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill */}
-      <div className="atlas-float fixed bottom-3 left-3 md:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] items-center gap-2.5 overflow-visible rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)]">
-        <span
-          className={`tabular-nums shrink-0 font-medium text-[var(--ink-primary)] ${
-            theme === "tactical" ? "md:hidden" : ""
-          }`}
-        >
+      {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill (hidden on Tactical >=900px where .tactical-hud-bar already integrates these links) */}
+      <div
+        className={`atlas-float fixed bottom-3 left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
+          theme === "tactical" ? "min-[900px]:hidden" : ""
+        }`}
+      >
+        <span className="tabular-nums shrink-0 font-medium text-[var(--ink-primary)]">
           {cursor.lat.toFixed(3)}°N {cursor.lon.toFixed(3)}°E
         </span>
-        <span className={`tabular-nums shrink-0 text-[var(--ink-muted)] ${theme === "tactical" ? "md:hidden" : ""}`}>
+        <span className="tabular-nums shrink-0 text-[var(--ink-muted)]">
           z{cursor.zoom.toFixed(1)}
         </span>
-        {summary?.retrieved_at && theme !== "tactical" && (
-          <span className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] 2xl:inline">
+        {summary?.retrieved_at && (
+          <span className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] 2xl:inline">
             {lang === "ml" ? "പുതുക്കിയത് " : "Refreshed "}
             {formatLastRefreshed(summary.retrieved_at, lang)}
           </span>
@@ -1309,29 +1624,22 @@ export function App() {
         <button
           type="button"
           onClick={() => toggleRightSheet("narangamittayi")}
-          className={`nm-trigger relative inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent py-0 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer ${
-            theme === "tactical" ? "md:border-0 md:pl-0 border-l border-[var(--border-hairline)] pl-2.5" : "border-l border-[var(--border-hairline)] pl-2.5"
-          }`}
+          className="nm-trigger relative inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer"
         >
           <span className="relative inline-flex items-center justify-center">
             <span className="nm-beacon-ring" aria-hidden="true" />
-            <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[17px] w-auto shrink-0" />
+            <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[16px] w-auto shrink-0" />
           </span>
-          <span>
-            {theme === "tactical"
-              ? lang === "ml"
-                ? "നാരങ്ങമിഠായി"
-                : "Narangamittayi"
-              : lang === "ml"
-                ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ"
-                : "Gift a Narangamittayi Forward"}
+          <span className="xl:hidden">{lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}</span>
+          <span className="hidden xl:inline">
+            {lang === "ml" ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ" : "Gift a Narangamittayi Forward"}
           </span>
         </button>
         <a
           href="https://tinkeringdao.dev"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline md:inline"
+          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2 font-semibold text-[var(--accent-primary)] no-underline hover:underline lg:inline"
         >
           TinkeringDao Labs ↗
         </a>
@@ -1339,7 +1647,7 @@ export function App() {
           href="https://tinkeringdao.dev/impressum/"
           target="_blank"
           rel="noopener noreferrer"
-          className="shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          className="shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
         >
           {lang === "ml" ? "നിയമ വിവരം" : "Impressum"}
         </a>
@@ -1347,7 +1655,7 @@ export function App() {
           href="https://tinkeringdao.dev/datenschutz/"
           target="_blank"
           rel="noopener noreferrer"
-          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2.5 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline sm:inline"
+          className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline sm:inline"
         >
           {lang === "ml" ? "സ്വകാര്യത" : "Privacy"}
         </a>

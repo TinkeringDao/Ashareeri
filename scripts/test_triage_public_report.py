@@ -8,6 +8,7 @@ import hashlib
 import unittest
 
 from triage_public_report import (
+    assert_factual_copy,
     evaluate_intake,
     evaluate_panoramax_stac_feature,
     evaluate_verifier_quorum_comments,
@@ -21,11 +22,17 @@ class TestPublicReportTriageAndTamperForensics(unittest.TestCase):
     def test_authoritative_source_allowlist_blocks_spoofs(self) -> None:
         self.assertTrue(is_authoritative_source_url("https://gad.kerala.gov.in/go-2026.pdf"))
         self.assertTrue(is_authoritative_source_url("https://kollam.nic.in/directory/"))
+        self.assertTrue(is_authoritative_source_url("https://nitc.ac.in/"))
+        self.assertTrue(is_authoritative_source_url("https://ktu.edu.in/"))
         self.assertTrue(is_authoritative_source_url("https://gis.kiifb.org/"))
         self.assertFalse(is_authoritative_source_url("https://gad-kerala.org/go-2026.pdf"))
         self.assertFalse(is_authoritative_source_url("https://kerala.gov.in.evil.com/go.pdf"))
         self.assertFalse(is_authoritative_source_url("https://kiifb.kerala.gov.in/"))
         self.assertFalse(is_authoritative_source_url("http://gad.kerala.gov.in/go.pdf"))
+        # Kerala ward place names must never false-positive BNS Sec. 356
+        for ward_name in ("കള്ളൻതോട്", "കൊള്ളിക്കൽ", "കൊള്ളിപ്പറമ്പ്", "കൊള്ളന്നൂർ", "കൊള്ളാട്"):
+            self.assertTrue(assert_factual_copy(f"വാർഡ് 7, {ward_name}"))
+        self.assertFalse(assert_factual_copy("കൈക്കൂലി വാങ്ങി റോഡ് കൊള്ള നടത്തി"))
 
     def test_intake_quarantines_pii_defamation_spoofs_and_rate_limits(self) -> None:
         pii = evaluate_intake(
@@ -85,6 +92,17 @@ class TestPublicReportTriageAndTamperForensics(unittest.TestCase):
         )
         self.assertEqual(citizen_form["decision"], "pass_to_machine_proof")
         self.assertEqual(citizen_form["official_url"], "https://sdma.kerala.gov.in/bulletins/")
+
+        broken_link = evaluate_intake(
+            "data-correction",
+            "[Data]: Broken link on campus record",
+            "### Which Ward, Road, Dam, or Place needs fixing?\n\nCochin Medical College\n\n### What needs to be corrected?\n\nOfficial portal link is a 404 broken link.\n\n### Official Government Link for Verification (optional if reporting a broken link)\n\n_No response_",
+            account_age_days=90,
+            open_reports_24h=0,
+        )
+        self.assertEqual(broken_link["decision"], "pass_to_machine_proof")
+        self.assertEqual(broken_link["required_quorum"], 3)
+        self.assertIn("broken_link_manual_source_check", broken_link["flags"])
 
     def test_binary_image_tamper_scanner_catches_c2pa_photoshop_and_duplicates(self) -> None:
         clean_jpeg = b"\xff\xd8\xff\xe1\x00\x16Exif\x00\x00SamsungSM-E625F\xff\xdb\x00\x43" + b"\x10" * 64 + b"\xff\xd9"

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { INITIAL_LAYERS, loadInitialVisibleLayers, persistVisibleLayers, VISIBLE_LAYERS_STORAGE_KEY } from "../App";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
@@ -677,5 +678,80 @@ describe("formatters & layman civic public seam", () => {
     expect(html).toContain("To: SPIO &lt;PWD&gt;");
     expect(html).toContain("Road &amp; DLP warranty");
     expect(html).not.toContain("<script>");
+  });
+
+  it("launches with 19 of 21 layers active (only pwd-roads and kiifb-corridors off) and persists user toggles", () => {
+    const allKeys = Object.keys(INITIAL_LAYERS);
+    expect(allKeys).toHaveLength(21);
+    const activeKeys = allKeys.filter((k) => INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
+    const offKeys = allKeys.filter((k) => !INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
+    expect(activeKeys).toHaveLength(19);
+    expect(offKeys.sort()).toEqual(["kiifb-corridors", "pwd-roads"]);
+
+    const mem = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+      removeItem: (k: string) => {
+        mem.delete(k);
+      },
+    };
+
+    expect(loadInitialVisibleLayers(fakeStorage)).toEqual(INITIAL_LAYERS);
+
+    const userCustom = { ...INITIAL_LAYERS, dams: false, "pwd-roads": true };
+    persistVisibleLayers(userCustom, fakeStorage);
+    expect(mem.has(VISIBLE_LAYERS_STORAGE_KEY)).toBe(true);
+    const reloaded = loadInitialVisibleLayers(fakeStorage);
+    expect(reloaded.dams).toBe(false);
+    expect(reloaded["pwd-roads"]).toBe(true);
+
+    // Resetting to default removes custom override and restores 19/21
+    persistVisibleLayers(INITIAL_LAYERS, fakeStorage, true);
+    expect(loadInitialVisibleLayers(fakeStorage)).toEqual(INITIAL_LAYERS);
+  });
+
+  it("routes DGLL lighthouses and CSIR/SCTIMST Central research institutes to CPIO rtionline.gov.in and translates multi-district strings", () => {
+    expect(formatDistrictMl("Ernakulam & Idukki")).toBe("എറണാകുളം & ഇടുക്കി");
+    expect(formatDistrictMl("Statewide (Kasaragod to Thiruvananthapuram)")).toContain("സംസ്ഥാനമൊട്ടാകെ");
+
+    const lighthouse = {
+      kind: "maritime" as const,
+      id: "lh-vizhinjam",
+      name: "Vizhinjam Lighthouse",
+      nameMl: "വിഴിഞ്ഞം ലൈറ്റ്ഹൗസ്",
+      subKind: "lighthouse" as const,
+      category: "DGLL Coastal Lighthouse",
+      authority: "Directorate General of Lighthouses & Lightships (GoI)",
+      district: "Thiruvananthapuram",
+      notes: "36 m coastal beacon.",
+      sourceUrl: "https://www.dgll.nic.in/",
+      lon: 76.9794,
+      lat: 8.3834,
+    };
+    const lhChain = resolveAccountabilityChain(lighthouse, null, null);
+    expect(lhChain).toHaveLength(3);
+    expect(lhChain[0]?.portalUrl).toBe("https://www.dgll.nic.in/");
+    expect(lhChain[1]?.portalUrl).toBe("https://rtionline.gov.in/");
+
+    const csirNiist = {
+      kind: "university" as const,
+      id: "u-niist",
+      name: "CSIR-NIIST Thiruvananthapuram",
+      nameMl: "സി.എസ്.ഐ.ആർ - എൻ.ഐ.ഐ.എസ്.ടി തിരുവനന്തപുരം",
+      category: "Central Research Institute (CSIR)",
+      district: "Thiruvananthapuram",
+      notes: "Pappanamcode CSIR lab.",
+      sourceUrl: "https://www.niist.res.in/",
+      lon: 76.979,
+      lat: 8.4875,
+    };
+    const csirRti = buildRtiRoute(csirNiist, "en");
+    expect(csirRti.tier).toBe("central");
+    expect(csirRti.draftText).toContain("Central Public Information Officer (CPIO)");
+    expect(csirRti.draftText).toContain("rtionline.gov.in");
+    expect(csirRti.draftText).not.toContain("Kerala Court Fee Stamp");
   });
 });

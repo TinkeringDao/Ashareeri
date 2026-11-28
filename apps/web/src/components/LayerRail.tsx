@@ -25,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { AnimatedWordmark } from "./AnimatedWordmark";
-import { formatCount } from "../lib/formatters";
+import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { COPY } from "../lib/i18n";
 import { searchKeralaCorpus } from "../lib/plainLanguage";
 import type { GeocodeResult, Language, LayerId, LiveOsintStats, SearchHit, StateSummary, ThemeMode } from "../lib/types";
@@ -33,6 +33,8 @@ import type { GeocodeResult, Language, LayerId, LiveOsintStats, SearchHit, State
 interface LayerRailProps {
   lang: Language;
   theme?: ThemeMode;
+  layersOpen: boolean;
+  onSetLayersOpen: (next: boolean | ((prev: boolean) => boolean)) => void;
   liveStats?: LiveOsintStats | null;
   summary: StateSummary | null;
   searchCorpus: SearchHit[];
@@ -139,8 +141,10 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
     forest: "Forest / ST",
     festival: "Devaswom / Govt",
     "kiifb-project": "KIIFB",
+    "kiifb-corridor": "KIIFB Road",
     "ai-camera": "AI Cam",
     dam: "Dam",
+    landslide: "Landslide",
   },
   ml: {
     ward: "വാർഡ്",
@@ -158,14 +162,18 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
     forest: "വനം / ST",
     festival: "ദേവസ്വം / സർക്കാർ",
     "kiifb-project": "കിഫ്ബി",
+    "kiifb-corridor": "കിഫ്ബി റോഡ്",
     "ai-camera": "AI ക്യാമറ",
     dam: "അണക്കെട്ട്",
+    landslide: "ഉരുൾപൊട്ടൽ",
   },
 };
 
 export function LayerRail({
   lang,
   theme = "daylight",
+  layersOpen,
+  onSetLayersOpen,
   liveStats = null,
   summary,
   searchCorpus,
@@ -176,9 +184,6 @@ export function LayerRail({
   onSelectHit,
   onResetView,
 }: LayerRailProps) {
-  const [layersOpen, setLayersOpen] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 900 : true,
-  );
   const [query, setQuery] = useState("");
   const [geoHits, setGeoHits] = useState<SearchHit[]>([]);
   const [geoLoading, setGeoLoading] = useState(false);
@@ -190,8 +195,8 @@ export function LayerRail({
 
   useEffect(() => {
     const q = query.trim();
+    setGeoHits([]);
     if (q.length < 2) {
-      setGeoHits([]);
       setGeoLoading(false);
       return;
     }
@@ -207,11 +212,18 @@ export function LayerRail({
             const subParts = [g.street && g.street !== g.name ? g.street : "", g.localBody, g.district, g.postcode]
               .filter(Boolean);
             const subtitle = subParts.length > 0 ? subParts.join(", ") : g.displayName;
+            const subPartsMl = [
+              g.street && g.street !== g.name ? g.street : "",
+              g.localBody ? formatDistrictMl(g.localBody) : "",
+              g.district ? formatDistrictMl(g.district) : "",
+              g.postcode,
+            ].filter(Boolean);
             const zoom = g.houseNumber || g.street ? 16.6 : 15.0;
             return {
               id: g.id,
               title: g.name,
               subtitle,
+              subtitleMl: subPartsMl.length > 0 ? subPartsMl.join(" · ") : g.displayName,
               kind: "place",
               lon: g.lon,
               lat: g.lat,
@@ -255,6 +267,14 @@ export function LayerRail({
     for (const hit of [...localResults.slice(0, 5), ...geoHits.slice(0, 4), ...localResults.slice(5), ...geoHits.slice(4)]) {
       const k = `${hit.kind}:${hit.id}`;
       if (seen.has(k)) continue;
+      const normName = hit.title.split("(")[0]!.trim().toLowerCase();
+      const nearDup = out.some(
+        (m) =>
+          m.title.split("(")[0]!.trim().toLowerCase() === normName &&
+          Math.abs(m.lat - hit.lat) < 0.004 &&
+          Math.abs(m.lon - hit.lon) < 0.004,
+      );
+      if (nearDup) continue;
       seen.add(k);
       out.push(hit);
       if (out.length >= 14) break;
@@ -297,7 +317,8 @@ export function LayerRail({
     const map: Partial<Record<LayerId, number | undefined>> = {
       airports: c.airports,
       maritime: c.maritime_nodes,
-      ksrtc: c.ksrtc_live_stops ?? c.ksrtc_hubs,
+      seamarks: c.lighthouses,
+      ksrtc: c.ksrtc_hubs ?? c.ksrtc_live_stops,
       "nhai-highways": c.nhai_corridors,
       "pwd-roads": c.pwd_road_sections,
       "kiifb-corridors": c.kiifb_corridors,
@@ -307,6 +328,7 @@ export function LayerRail({
       forests: c.forest_sites,
       dams: c.dams,
       landslides: c.landslides,
+      ecology: c.ecology_sites,
       lsgi: c.lsgi_polygons,
       taluks: c.taluks,
       universities: c.universities,
@@ -316,18 +338,34 @@ export function LayerRail({
     return typeof count === "number" && count > 0 ? { text: formatCount(count) } : null;
   };
 
+  const collapseMobileRail = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 900) {
+      onSetLayersOpen(false);
+    }
+  };
+
   return (
-    <div lang={lang} className="fixed left-3 top-3 z-30 flex w-[392px] max-w-[calc(100vw-24px)] flex-col gap-2 animate-dock">
-      {/* Row 1: Playful Pop-Art Comic Wordmark (white 3D letters on billowing yellow puff + halftone dots) + Layers Drawer Pill */}
-      <div className="flex items-center justify-between gap-2 px-0.5 pt-0.5">
-        <AnimatedWordmark height={86} />
+    <div
+      lang={lang}
+      className="pointer-events-none fixed left-3 top-3 z-50 min-[900px]:z-30 flex w-[calc(100vw-24px)] min-[900px]:w-[364px] lg:w-[392px] flex-col gap-2 animate-dock"
+    >
+      {/* Row 1: Compact Mobile Wordmark (pointer-events-none wrapper lets top-right nav receive 100% of taps) + Full Desktop Wordmark + Desktop Layers Pill */}
+      <div className="pointer-events-none flex items-center justify-between gap-2 px-0.5 pt-0.5">
+        <div className="pointer-events-auto inline-flex items-center">
+          <span className="inline-flex min-[900px]:hidden">
+            <AnimatedWordmark height={34} lang={lang} />
+          </span>
+          <span className="hidden min-[900px]:inline-flex">
+            <AnimatedWordmark height={82} lang={lang} />
+          </span>
+        </div>
 
         <button
           type="button"
-          onClick={() => setLayersOpen((o) => !o)}
+          onClick={() => onSetLayersOpen((o) => !o)}
           aria-expanded={layersOpen}
           aria-label={t.layersHeading}
-          className={`atlas-float inline-flex h-[40px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold leading-none transition-colors cursor-pointer active:scale-[0.97] ${
+          className={`pointer-events-auto atlas-float hidden min-[900px]:inline-flex h-[40px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold leading-none transition-colors cursor-pointer touch-manipulation active:scale-[0.97] ${
             layersOpen
               ? "!bg-[var(--accent-primary)] !border-[var(--accent-primary)] !text-[var(--btn-primary-fg)]"
               : "text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
@@ -341,36 +379,67 @@ export function LayerRail({
         </button>
       </div>
 
-      {/* Row 2: Full-Width Zero-Clipping Universal Kerala Search Bar */}
-      <div className="atlas-float relative flex h-[40px] items-center rounded-[10px] px-3">
-        {geoLoading ? (
-          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" />
-        ) : (
-          <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
-        )}
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t.searchPlaceholder}
-          aria-label={isMl ? "വാർഡ്, തെരുവ്, റോഡ്, വനം, പദ്ധതി തിരയുക" : "Search Kerala ward, street, road, forest, or project"}
-          className="min-w-0 w-full border-0 bg-transparent py-1 pl-2 pr-6 text-[13.5px] leading-tight text-[var(--ink-primary)] placeholder:text-[12.5px] placeholder:text-[var(--ink-muted)] focus:outline-none"
-        />
-        {query && (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label={isMl ? "തിരയൽ മായ്ക്കുക" : "Clear search"}
-            className="absolute right-2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer bg-transparent border-0 p-1"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
+      {/* Row 2: Universal Kerala Search Bar + Dedicated Mobile Layers Pill (0px overlap on <900px) */}
+      <div className="pointer-events-auto flex items-center gap-2">
+        <div className="atlas-float relative flex h-[38px] min-[900px]:h-[40px] flex-1 items-center rounded-[10px] px-3">
+          {geoLoading ? (
+            <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" />
+          ) : (
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+          )}
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && query) {
+                e.stopPropagation();
+                setQuery("");
+              } else if (e.key === "Enter" && combinedResults.length > 0) {
+                e.preventDefault();
+                onSelectHit(combinedResults[0]!);
+                setQuery("");
+                collapseMobileRail();
+              }
+            }}
+            placeholder={t.searchPlaceholder}
+            aria-label={isMl ? "വാർഡ്, തെരുവ്, റോഡ്, വനം, പദ്ധതി തിരയുക" : "Search Kerala ward, street, road, forest, or project"}
+            className="min-w-0 w-full border-0 bg-transparent py-1 pl-2 pr-6 text-[13.5px] leading-tight text-[var(--ink-primary)] placeholder:text-[12.5px] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={isMl ? "തിരയൽ മായ്ക്കുക" : "Clear search"}
+              className="absolute right-2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer bg-transparent border-0 p-1 touch-manipulation"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onSetLayersOpen((o) => !o)}
+          aria-expanded={layersOpen}
+          aria-label={t.layersHeading}
+          className={`atlas-float inline-flex min-[900px]:hidden h-[38px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer touch-manipulation active:scale-[0.97] ${
+            layersOpen
+              ? "!bg-[var(--accent-primary)] !border-[var(--accent-primary)] !text-[var(--btn-primary-fg)]"
+              : "text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          <span>{isMl ? "പാളികൾ" : "Layers"}</span>
+          <span className="tabular-nums rounded-[4px] bg-black/15 px-1.5 py-0.5 text-[10.5px]">
+            {activeLayerCount}
+          </span>
+        </button>
       </div>
 
       {/* Live Unfurling Search Results */}
       {trimmedQuery.length >= 2 && (
-        <div className="atlas-float animate-unfurl max-h-[340px] overflow-y-auto rounded-[10px]">
+        <div className="pointer-events-auto atlas-float animate-unfurl max-h-[calc(100vh-160px)] supports-[height:100dvh]:max-h-[calc(100dvh-160px)] min-[900px]:max-h-[340px] overflow-y-auto overscroll-contain rounded-[10px]">
           {combinedResults.length > 0 ? (
             <ul className="m-0 divide-y divide-[var(--border-hairline)] p-0 list-none">
               {combinedResults.map((hit) => (
@@ -380,8 +449,9 @@ export function LayerRail({
                     onClick={() => {
                       onSelectHit(hit);
                       setQuery("");
+                      collapseMobileRail();
                     }}
-                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer bg-transparent border-0"
+                    className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer touch-manipulation bg-transparent border-0"
                   >
                     <div className="flex min-w-0 items-start gap-2.5">
                       <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
@@ -411,7 +481,10 @@ export function LayerRail({
 
       {/* Clean Grouped Layers & Region Dashboard */}
       {layersOpen && trimmedQuery.length < 2 && (
-        <aside className="atlas-float animate-unfurl flex max-h-[calc(100vh-216px)] flex-col overflow-hidden rounded-[10px]">
+        <aside
+          aria-label={t.layersHeading}
+          className="pointer-events-auto atlas-float animate-unfurl flex max-h-[calc(100vh-154px)] supports-[height:100dvh]:max-h-[calc(100dvh-154px)] min-[900px]:max-h-[calc(100vh-204px)] min-[900px]:supports-[height:100dvh]:max-h-[calc(100dvh-204px)] flex-col overflow-hidden rounded-[10px]"
+        >
           {/* Compact Kerala Ledger Pulse Strip */}
           {summary && (
             <div className="shrink-0 grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-1 py-1.5 text-center">
@@ -448,7 +521,7 @@ export function LayerRail({
             </div>
           )}
 
-          {/* Hairline Bulk Layer Controls: All On / All Off / Default */}
+          {/* Hairline Bulk Layer Controls: All On / All Off / Default (+ Mobile Close) */}
           <div className="shrink-0 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-3 py-1.5 bg-[var(--bg-surface)]">
             <span
               className={`tabular-nums text-[11px] font-semibold ${
@@ -459,46 +532,78 @@ export function LayerRail({
             >
               {isTactical
                 ? isMl
-                  ? `ഡാറ്റാ പാളികൾ · ${activeLayerCount}/${totalLayers}`
-                  : `DATA LAYERS · ${activeLayerCount}/${totalLayers}`
+                  ? `പാളികൾ · ${activeLayerCount}/${totalLayers}`
+                  : `LAYERS · ${activeLayerCount}/${totalLayers}`
                 : isMl
                   ? `${activeLayerCount} / ${totalLayers} സജീവം`
                   : `${activeLayerCount} / ${totalLayers} active`}
             </span>
-            <div className="inline-flex items-center divide-x divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-subtle)] overflow-hidden">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <div
+                role="group"
+                aria-label={isMl ? "പാളി മുൻഗണനകൾ" : "Layer presets"}
+                className="inline-flex shrink-0 items-center divide-x divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-subtle)] overflow-hidden"
+              >
+                <button
+                  type="button"
+                  aria-pressed={allOn}
+                  onClick={() => {
+                    if (!allOn) onSetAllLayers("all");
+                  }}
+                  className={`whitespace-nowrap border-0 px-2 py-1.5 min-[900px]:py-1 text-[11px] font-semibold leading-none transition-colors touch-manipulation ${
+                    allOn
+                      ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] cursor-default"
+                      : "bg-transparent text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  }`}
+                >
+                  {isMl ? "എല്ലാം ഓൺ" : "All On"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={allOff}
+                  onClick={() => {
+                    if (!allOff) onSetAllLayers("none");
+                  }}
+                  className={`whitespace-nowrap border-0 px-2 py-1.5 min-[900px]:py-1 text-[11px] font-semibold leading-none transition-colors touch-manipulation ${
+                    allOff
+                      ? "bg-[var(--accent-earth)] text-white cursor-default"
+                      : "bg-transparent text-[var(--accent-earth)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  }`}
+                >
+                  {isMl ? "എല്ലാം ഓഫ്" : "All Off"}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isDefault}
+                  onClick={() => {
+                    if (!isDefault) onSetAllLayers("default");
+                  }}
+                  className={`whitespace-nowrap border-0 px-2 py-1.5 min-[900px]:py-1 text-[11px] font-semibold leading-none transition-colors touch-manipulation ${
+                    isDefault
+                      ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] cursor-default"
+                      : "bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                  }`}
+                >
+                  {isMl ? "സാധാരണം" : "Default"}
+                </button>
+              </div>
               <button
                 type="button"
-                disabled={allOn}
-                onClick={() => onSetAllLayers("all")}
-                className="border-0 bg-transparent px-2 py-1 text-[11px] font-semibold leading-none text-[var(--accent-primary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-default cursor-pointer"
+                onClick={() => onSetLayersOpen(false)}
+                aria-label={isMl ? "പാളികൾ അടയ്ക്കുക" : "Close layers panel"}
+                className="inline-flex min-[900px]:hidden h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer touch-manipulation"
               >
-                {isMl ? "എല്ലാം ഓൺ" : "All On"}
-              </button>
-              <button
-                type="button"
-                disabled={allOff}
-                onClick={() => onSetAllLayers("none")}
-                className="border-0 bg-transparent px-2 py-1 text-[11px] font-semibold leading-none text-[var(--accent-earth)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-default cursor-pointer"
-              >
-                {isMl ? "എല്ലാം ഓഫ്" : "All Off"}
-              </button>
-              <button
-                type="button"
-                disabled={isDefault}
-                onClick={() => onSetAllLayers("default")}
-                className="border-0 bg-transparent px-2 py-1 text-[11px] font-semibold leading-none text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:cursor-default cursor-pointer"
-              >
-                {isMl ? "സാധാരണം" : "Default"}
+                <X className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Grouped Compact Hairline Layer Switches — zero clipping, low visual clutter */}
-          <div className="flex-1 overflow-y-auto">
+          {/* Grouped Compact Hairline Layer Switches — 42px touch rows on compact screens, zero pointer-event blocking */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {LAYER_GROUPS.map((group) => (
               <div key={group.id} className="border-b border-[var(--border-hairline)] last:border-b-0">
                 <div
-                  className={`sticky top-0 z-10 bg-[var(--bg-ground)]/95 px-3 py-1 text-[10px] font-bold uppercase backdrop-blur-sm ${
+                  className={`pointer-events-none sticky top-0 z-10 bg-[var(--bg-ground)]/95 px-3 py-1 text-[10px] font-bold uppercase backdrop-blur-sm ${
                     isTactical
                       ? "font-mono tracking-[0.14em] text-[#38e8ff]/85"
                       : "tracking-wider text-[var(--ink-muted)]"
@@ -517,7 +622,7 @@ export function LayerRail({
                         title={t.layerHelp[id]}
                         onClick={() => onToggleLayer(id)}
                         aria-pressed={active}
-                        className="flex w-full items-center justify-between gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)] cursor-pointer bg-transparent border-0"
+                        className="flex min-h-[42px] min-[900px]:min-h-0 w-full items-center justify-between gap-2.5 px-3 py-2 min-[900px]:py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] cursor-pointer touch-manipulation select-none bg-transparent border-0"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span
@@ -527,11 +632,11 @@ export function LayerRail({
                             <Icon className="h-3 w-3" />
                           </span>
                           <span
-                            className={`truncate text-[12px] font-semibold leading-snug transition-colors ${
+                            className={`truncate text-[12.5px] md:text-[12px] font-semibold leading-snug transition-colors ${
                               active ? "text-[var(--ink-primary)]" : "text-[var(--ink-muted)]"
                             }`}
                           >
-                            {badge ? t.layerNames[id].replace(/\s*\([\d,]+\)\s*$/, "") : t.layerNames[id]}
+                            {badge ? t.layerNames[id].replace(/\s*\([\d,·\sA-Za-z]+\)\s*$/, "") : t.layerNames[id]}
                           </span>
                           {badge && (
                             <span
@@ -557,8 +662,8 @@ export function LayerRail({
             ))}
           </div>
 
-          {/* Compact 14-District + Mullaperiyar Quick Jump */}
-          <div className="shrink-0 flex flex-wrap items-center gap-x-1 gap-y-0.5 border-t border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2.5 py-1.5">
+          {/* Compact 14-District + Mullaperiyar Quick Jump (horizontal swipeable single strip on mobile; wrapped grid on desktop) */}
+          <div className="shrink-0 flex flex-nowrap md:flex-wrap items-center gap-x-1 gap-y-0.5 overflow-x-auto border-t border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2.5 py-1.5">
             {REGION_PRESETS.map((p) => (
               <button
                 key={p.label}
@@ -577,8 +682,9 @@ export function LayerRail({
                       lat: p.lat,
                       zoom: p.zoom,
                     });
+                  collapseMobileRail();
                 }}
-                className={`rounded-[5px] border-0 bg-transparent px-1.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer active:scale-[0.97] ${
+                className={`shrink-0 whitespace-nowrap rounded-[5px] border-0 bg-transparent px-2 md:px-1.5 py-1 md:py-0.5 text-[11px] font-medium transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer touch-manipulation active:scale-[0.97] ${
                   p.label === "Mullaperiyar"
                     ? "font-semibold text-[var(--accent-earth-vivid)]"
                     : "text-[var(--ink-secondary)]"

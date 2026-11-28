@@ -62,6 +62,46 @@ export function classifyApiRouteBucket(pathname: string): string {
   return "/api/not_found";
 }
 
+/**
+ * Canonicalizes edge cache keys per `/api/*` route so arbitrary extraneous query parameters
+ * cannot bypass or fragment `caches.default`.
+ */
+export function buildCanonicalCacheKey(rawUrl: URL): Request {
+  const canon = new URL(rawUrl.pathname, rawUrl.origin);
+  const { pathname, searchParams } = rawUrl;
+  if (pathname === "/api/geocode") {
+    const q = (searchParams.get("q") ?? "").trim().toLowerCase();
+    if (q) canon.searchParams.set("q", q.slice(0, 80));
+  } else if (pathname === "/api/reverse") {
+    const lat = Number(searchParams.get("lat"));
+    const lon = Number(searchParams.get("lon"));
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      canon.searchParams.set("lat", lat.toFixed(5));
+      canon.searchParams.set("lon", lon.toFixed(5));
+    }
+  } else if (pathname === "/api/telemetry" || pathname === "/api/marine") {
+    const lat = Number(searchParams.get("lat"));
+    const lon = Number(searchParams.get("lon"));
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      canon.searchParams.set("lat", lat.toFixed(3));
+      canon.searchParams.set("lon", lon.toFixed(3));
+    }
+  } else if (pathname === "/api/imd-radar") {
+    canon.searchParams.set("station", searchParams.get("station") === "koc" ? "koc" : "tvm");
+    canon.searchParams.set("product", searchParams.get("product") === "caz" ? "caz" : "sri");
+  } else if (pathname === "/api/flight-route") {
+    const cs = (searchParams.get("callsign") ?? "")
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+    if (cs) canon.searchParams.set("callsign", cs.slice(0, 10));
+  } else if (pathname === "/api/airport-flights") {
+    const icao = (searchParams.get("icao") ?? "").trim().toUpperCase();
+    if (icao) canon.searchParams.set("icao", icao.slice(0, 4));
+  }
+  return new Request(canon.toString(), { method: "GET" });
+}
+
 const PINNED_GEOCODE_HOSTS = new Set(["photon.komoot.io", "nominatim.openstreetmap.org"]);
 const PINNED_OPEN_METEO_HOSTS = new Set([
   "api.open-meteo.com",
@@ -248,6 +288,10 @@ async function handleGeocode(url: URL): Promise<Response> {
     if (merged.length >= 10) break;
   }
 
+  if (!photonData && !nomData) {
+    return jsonResponse([], 200, 0);
+  }
+
   return jsonResponse(merged, 200, 3600);
 }
 
@@ -322,8 +366,8 @@ async function handleTelemetry(url: URL): Promise<Response> {
   const soilMoist = Array.isArray(hourly.soil_moisture_0_to_1cm) ? (hourly.soil_moisture_0_to_1cm as number[]) : [];
   const istHour = Math.min(23, Math.max(0, new Date(Date.now() + 5.5 * 3600_000).getUTCHours()));
   const hourIdx = Math.min(istHour, Math.max(0, soilMoist.length - 1));
-  const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 12));
-  const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 12));
+  const nextProbs = probs.slice(istHour, Math.min(probs.length, istHour + 6));
+  const nextRains = rains.slice(istHour, Math.min(rains.length, istHour + 6));
   const maxRainProb6h = nextProbs.length > 0 ? Math.max(...nextProbs) : null;
   const totalRain6h =
     nextRains.length > 0 ? Number(nextRains.reduce((a, b) => a + (b || 0), 0).toFixed(1)) : null;
@@ -370,14 +414,15 @@ async function handleRadar(): Promise<Response> {
   }
   const past = (raw.radar?.past ?? []).slice(-4);
   const nowcast = (raw.radar?.nowcast ?? []).slice(0, 3);
+  const frames = [...past, ...nowcast].map((f) => ({ time: Number(f.time), path: String(f.path) }));
   return jsonResponse(
     {
       host: raw.host === "https://tilecache.rainviewer.com" ? raw.host : "https://tilecache.rainviewer.com",
-      frames: [...past, ...nowcast].map((f) => ({ time: Number(f.time), path: String(f.path) })),
+      frames,
       fetchedAt: new Date().toISOString(),
     },
     200,
-    300,
+    frames.length > 0 ? 300 : 0,
   );
 }
 
@@ -704,7 +749,10 @@ async function handleFlightRoute(url: URL): Promise<Response> {
     };
   }>(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cs)}`, PINNED_FLIGHT_ROUTE_HOSTS, 5000);
 
-  const fr = raw?.response?.flightroute;
+  if (!raw) {
+    return jsonResponse({ available: false, callsign: cs }, 200, 0);
+  }
+  const fr = raw.response?.flightroute;
   if (!fr || (!fr.origin && !fr.destination)) {
     return jsonResponse({ available: false, callsign: cs }, 200, 600);
   }
@@ -816,7 +864,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   if (pathname === "/api/health") return handleHealth(context, url);
 
   const cache = getEdgeCache();
-  const cacheKey = new Request(url.toString(), { method: "GET" });
+  const cacheKey = buildCanonicalCacheKey(url);
   if (cache) {
     try {
       const hit = await cache.match(cacheKey);

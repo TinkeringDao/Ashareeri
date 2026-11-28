@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { assertFactualCopy, assertSafeUpstreamUrl, scrubPiiText } from "../../../../packages/compliance/src/index";
 import {
   filterNarangamittayiNgos,
   getNarangamittayiDisclaimer,
@@ -59,6 +60,13 @@ describe("Gift a Narangamittayi Forward — zero-touch charity-forward seam", ()
       }
 
       const serialized = JSON.stringify(ngo);
+      expect(assertSafeUpstreamUrl(ngo.donateUrl).ok).toBe(true);
+      if (ngo.registrations.usAffiliateUrl) {
+        expect(assertSafeUpstreamUrl(ngo.registrations.usAffiliateUrl).ok).toBe(true);
+      }
+      expect(scrubPiiText(serialized)).toBe(serialized);
+      expect(assertFactualCopy(ngo.tagline)).toBe(true);
+      expect(assertFactualCopy(ngo.taglineMl)).toBe(true);
       for (const rx of FORBIDDEN_PAYMENT_OR_SELF_PATTERNS) {
         expect(serialized).not.toMatch(rx);
       }

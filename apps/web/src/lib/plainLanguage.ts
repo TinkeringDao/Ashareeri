@@ -255,11 +255,14 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "airport") {
+    const distMl = formatDistrictMl(entity.district);
+    const hasIata = Boolean(entity.iata && /^[A-Z]{3}$/.test(entity.iata));
+    const codeTag = hasIata ? `${entity.iata} / ${entity.icao}` : entity.icao;
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${entity.iata} / ${entity.icao}).`
-        : `${entity.name} (${entity.iata} / ${entity.icao}) in ${entity.district} District — ${entity.category}.`,
+        ? `${distMl} ജില്ലയിലെ ${entity.nameMl || entity.name}${codeTag ? ` (${codeTag})` : ""}.`
+        : `${entity.name}${codeTag ? ` (${codeTag})` : ""} in ${entity.district} District — ${entity.category}.`,
       bullets: [
         {
           label: isMl ? "വിമാനത്താവള വിവരങ്ങൾ" : "Operations & public governance",
@@ -271,18 +274,21 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "maritime") {
+    const distMl = formatDistrictMl(entity.district);
     const subLabel =
-      entity.subKind === "water-metro"
-        ? isMl ? "കൊച്ചി വാട്ടർ മെട്രോ ടെർമിനൽ" : "Kochi Water Metro electric ferry terminal"
-        : entity.subKind === "jetty"
-          ? isMl ? "സംസ്ഥാന ജലഗതാഗത ബോട്ട് ജെട്ടി" : "SWTD public backwater boat jetty"
-          : entity.subKind === "harbour"
-            ? isMl ? "മത്സ്യബന്ധന തുറമുഖം" : "Public fishing harbour"
-            : isMl ? "തുറമുഖം" : "Commercial seaport";
+      entity.subKind === "lighthouse"
+        ? isMl ? "തീരദേശ ലൈറ്റ്ഹൗസ് (DGLL)" : "DGLL coastal navigation lighthouse"
+        : entity.subKind === "water-metro"
+          ? isMl ? "കൊച്ചി വാട്ടർ മെട്രോ ടെർമിനൽ" : "Kochi Water Metro electric ferry terminal"
+          : entity.subKind === "jetty"
+            ? isMl ? "സംസ്ഥാന ജലഗതാഗത ബോട്ട് ജെട്ടി" : "SWTD public backwater boat jetty"
+            : entity.subKind === "harbour"
+              ? isMl ? "മത്സ്യബന്ധന തുറമുഖം" : "Public fishing harbour"
+              : isMl ? "തുറമുഖം" : "Commercial seaport";
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${subLabel}) — ചുമതല: ${entity.authority}.`
+        ? `${distMl} ജില്ലയിലെ ${entity.nameMl || entity.name} (${subLabel}) — ചുമതല: ${entity.authority}.`
         : `${entity.name} (${subLabel}) in ${entity.district} District — managed by ${entity.authority}.`,
       bullets: [
         {
@@ -337,10 +343,11 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "ksrtc") {
+    const distMl = formatDistrictMl(entity.district);
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} — കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപറേഷൻ (KSRTC).`
+        ? `${distMl} ജില്ലയിലെ ${entity.nameMl || entity.name} — കേരള സ്റ്റേറ്റ് റോഡ് ട്രാൻസ്പോർട്ട് കോർപറേഷൻ (KSRTC).`
         : `${entity.name} in ${entity.district} District — part of Kerala's public KSRTC / Swift bus network.`,
       bullets: [
         {
@@ -370,7 +377,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${kindNote}) — ${entity.authority}.`
+        ? `${formatDistrictMl(entity.district)} ജില്ലയിലെ ${entity.nameMl || entity.name} (${kindNote}) — ${entity.authority}.`
         : `${entity.name} (${kindNote}) in ${entity.district} District — administered by ${entity.authority}.`,
       bullets: [
         {
@@ -435,10 +442,11 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "ecology") {
+    const distMl = formatDistrictMl(entity.district);
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ പരിസ്ഥിതി / കൃഷി കേന്ദ്രം: ${entity.nameMl || entity.name} (${entity.category}).`
+        ? `${distMl} ജില്ലയിലെ പരിസ്ഥിതി / കൃഷി കേന്ദ്രം: ${entity.nameMl || entity.name} (${entity.category}).`
         : `${entity.name} (${entity.category}) in ${entity.district} District.`,
       bullets: [
         {
@@ -464,10 +472,11 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "taluk") {
+    const distMl = formatDistrictMl(entity.district);
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.name} റവന്യൂ താലൂക്കാണ് ഇത്.`
+        ? `${distMl} ജില്ലയിലെ ${entity.name} റവന്യൂ താലൂക്കാണ് ഇത്.`
         : `${entity.name} Revenue Taluk in ${entity.district} District — the administrative hub for land records, certificates, and disaster relief.`,
       bullets: [
         {
@@ -489,10 +498,36 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "university") {
+    const distMl = formatDistrictMl(entity.district);
+    const catLower = entity.category.toLowerCase();
+    const isMed = catLower.includes("medical college");
+    const isEngg = catLower.includes("engineering college");
+    const isIni = /national importance|central|isro|csir|dbt|autonomous research/i.test(entity.category);
+    const catMl = isMed
+      ? "ഗവ. മെഡിക്കൽ കോളേജ്"
+      : isEngg
+        ? "ഗവ. എൻജിനീയറിംഗ് കോളേജ്"
+        : isIni
+          ? "ദേശീയ പ്രാധാന്യമുള്ള / കേന്ദ്ര സ്ഥാപനം"
+          : "പൊതു സർവകലാശാല";
+    const rtiNoteMl = isMed
+      ? "MBBS/PG സീറ്റുകൾ, ആശുപത്രി സേവനങ്ങൾ, ഫീസ് ഘടന, സർക്കാർ ഗ്രാന്റുകൾ എന്നിവ DME / KUHS പോർട്ടലിലും വിവരാവകാശ (RTI) വഴിയും പരിശോധിക്കാം."
+      : isEngg
+        ? "KEAM പ്രവേശനം, ലാബുകൾ, ഫീസ് ഘടന, AICTE/KTU രേഖകൾ എന്നിവ ഔദ്യോഗിക വെബ്സൈറ്റിലും വിവരാവകാശ (RTI) വഴിയും പരിശോധിക്കാം."
+        : isIni
+          ? "പ്രവേശന സീറ്റുകൾ, ഫീസ് ഘടന, കേന്ദ്ര ഗ്രാന്റുകൾ, ഗവേഷണ ടെൻഡറുകൾ എന്നിവ കേന്ദ്ര വിവരാവകാശ നിയമം (rtionline.gov.in) വഴി പരിശോധിക്കാം."
+          : "പരീക്ഷാ ഫലങ്ങൾ, അഫിലിയേഷൻ, ഫീസ് ഘടന, സർക്കാർ ഗ്രാന്റുകൾ എന്നിവ സർവകലാശാലയുടെ ഔദ്യോഗിക വെബ്സൈറ്റിലും വിവരാവകാശ (RTI) വഴിയും പരിശോധിക്കാം.";
+    const rtiNoteEn = isMed
+      ? "Covered under RTI Act 2005 (DME Kerala / KUHS) for MBBS/PG intake, teaching hospital facilities, fee schedules, and public grants."
+      : isEngg
+        ? "Covered under RTI Act 2005 (DTE Kerala / IHRD / KTU) for KEAM seat intake, laboratory grants, fee structures, and accreditations."
+        : isIni
+          ? "Covered under Central RTI Act 2005 (CPIO / rtionline.gov.in) for admission seats, fee structures, central grants, and research tenders."
+          : "Public universities are covered under RTI Act 2005 for admission seats, affiliated college lists, fee structures, and public grants.";
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ ${entity.nameMl || entity.name} (${entity.category}) ക്യാമ്പസാണ് ഇത്.`
+        ? `${distMl} ജില്ലയിലെ ${entity.nameMl || entity.name} (${catMl}) ക്യാമ്പസാണ് ഇത്.`
         : `${entity.name} (${entity.category}) located in ${entity.district} District.`,
       bullets: [
         {
@@ -501,9 +536,7 @@ export function buildCitizenBrief(
         },
         {
           label: isMl ? "വിദ്യാർത്ഥികൾക്കുള്ള പൊതുരേഖകൾ" : "Public accountability & RTI",
-          text: isMl
-            ? "പരീക്ഷാ ഫലങ്ങൾ, അഫിലിയേഷൻ, ഫീസ് ഘടന, സർക്കാർ ഗ്രാന്റുകൾ എന്നിവ സർവകലാശാലയുടെ ഔദ്യോഗിക വെബ്സൈറ്റിലും വിവരാവകാശ (RTI) വഴിയും പരിശോധിക്കാം."
-            : "Public universities are covered under RTI Act 2005 for admission seats, affiliated college lists, fee structures, and public grants.",
+          text: isMl ? rtiNoteMl : rtiNoteEn,
         },
       ],
       jargonTerms: [],
@@ -511,14 +544,18 @@ export function buildCitizenBrief(
   }
 
   if (entity.kind === "festival") {
+    const distMl = formatDistrictMl(entity.district);
+    const isBoard = /devaswom|board|corporation/i.test(`${entity.name} ${entity.category}`);
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district} ജില്ലയിലെ പ്രധാന പൊതു ഉത്സവം: ${entity.nameMl || entity.name} (${entity.schedule}).`
+        ? isBoard
+          ? `${distMl} ആസ്ഥാനമായ നിയമപരമായ പൊതുസ്ഥാപനം / ദേവസ്വം ബോർഡ്: ${entity.nameMl || entity.name} (${entity.schedule}).`
+          : `${distMl} ജില്ലയിലെ പ്രധാന പൊതു സാംസ്കാരിക പരിപാടി: ${entity.nameMl || entity.name} (${entity.schedule}).`
         : `${entity.name} in ${entity.district} District — ${entity.schedule} (${entity.status}).`,
       bullets: [
         {
-          label: isMl ? "ഉത്സവ വിവരങ്ങളും സുരക്ഷയും" : "Schedule & civic advisory",
+          label: isMl ? "സ്ഥാപന / സുരക്ഷാ വിവരങ്ങൾ" : "Statutory scope & civic advisory",
           text: entity.notes,
         },
         ...(entity.hasFireworks
@@ -692,7 +729,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district || "കേരള"} ജില്ലയിൽ കിഫ്ബി (KIIFB) വഴി ${amt !== "—" ? `${amt} രൂപയ്ക്ക് ` : ""}രേഖപ്പെടുത്തിയ പൊതുനിർമാണ പദ്ധതിയാണ് ഇത്.`
+        ? `${formatDistrictMl(entity.district || "Kerala")} ജില്ലയിൽ കിഫ്ബി (KIIFB) വഴി ${amt !== "—" ? `${amt} രൂപയ്ക്ക് ` : ""}രേഖപ്പെടുത്തിയ പൊതുനിർമാണ പദ്ധതിയാണ് ഇത്.`
         : `A state-backed KIIFB public infrastructure project in ${entity.district || "Kerala"}${amt !== "—" ? ` budgeted at ${amt}` : ""}.`,
       bullets: [
         {
@@ -734,7 +771,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district || "കേരള"} ജില്ലയിലെ കിഫ്ബി റോഡ് വികസന ഇടനാഴിയാണ് ഇത്${pct ? ` — ഇതുവരെ ${pct} പണി പൂർത്തിയായി` : ""}.`
+        ? `${formatDistrictMl(entity.district || "Kerala")} ജില്ലയിലെ കിഫ്ബി റോഡ് വികസന ഇടനാഴിയാണ് ഇത്${pct ? ` — ഇതുവരെ ${pct} പണി പൂർത്തിയായി` : ""}.`
         : `A KIIFB-funded road upgrade corridor in ${entity.district || "Kerala"}${pct ? ` — currently reported at ${pct} physical progress` : ""}.`,
       bullets: [
         {
@@ -759,7 +796,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district || "കേരള"} ജില്ലയിലെ മോട്ടോർ വാഹന വകുപ്പിന്റെ (MVD) സേഫ് കേരള എ.ഐ ട്രാഫിക് ക്യാമറയാണ് ഇത്.`
+        ? `${formatDistrictMl(entity.district || "Kerala")} ജില്ലയിലെ മോട്ടോർ വാഹന വകുപ്പിന്റെ (MVD) സേഫ് കേരള എ.ഐ ട്രാഫിക് ക്യാമറയാണ് ഇത്.`
         : `An official Kerala Motor Vehicles Department (MVD) Safe Kerala automated traffic enforcement camera in ${entity.district || "Kerala"}.`,
       bullets: [
         {
@@ -807,7 +844,7 @@ export function buildCitizenBrief(
     return {
       summaryTitle,
       plainHeadline: isMl
-        ? `${entity.district || "കേരള"} ജില്ലയിലെ ${entity.name} അണക്കെട്ടാണ് ഇത്${entity.storagePct !== null ? ` — നിലവിൽ ${entity.storagePct}% വെള്ളം നിറഞ്ഞിരിക്കുന്നു` : ""}.`
+        ? `${formatDistrictMl(entity.district || "Kerala")} ജില്ലയിലെ ${entity.name} അണക്കെട്ടാണ് ഇത്${entity.storagePct !== null ? ` — നിലവിൽ ${entity.storagePct}% വെള്ളം നിറഞ്ഞിരിക്കുന്നു` : ""}.`
         : `${entity.name} reservoir in ${entity.district || "Kerala"}${entity.storagePct !== null ? ` — currently at ${entity.storagePct}% storage capacity` : ""}.`,
       bullets: [
         {
@@ -832,7 +869,7 @@ export function buildCitizenBrief(
   return {
     summaryTitle,
     plainHeadline: isMl
-      ? `${entity.district || "കേരള"} ജില്ലയിൽ ജിയോളജിക്കൽ സർവേ ഓഫ് ഇന്ത്യ (GSI) രേഖപ്പെടുത്തിയ ഉരുൾപൊട്ടൽ / മണ്ണിടിച്ചിൽ സ്ഥലമാണ് ഇത്.`
+      ? `${formatDistrictMl(entity.district || "Kerala")} ജില്ലയിൽ ജിയോളജിക്കൽ സർവേ ഓഫ് ഇന്ത്യ (GSI) രേഖപ്പെടുത്തിയ ഉരുൾപൊട്ടൽ / മണ്ണിടിച്ചിൽ സ്ഥലമാണ് ഇത്.`
       : `A historical landslide or slope-failure site recorded by the Geological Survey of India (GSI) in ${entity.district || "Kerala"}.`,
     bullets: [
       {

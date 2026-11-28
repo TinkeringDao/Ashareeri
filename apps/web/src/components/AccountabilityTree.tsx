@@ -372,6 +372,36 @@ export function resolveAccountabilityChain(
   }
 
   if (entity.kind === "maritime") {
+    if (entity.subKind === "lighthouse") {
+      return [
+        {
+          tier: "Level 1 · Lighthouse Station",
+          tierMl: "തലം 1 · ലൈറ്റ്ഹൗസ് സ്റ്റേഷൻ",
+          role: `Head Lightkeeper / Station Officer, ${entity.name}`,
+          roleMl: `ലൈറ്റ്ഹൗസ് സ്റ്റേഷൻ ഓഫീസർ — ${entity.nameMl || entity.name}`,
+          incumbent: scrubPiiText(entity.authority),
+          duty: "Maintains coastal optical/DGPS navigation beacons, fog/radar aids & mariner safety advisories.",
+          dutyMl: "തീരദേശ ലൈറ്റ്ഹൗസ് പ്രകാശ സംവിധാനം, നാവിക സുരക്ഷാ സിഗ്നലുകൾ എന്നിവ പരിപാലിക്കുന്നു.",
+          portalLabel: "DGLL Official Portal",
+          portalLabelMl: "DGLL ഔദ്യോഗിക പോർട്ടൽ",
+          portalUrl: entity.sourceUrl || "https://www.dgll.nic.in/",
+        },
+        {
+          tier: "Level 2 · Regional Directorate (Kochi)",
+          tierMl: "തലം 2 · DGLL കൊച്ചി റീജിയണൽ ഡയറക്ടറേറ്റ്",
+          role: "Director (Lighthouses & Lightships), Cochin Directorate (DGLL)",
+          roleMl: "ഡയറക്ടർ (DGLL കൊച്ചി ഡയറക്ടറേറ്റ്)",
+          incumbent: "Ministry of Ports, Shipping & Waterways (GoI)",
+          incumbentMl: "കേന്ദ്ര തുറമുഖ-കപ്പൽ ഗതാഗത മന്ത്രാലയം",
+          duty: "Supervises all 13 Kerala & Lakshadweep coastal lighthouses, vessel traffic services & Central RTI disclosures.",
+          dutyMl: "കേരള-ലക്ഷദ്വീപ് തീരത്തെ 13 ലൈറ്റ്ഹൗസുകളുടെ ഭരണവും കേന്ദ്ര വിവരാവകാശ മറുപടികളും കൈകാര്യം ചെയ്യുന്നു.",
+          portalLabel: "Central RTI Online",
+          portalLabelMl: "കേന്ദ്ര RTI പോർട്ടൽ",
+          portalUrl: "https://rtionline.gov.in/",
+        },
+        dcNode,
+      ];
+    }
     return [
       {
         tier: "Level 1 · Terminal / Port Office",
@@ -621,7 +651,13 @@ export function resolveAccountabilityChain(
     const isCentralIni =
       cat.includes("national importance") ||
       cat.includes("central") ||
-      cat.includes("isro");
+      cat.includes("isro") ||
+      cat.includes("csir") ||
+      cat.includes("dbt") ||
+      cat.includes("autonomous research") ||
+      entity.id === "u-sctimst" ||
+      entity.id === "u-rgcb" ||
+      entity.id === "u-niist";
 
     if (isMedical) {
       return [
@@ -875,7 +911,7 @@ export function AccountabilityTree({ entity, dlp, summary, lang }: Accountabilit
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
           <GitBranch className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-          {isMl ? "അധികാര ശ്രേണി (ഓർഗനിഗ്രാം) & കോൺടാക്ട്" : "Accountability Organigram & Official Contacts"}
+          {isMl ? "അധികാര ശ്രേണി & ഔദ്യോഗിക കോൺടാക്ട്" : "Accountability Organigram & Official Contacts"}
         </span>
         <a
           href={updateUrl}

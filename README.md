@@ -41,7 +41,7 @@ Finding simple answers about everyday public life in Kerala usually means huntin
 
 <p align="center">
   <a href="https://ashareeri.tinkeringdao.dev">
-    <img src="docs/screenshots/daylight-overview.png" alt="Ashareeri statewide Civic Daylight map showing Kerala roads, wards, live rain radar, aircraft, sea ports, dams, and 20 switchable civic layers" width="100%" />
+    <img src="docs/screenshots/daylight-overview.png" alt="Ashareeri statewide Civic Daylight map showing Kerala roads, wards, live rain radar, aircraft, sea ports, dams, campuses, and 21 switchable civic layers" width="100%" />
   </a>
 </p>
 
@@ -270,8 +270,8 @@ bun run typecheck && bun run test && bun run build
 
 - **Web Client (`apps/web/`)** — React 19, TypeScript, Tailwind CSS v4, and **MapLibre GL JS v5** rendering OpenFreeMap vector tiles, Esri World Imagery hybrid street labels, OpenSeaMap nautical seamarks, AWS Terrarium 3D elevation, Okabe-Ito color-blind-safe icons, and instant client-side Manglish + Malayalam chillu search across `25,000+` entities.
 - **Compliance & Quorum Kernel (`packages/compliance/`)** — Zero-dependency TypeScript package enforcing allowlist-first DPDP Act 2023 / GDPR PII scrubbing, bilingual `BNS § 356` neutrality checks, KIIFB Rupee-to-Crore normalization, anti-SSRF + hijacked-domain denylisting, 2 MiB streaming byte caps, and 2-of-N District Verifier Quorum validation (`<= 50 m` polyline proximity, 90-day decay, `RPA 1951 § 126` 48-hour election silence).
-- **Stateless Edge Functions (`functions/api/`)** — Cloudflare Pages Functions serving pinned, zero-API-key proxies (`/api/pwd/mvt/*`, `/api/pwd/dlp/*`, `/api/geocode`, `/api/reverse`, `/api/telemetry`, `/api/radar`, `/api/flights`, `/api/airport-flights`, `/api/marine`) with `redirect: "error"`, HTML-masquerade rejection, and 2xx-only edge caching.
-- **Autonomous Feed Pipeline (`scripts/sync_phase1_data.py` & `.github/workflows/sync-civic-feeds.yml`)** — Runs every 6 hours on GitHub Actions with automated zero-PII verification and diff logging.
+- **Stateless Edge Functions (`functions/api/`)** — Cloudflare Pages Functions serving pinned, zero-API-key proxies (`/api/health`, `/api/pwd/mvt/*`, `/api/pwd/dlp/*`, `/api/geocode`, `/api/reverse`, `/api/telemetry`, `/api/kerala-weather`, `/api/imd-radar`, `/api/radar`, `/api/flights`, `/api/flight-route`, `/api/airport-flights`, `/api/marine`) with `redirect: "manual"` + 3xx rejection, canonical cache keys, HTML-masquerade rejection, and 2xx-only edge caching.
+- **Autonomous Feed Pipeline (`scripts/sync_phase1_data.py` & `.github/workflows/deploy.yml`)** — Refreshes verified Kerala public feeds and redeploys every 6 hours on GitHub Actions with automated zero-PII verification, duplicate-ID assertions, and diff logging.
 
 ### Open Patent Grant & Defensive Prior-Art Disclosure
 
