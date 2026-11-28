@@ -7,7 +7,7 @@ doi: "10.5281/zenodo.24615302"
 date-released: "2026-11-28"
 license: Apache-2.0
 repository-code: "https://github.com/TinkeringDao/Ashareeri"
-url: "https://github.com/TinkeringDao/Ashareeri"
+url: "https://ashareeri.tinkeringdao.dev"
 abstract: >-
   Open-source, zero-tracker bilingual (English and Malayalam) geospatial civic
   ledger for Kerala, India. Unites deterministic DPDP Act 2023 and GDPR
