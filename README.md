@@ -13,11 +13,20 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml"><img src="https://github.com/TinkeringDao/Ashareeri/actions/workflows/security.yml/badge.svg" alt="Security" /></a>
+  <a href="https://doi.org/10.5281/zenodo.24615300"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24615300.svg" alt="Zenodo Monograph DOI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License: Apache-2.0" /></a>
+  <a href="https://tinkeringdao.dev"><img src="https://img.shields.io/badge/Lab-tinkeringdao.dev-b84a27" alt="TinkeringDao Labs" /></a>
+</p>
+
+<p align="center">
+  <a href="https://tinkeringdao.dev">TinkeringDao Labs</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=feature-request.yml">Suggest an Idea</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=bug-report.yml">Report a Problem</a> ·
   <a href="https://github.com/TinkeringDao/Ashareeri/issues/new?template=data-correction.yml">Fix a Public Number</a> ·
   <a href="CONTRIBUTING.md">Student &amp; Campus Guide</a> ·
-  <a href="https://doi.org/10.5281/zenodo.24615300">Zenodo Monograph DOI</a>
+  <a href="#open-patent-grant--defensive-prior-art-disclosure">Prior-Art &amp; Patent Shield</a>
 </p>
 
 ---
@@ -183,6 +192,16 @@ Reporting a broken button or suggesting a new idea never overwhelms regular user
 
 ---
 
+### 15. About the Developer (`TinkeringDao Labs`) & Open Prior-Art Shield
+
+Click **About** (`ആമുഖം`) in the top-right bar (or **TinkeringDao Labs ↗** in the bottom status pill) at any time to read who built Ashareeri, jump straight to **[`tinkeringdao.dev`](https://tinkeringdao.dev)**, inspect the GitHub source and student guide, or verify the permanent CERN Zenodo defensive prior-art DOIs that keep this civic platform free and open forever.
+
+<p align="center">
+  <img src="docs/screenshots/about-dev-tinkeringdao.jpg" alt="About Ashareeri and TinkeringDao Labs panel showing tinkeringdao.dev link, open Apache-2.0 patent shield, and CERN Zenodo prior-art DOIs" width="100%" />
+</p>
+
+---
+
 ## University & College Students Welcome
 
 We actively invite students across Kerala, India, and worldwide — from **KTU engineering colleges, CUSAT, NIT Calicut, IIT Palakkad, IISER TVM, Digital University Kerala, Kerala / MG / Calicut / Kannur Universities, NUALS law clinics, GIS departments, Malayalam literature programmes, and campus FOSS clubs (TinkerHub, ICFOSS, FOSSCell, IEEE, NSS)** — to contribute!
@@ -229,11 +248,16 @@ bun run typecheck && bun run test && bun run build
 - **Stateless Edge Functions (`functions/api/`)** — Cloudflare Pages Functions serving pinned, zero-API-key proxies (`/api/pwd/mvt/*`, `/api/pwd/dlp/*`, `/api/geocode`, `/api/reverse`, `/api/telemetry`, `/api/radar`, `/api/flights`, `/api/airport-flights`, `/api/marine`) with `redirect: "error"`, HTML-masquerade rejection, and 2xx-only edge caching.
 - **Autonomous Feed Pipeline (`scripts/sync_phase1_data.py` & `.github/workflows/sync-civic-feeds.yml`)** — Runs every 6 hours on GitHub Actions with automated zero-PII verification and diff logging.
 
-### Citation & Prior-Art Archival Anchors
+### Open Patent Grant & Defensive Prior-Art Disclosure
 
-- **Technical Monograph & Defensive Disclosure (`TD-TR-2026-02`, `CC-BY-4.0`)** — [`https://doi.org/10.5281/zenodo.24615300`](https://doi.org/10.5281/zenodo.24615300)
-- **Reference Software Archive (`v0.1.0`, `Apache-2.0`)** — [`https://doi.org/10.5281/zenodo.24615302`](https://doi.org/10.5281/zenodo.24615302)
-- **Machine-Readable Citation Metadata** — [`CITATION.cff`](CITATION.cff) & [`.zenodo.json`](.zenodo.json)
+To ensure no private vendor or third party can enclose, patent-troll, or restrict public access to this civic verification architecture, **Ashareeri** combines an explicit open-source patent license with multi-anchor statutory defensive publication (*Sperrveröffentlichung*):
+
+1. **Royalty-Free Patent License & Defensive Termination ([`Apache-2.0` Section 3](LICENSE))** — Every contributor grants a perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable patent license to make, use, offer to sell, import, and distribute Ashareeri. Under Section 3 of `Apache-2.0`, any entity initiating patent litigation alleging that Ashareeri constitutes direct or contributory patent infringement automatically terminates all patent licenses granted to it under this License.
+2. **Permanent Prior-Art Public Disclosure (`Art. 54(2) EPC`, `§ 3 Abs. 1 PatG`, `35 U.S.C. § 102(a)(1)`, `Indian Patents Act 1970 §§ 13, 25`)** — Ashareeri's four deterministic civic-ledger mechanisms — (i) allowlist-first statutory PII scrubbing (`DPDP Act 2023` / `GDPR`) preserving institutional `.gov.in`/`.nic.in` endpoints, (ii) bilingual English and atomic-chillu Malayalam `BNS § 356` neutrality verification with KIIFB Rupee-to-Crore normalization, (iii) 5-key Kerala sub-state administrative reconciliation (`LGD`, `SEC`, `LSGD`, `Election`, `Wikidata`) with Manglish phonetic indexing, and (iv) 2-of-N District Verifier Quorum with `<= 50 m` polyline proximity, Panoramax anonymization, 90-day decay, and `RPA 1951 § 126` election-silence freeze — are permanently anchored in the international prior-art record via:
+   - **CERN Zenodo Technical Monograph (`TD-TR-2026-02`, `CC-BY-4.0`)** — [`https://doi.org/10.5281/zenodo.24615300`](https://doi.org/10.5281/zenodo.24615300)
+   - **CERN Zenodo Software Archive (`v0.1.0`, `Apache-2.0`)** — [`https://doi.org/10.5281/zenodo.24615302`](https://doi.org/10.5281/zenodo.24615302)
+   - **DigiCert `RFC 3161` SHA-512 Cryptographic Timestamp Token (`.tsr`)** — Archived alongside `TD-TR-2026-02` (`Policy OID: 2.16.840.1.114412.7.1`)
+   - **Software Heritage (`SWHID`) & SSH-Signed Git History** — Content-addressed source archival + [`CITATION.cff`](CITATION.cff) & [`.zenodo.json`](.zenodo.json)
 
 ```bibtex
 @techreport{arackalsanu2026ashareeri,
@@ -255,8 +279,8 @@ bun run typecheck && bun run test && bun run build
 - [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — Verified catalog of 70+ Kerala State and Union public datasets, licenses, and retired/hijacked domain warnings.
 - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Civic Daylight and Tactical OSINT color tokens, typography, and color-blind-safe status palette.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) & [`SECURITY.md`](SECURITY.md) — Student & contributor guide, conduct rules, and private vulnerability disclosure.
-- [`LEGAL.md`](LEGAL.md) — Open-data attribution (`ODbL 1.0`, `GODL-India`, `RTI Act 2005 § 4`), statutory safe-harbor notices, and German statutory references.
+- [`LEGAL.md`](LEGAL.md) — Open-data attribution (`ODbL 1.0`, `GODL-India`, `RTI Act 2005 § 4`), patent/prior-art shield, and German statutory references.
 
 ---
 
-*Independent, non-commercial, non-partisan open-source civic software licensed under [Apache-2.0](LICENSE). Not affiliated with or endorsed by the Government of Kerala, the Government of India, or any political organization.*
+*Built and maintained by **[TinkeringDao Labs](https://tinkeringdao.dev)** (`hello@tinkeringdao.dev` · [`github.com/TinkeringDao`](https://github.com/TinkeringDao)). Independent, non-commercial, non-partisan open-source civic software licensed under [Apache-2.0](LICENSE). Not affiliated with or endorsed by the Government of Kerala, the Government of India, or any political organization.*

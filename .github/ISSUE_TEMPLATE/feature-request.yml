@@ -7,12 +7,12 @@ body:
     attributes:
       value: |
         **Tell us in simple words what would make this map more useful.** Only the first box below is required — regular users can skip the developer section at the bottom.
-        *(നിങ്ങൾക്ക് ഈ മാപ്പിൽ എന്ത് പുതിയ സൗകര്യമാണ് വേണ്ടതെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ ഒഴിവാക്കാം.)*
+        *(നിങ്ങൾക്ക് ഈ ഭൂപടത്തിൽ എന്ത് പുതിയ സൗകര്യമാണ് ആവശ്യമെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ നിർബന്ധമില്ല.)*
 
   - type: textarea
     id: citizen_need
     attributes:
-      label: What would you like this map to show or do? (നിങ്ങളുടെ നിർദ്ദേശം എന്താണ്?)
+      label: What would you like this map to show or do? (നിങ്ങളുടെ നിർദേശം എന്താണ്?)
       description: Write in plain English or Malayalam — no technical terms needed.
       placeholder: Example — Show nearest Supplyco ration store, government hospital timings, or railway stations.
     validations:

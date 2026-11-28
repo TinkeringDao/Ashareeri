@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         **Tell us in simple words what went wrong.** Only the first box below is required — regular users can skip the developer section at the bottom.
-        *(എന്താണ് ശരിയായി പ്രവർത്തിക്കാത്തതെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ ഒഴിവാക്കാം.)*
+        *(എന്താണ് ശരിയായി പ്രവർത്തിക്കാത്തതെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ നിർബന്ധമില്ല.)*
 
   - type: textarea
     id: summary

@@ -302,23 +302,31 @@ export function LayerRail({
                 <div className="tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
                   {formatCount(summary.counts.pwd_road_km)} km
                 </div>
-                <div className="text-[10px] text-[var(--ink-muted)]">PWD Roads</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">
+                  {lang === "ml" ? "PWD റോഡുകൾ" : "PWD Roads"}
+                </div>
               </div>
               <div className="px-1.5">
                 <div className="tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
                   {formatCount(summary.counts.kiifb_projects)}
                 </div>
-                <div className="text-[10px] text-[var(--ink-muted)]">KIIFB Works</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">
+                  {lang === "ml" ? "കിഫ്ബി പണികൾ" : "KIIFB Works"}
+                </div>
               </div>
               <div className="px-1.5">
                 <div className="tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
                   {formatCount(summary.counts.wards_indexed ?? summary.counts.wards_2025)}
                 </div>
-                <div className="text-[10px] text-[var(--ink-muted)]">Wards</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">
+                  {lang === "ml" ? "വാർഡുകൾ" : "Wards"}
+                </div>
               </div>
               <div className="px-1.5">
                 <div className="tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">{nilaavuPct}%</div>
-                <div className="text-[10px] text-[var(--ink-muted)]">LED Lamps</div>
+                <div className="text-[10px] text-[var(--ink-muted)]">
+                  {lang === "ml" ? "നിലാവ് വിളക്കുകൾ" : "LED Lamps"}
+                </div>
               </div>
             </div>
           )}

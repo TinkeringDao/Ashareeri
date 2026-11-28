@@ -227,7 +227,7 @@ export function CivicAlmanac({
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                     <Factory className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {isMl ? "പൊതുമേഖലാ ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
+                    {isMl ? "പൊതുമേഖല ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
                   </span>
                   <a
                     href={econ.source_url}
@@ -293,12 +293,12 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
                 >
-                  Report Transfer ↗
+                  {isMl ? "മാറ്റം രേഖപ്പെടുത്തുക ↗" : "Report Transfer ↗"}
                 </a>
               </div>
               <p className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
                 {isMl
-                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലംമാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
+                  ? "കേരള സർക്കാർ പോർട്ടലുകളിലെ മാറ്റങ്ങളും ഉദ്യോഗസ്ഥ സ്ഥലം മാറ്റങ്ങളും ഓരോ 6 മണിക്കൂറിലും സ്വയം പരിശോധിച്ചു രേഖപ്പെടുത്തുന്നു."
                   : "Synced automatically every 6 hours via GitHub Actions with zero manual babysitting. Every officer transfer or dataset change is logged with its primary source URL."}
               </p>
               <div className="divide-y divide-[var(--border-hairline)]">
@@ -331,7 +331,7 @@ export function CivicAlmanac({
               <section className="px-4 py-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
                   <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                  {isMl ? "6 കോർപറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
+                  {isMl ? "6 കോർപ്പറേഷൻ മേയർമാർ (2026)" : "Verified Kerala Corporation Mayors (2026)"}
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)]">
                   {ind.public_servants.corporations.map((c) => (
@@ -379,7 +379,7 @@ export function CivicAlmanac({
                 </div>
                 <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
                   {isMl
-                    ? "1895-ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
+                    ? "1895 ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
                     : "1895 masonry dam on the Periyar River (FRL 152 ft, Supreme Court permissible cap 142 ft). Downstream Periyar corridor: Vallakkadavu, Vandiperiyar, Idukki Reservoir, Cheruthoni, Neriamangalam, Aluva."}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
@@ -393,7 +393,7 @@ export function CivicAlmanac({
                       className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer"
                     >
                       <Droplets className="h-3.5 w-3.5" />
-                      {isMl ? "മാപ്പിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
+                      {isMl ? "ഭൂപടത്തിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
                     </button>
                   )}
                   <a
@@ -777,7 +777,7 @@ export function CivicAlmanac({
               <div>
                 <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
                   <Github className="h-4 w-4 text-[var(--accent-primary)]" />
-                  {isMl ? "നിർദ്ദേശങ്ങളും പിഴവുകളും അറിയിക്കാം" : "Suggest an Idea or Report a Problem"}
+                  {isMl ? "നിർദേശങ്ങളും പിഴവുകളും രേഖപ്പെടുത്താം" : "Suggest an Idea or Report a Problem"}
                 </div>
                 <p className="m-0 mt-0.5 text-[11px] text-[var(--ink-secondary)]">
                   {isMl
@@ -792,7 +792,7 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] bg-[var(--accent-primary)] px-3 py-2 text-[12px] font-semibold text-[var(--btn-primary-fg)] no-underline"
                 >
-                  <span>{isMl ? "പുതിയ സൗകര്യം / വിവരം നിർദ്ദേശിക്കുക" : "Suggest an Idea or Feature"}</span>
+                  <span>{isMl ? "പുതിയ സൗകര്യം നിർദേശിക്കുക" : "Suggest an Idea or Feature"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
                 <a
@@ -803,7 +803,7 @@ export function CivicAlmanac({
                 >
                   <span className="flex items-center gap-2">
                     <Bug className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {isMl ? "പ്രശ്നം / ബഗ് അറിയിക്കുക" : "Report Something Broken (Bug)"}
+                    {isMl ? "പിഴവ് രേഖപ്പെടുത്തുക" : "Report Something Broken (Bug)"}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
@@ -813,7 +813,7 @@ export function CivicAlmanac({
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
-                  <span>{isMl ? "വിവരങ്ങളിലെ തെറ്റ് തിരുത്തുക" : "Fix an Outdated Number, Name, or Link"}</span>
+                  <span>{isMl ? "വിവരങ്ങളിലെ തെറ്റ് രേഖപ്പെടുത്തുക" : "Fix an Outdated Number, Name, or Link"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
@@ -824,7 +824,7 @@ export function CivicAlmanac({
                 >
                   <span className="flex items-center gap-2">
                     <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {isMl ? "ഉദ്യോഗസ്ഥ മാറ്റം അറിയിക്കുക" : "Report Public Servant Transfer"}
+                    {isMl ? "ഉദ്യോഗസ്ഥ മാറ്റം രേഖപ്പെടുത്തുക" : "Report Public Servant Transfer"}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
@@ -833,7 +833,7 @@ export function CivicAlmanac({
               {issueTelemetry && (
                 <details className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-2 text-[11px]">
                   <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
-                    {isMl ? "ഡെവലപ്പർ ടെലിമെട്രി (ഓപ്ഷണൽ)" : "Developer Telemetry Snapshot (optional)"}
+                    {isMl ? "സാങ്കേതിക വിവരങ്ങൾ (നിർബന്ധമില്ല)" : "Developer Telemetry Snapshot (optional)"}
                   </summary>
                   <pre className="m-0 mt-2 overflow-x-auto whitespace-pre-wrap rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] leading-relaxed text-[var(--ink-primary)]">
                     {issueTelemetry}
@@ -847,7 +847,7 @@ export function CivicAlmanac({
                     }}
                     className="mt-1.5 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
                   >
-                    {copiedTel ? "Copied telemetry" : "Copy zero-PII telemetry"}
+                    {copiedTel ? (isMl ? "പകർത്തി" : "Copied telemetry") : isMl ? "സാങ്കേതിക വിവരം പകർത്തുക" : "Copy zero-PII telemetry"}
                   </button>
                 </details>
               )}
