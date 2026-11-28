@@ -51,7 +51,7 @@ export const COPY: Record<
     openPortal: "Open Official RTI Portal",
     reportPothole: "Report Road / Pothole (PWD4U)",
     layerNames: {
-      "rain-radar": "Live Rain Radar & Clouds",
+      "rain-radar": "Live District Weather & Sky",
       "live-flights": "Live Flights Over Kerala",
       airports: "Kerala Airports & INS Garuda (5)",
       maritime: "Ports, Water Metro & Jetties (31)",
@@ -74,7 +74,7 @@ export const COPY: Record<
       landslides: "GSI Landslide Risk Sites (213)",
     },
     layerHelp: {
-      "rain-radar": "Live 14-district cloud cover pills & animated rain radar.",
+      "rain-radar": "Live 14-district temperature, cloud cover & airport METAR observations.",
       "live-flights": "Real-time aircraft altitude, speed & heading (ADS-B).",
       airports: "TRV, COK (CIAL), CCJ, CNN airports & INS Garuda Kochi.",
       maritime: "Vizhinjam, Cochin, Kollam, Beypore, Water Metro & jetties.",
@@ -120,7 +120,7 @@ export const COPY: Record<
     openPortal: "ഔദ്യോഗിക RTI പോർട്ടൽ തുറക്കുക",
     reportPothole: "റോഡ് / കുഴി പരാതി (PWD4U)",
     layerNames: {
-      "rain-radar": "തത്സമയ മഴ റഡാർ & മേഘം",
+      "rain-radar": "തത്സമയ ജില്ലാ കാലാവസ്ഥ",
       "live-flights": "തത്സമയ വിമാനങ്ങൾ (ADS-B)",
       airports: "കേരള വിമാനത്താവളങ്ങൾ (5)",
       maritime: "തുറമുഖങ്ങൾ & വാട്ടർ മെട്രോ (31)",

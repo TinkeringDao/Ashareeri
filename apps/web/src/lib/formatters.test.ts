@@ -1,4 +1,7 @@
+/// <reference types="vite/client" />
 import { describe, expect, it } from "vitest";
+import engineSrc from "./mapEngine.ts?raw";
+import iconsSrc from "./mapIcons.ts?raw";
 import { INITIAL_LAYERS, loadInitialVisibleLayers, persistVisibleLayers, VISIBLE_LAYERS_STORAGE_KEY } from "../App";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
@@ -755,5 +758,16 @@ describe("formatters & layman civic public seam", () => {
     expect(csirRti.draftText).toContain("Central Public Information Officer (CPIO)");
     expect(csirRti.draftText).toContain("rtionline.gov.in");
     expect(csirRti.draftText).not.toContain("Kerala Court Fee Stamp");
+  });
+
+  it("permanently forbids full-screen weather particle / rain streak canvas overlays and StyleImageInterface triggerRepaint loops", () => {
+    expect(engineSrc).not.toContain("weatherParticles");
+    expect(engineSrc).not.toContain("weatherCanvas");
+    expect(engineSrc).not.toContain("weatherRaf");
+    expect(engineSrc).not.toContain("startWeatherAnimation");
+    expect(engineSrc).not.toContain("kerala-weather-rain-halo");
+    expect(iconsSrc).not.toContain("triggerRepaint");
+    expect(iconsSrc).not.toContain("createAnimatedBeaconImage");
+    expect(iconsSrc).not.toContain("Rain Soon");
   });
 });

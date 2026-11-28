@@ -685,7 +685,7 @@ describe("@ashareeri/compliance public seam", () => {
       expect(metarOverride.isRaining).toBe(true);
       expect(metarOverride.rainMm).toBeGreaterThanOrEqual(0.2);
 
-      // Dry-sky METAR veto overrides trace <0.8mm drizzle on airport district
+      // Dry-sky METAR veto overrides trace <1.5mm model drizzle on both airport and non-airport districts
       const drySkyVeto = computeDistrictWeatherConsensus({
         models: [
           { current: { temperature_2m: 33, cloud_cover: 40, precipitation: 0.3, rain: 0.3, weather_code: 51 } },
@@ -698,6 +698,20 @@ describe("@ashareeri/compliance public seam", () => {
       });
       expect(drySkyVeto.isRaining).toBe(false);
       expect(drySkyVeto.rainMm).toBe(0);
+
+      // Non-airport district (Alappuzha/Kottayam) with 0.2mm NWP trace drizzle + VOCI dry TS/SCT METAR stays dry
+      const alappuzhaTrace = computeDistrictWeatherConsensus({
+        models: [
+          { current: { temperature_2m: 25, cloud_cover: 67, precipitation: 0.2, rain: 0.2, weather_code: 51 } },
+          { current: { cloud_cover: 72, precipitation: 0.2, rain: 0.2, weather_code: 53 } },
+          { current: { cloud_cover: 64, precipitation: 0.1, rain: 0.1, weather_code: 3 } },
+        ],
+        istHour: 21,
+        rawMetar: "METAR VOCI 281530Z 00000KT 5000 TS FEW012 FEW025CB SCT080 27/25 Q1015 NOSIG",
+        isAirportDistrict: false,
+      });
+      expect(alappuzhaTrace.isRaining).toBe(false);
+      expect(alappuzhaTrace.rainMm).toBe(0);
     });
   });
 });
