@@ -3,7 +3,7 @@ import { Globe, IndianRupee, Languages, Map as MapIcon, Moon, Mountain, Satellit
 import { CivicAlmanac } from "./components/CivicAlmanac";
 import { CivicInspector } from "./components/CivicInspector";
 import { LayerRail } from "./components/LayerRail";
-import { normalizeProjectStatus } from "./lib/formatters";
+import { buildIssueTelemetry, normalizeProjectStatus } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { AshareeriMapEngine } from "./lib/mapEngine";
@@ -76,6 +76,25 @@ export function App() {
 
   const t = COPY[lang];
   const kollavarsham = useMemo(() => toKollavarsham(new Date()), []);
+  const issueTelemetry = useMemo(() => {
+    const allKeys = Object.keys(visibleLayers) as LayerId[];
+    const active = allKeys.filter((k) => visibleLayers[k]);
+    const selectedLabel = selected
+      ? `${selected.kind}:${selected.kind === "pwd-road" ? selected.sectionId : selected.id}`
+      : null;
+    return buildIssueTelemetry({
+      theme,
+      basemap,
+      lang,
+      terrain,
+      globe,
+      cursor,
+      activeLayers: active,
+      totalLayers: allKeys.length,
+      selectedLabel,
+      dataAsOf: summary?.as_of_date ?? null,
+    });
+  }, [theme, basemap, lang, terrain, globe, cursor, visibleLayers, selected, summary?.as_of_date]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
@@ -777,6 +796,7 @@ export function App() {
         festivals={festivalHits}
         dams={damHits}
         cursor={cursor}
+        issueTelemetry={issueTelemetry}
         onClose={() => setAlmanacOpen(false)}
         onJumpTo={handleSelectHit}
       />
@@ -787,6 +807,7 @@ export function App() {
           entity={selected}
           summary={summary}
           lang={lang}
+          issueTelemetry={issueTelemetry}
           onClose={() => {
             setSelected(null);
             engineRef.current?.clearFocusMarker();

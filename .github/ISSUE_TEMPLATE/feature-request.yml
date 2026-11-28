@@ -1,41 +1,48 @@
-name: Feature or Data Source Request
-description: Propose a new public Kerala dataset, map icon layer, or citizen-friendly UI improvement.
+name: Suggest an Idea or Feature
+description: Wish this map showed something useful for your town or family? Tell us in plain words — dataset details are optional.
 title: "[Feature]: "
 labels: ["enhancement", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Ashareeri integrates **only** non-partisan, publicly disclosed government or open-license datasets (RTI Act Sec. 4, GODL-India, ODbL 1.0, CC BY 4.0) with zero citizen PII.
+        **Tell us in simple words what would make this map more useful.** Only the first box below is required — regular users can skip the developer section at the bottom.
+        *(നിങ്ങൾക്ക് ഈ മാപ്പിൽ എന്ത് പുതിയ സൗകര്യമാണ് വേണ്ടതെന്ന് ലളിതമായി എഴുതുക. താഴെയുള്ള സാങ്കേതിക വിവരങ്ങൾ ഒഴിവാക്കാം.)*
+
   - type: textarea
     id: citizen_need
     attributes:
-      label: What everyday Kerala citizen question does this solve?
-      placeholder: Example — Let residents check nearest Supplyco Maveli store or check if their village completed Ente Bhoomi resurvey.
+      label: What would you like this map to show or do? (നിങ്ങളുടെ നിർദ്ദേശം എന്താണ്?)
+      description: Write in plain English or Malayalam — no technical terms needed.
+      placeholder: Example — Show nearest Supplyco ration store, government hospital timings, or railway stations.
     validations:
       required: true
-  - type: input
-    id: source_url
-    attributes:
-      label: Official Public Data Source URL (if requesting a dataset)
-      placeholder: https://...kerala.gov.in/...
-  - type: dropdown
-    id: category
-    attributes:
-      label: Category
-      options:
-        - New Map Layer / Iconography
-        - Civic Almanac / Calendar / Prices
-        - Layman Plain-Language Explainer
-        - Malayalam Accessibility
-        - Search / Address Lookup
-        - Other
-    validations:
-      required: true
+
   - type: checkboxes
     id: license_check
     attributes:
-      label: Open-Data & Zero-PII Confirmation
+      label: Public-Interest Check
       options:
-        - label: The requested source is public/statutory (no paywall, no CAPTCHA bypass, no citizen PII).
+        - label: This suggestion is about public information only (no private phone numbers or personal citizen data).
           required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        ### Optional — Developer, API & Open-Data Details
+        *Regular users can skip everything below and click **Create** right away. Civic-data researchers and developers can attach official portal URLs, schemas, or map telemetry.*
+
+  - type: input
+    id: source_url
+    attributes:
+      label: Official Public Portal, API, or Dataset URL (optional)
+      description: If you know the .gov.in / .nic.in / OpenStreetMap source, link it here.
+      placeholder: https://...kerala.gov.in/...
+
+  - type: textarea
+    id: dev_telemetry
+    attributes:
+      label: Schema, Join Keys & Map Telemetry (optional, for developers)
+      description: Data format (GeoJSON / MVT / CSV / REST), administrative join key (LGD / SEC / PIN / WGS84), license (GODL-India / ODbL / RTI Sec. 4), refresh cadence, or auto-filled map telemetry.
+      render: text

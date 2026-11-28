@@ -58,10 +58,11 @@ interface CivicInspectorProps {
   entity: SelectedEntity | null;
   summary: StateSummary | null;
   lang: Language;
+  issueTelemetry?: string;
   onClose: () => void;
 }
 
-export function CivicInspector({ entity, summary, lang, onClose }: CivicInspectorProps) {
+export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onClose }: CivicInspectorProps) {
   const [dlp, setDlp] = useState<PwdDlpDetails | null>(null);
   const [loadingDlp, setLoadingDlp] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry | null>(null);
@@ -1147,14 +1148,25 @@ export function CivicInspector({ entity, summary, lang, onClose }: CivicInspecto
 
       {/* Provenance Hairline Footer */}
       <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-4 py-2.5 text-[11px] text-[var(--ink-muted)]">
-        <a
-          href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=data-correction.yml&record_id=${encodeURIComponent(title)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
-        >
-          {lang === "ml" ? "പിഴവ് റിപ്പോർട്ട് (GitHub)" : "Flag issue on GitHub"}
-        </a>
+        <div className="flex items-center gap-2.5">
+          <a
+            href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=data-correction.yml&record_id=${encodeURIComponent(title)}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          >
+            {lang === "ml" ? "വിവരം തിരുത്താം" : "Fix info"}
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            href={`https://github.com/TinkeringDao/Ashareeri/issues/new?template=bug-report.yml&location_context=${encodeURIComponent(title)}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--ink-secondary)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          >
+            {lang === "ml" ? "പ്രശ്നം അറിയിക്കാം" : "Report bug"}
+          </a>
+        </div>
         <a
           href={primaryUrl}
           target="_blank"

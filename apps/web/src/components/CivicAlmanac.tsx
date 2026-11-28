@@ -29,6 +29,7 @@ interface CivicAlmanacProps {
   festivals: SearchHit[];
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
+  issueTelemetry?: string;
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
@@ -45,10 +46,12 @@ export function CivicAlmanac({
   festivals,
   dams,
   cursor,
+  issueTelemetry = "",
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
   const [tab, setTab] = useState<TabId>("budget");
+  const [copiedTel, setCopiedTel] = useState(false);
   if (!open) return null;
 
   const isMl = lang === "ml";
@@ -769,56 +772,85 @@ export function CivicAlmanac({
               </section>
             )}
 
-            {/* Trackable GitHub Reporting */}
-            <section className="px-4 py-3.5 space-y-2">
-              <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-                <Github className="h-4 w-4 text-[var(--accent-primary)]" />
-                {isMl ? "Ashareeri ബഗ് / മാറ്റം റിപ്പോർട്ട് (GitHub)" : "Trackable Bug, Transfer & Data Reporting (GitHub)"}
+            {/* Simple Citizen Feedback + Optional Developer Telemetry */}
+            <section className="px-4 py-3.5 space-y-2.5">
+              <div>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
+                  <Github className="h-4 w-4 text-[var(--accent-primary)]" />
+                  {isMl ? "നിർദ്ദേശങ്ങളും പിഴവുകളും അറിയിക്കാം" : "Suggest an Idea or Report a Problem"}
+                </div>
+                <p className="m-0 mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  {isMl
+                    ? "ഒരു വരിയിൽ ലളിതമായി എഴുതിയാൽ മതി — സാങ്കേതിക വിവരങ്ങൾ തനിയെ ചേർക്കപ്പെടും."
+                    : "Just write one plain sentence — technical map details attach automatically in the background for developers."}
+                </p>
               </div>
               <div className="grid grid-cols-1 gap-1.5">
                 <a
-                  href={`${REPO_URL}/issues/new?template=officer-change.yml`}
+                  href={`${REPO_URL}/issues/new?template=feature-request.yml&dev_telemetry=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] bg-[var(--accent-primary)] px-3 py-2 text-[12px] font-semibold text-[var(--btn-primary-fg)] no-underline"
                 >
-                  <span className="flex items-center gap-2">
-                    <UserCheck className="h-3.5 w-3.5" />
-                    Report Public Servant Transfer / Change
-                  </span>
+                  <span>{isMl ? "പുതിയ സൗകര്യം / വിവരം നിർദ്ദേശിക്കുക" : "Suggest an Idea or Feature"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=bug-report.yml&location_context=${coordContext}`}
+                  href={`${REPO_URL}/issues/new?template=bug-report.yml&location_context=${coordContext}&diagnostics=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
                   <span className="flex items-center gap-2">
                     <Bug className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    Report a Bug / Broken Layer
+                    {isMl ? "പ്രശ്നം / ബഗ് അറിയിക്കുക" : "Report Something Broken (Bug)"}
                   </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=data-correction.yml`}
+                  href={`${REPO_URL}/issues/new?template=data-correction.yml&diagnostics=${encodeURIComponent(issueTelemetry)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
-                  <span>Flag Data / Spelling Correction</span>
+                  <span>{isMl ? "വിവരങ്ങളിലെ തെറ്റ് തിരുത്തുക" : "Fix an Outdated Number, Name, or Link"}</span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
                 <a
-                  href={`${REPO_URL}/issues/new?template=feature-request.yml`}
+                  href={`${REPO_URL}/issues/new?template=officer-change.yml`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-between rounded-[7px] border border-[var(--border-subtle)] px-3 py-2 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
                 >
-                  <span>Request Public Data Source / Feature</span>
+                  <span className="flex items-center gap-2">
+                    <UserCheck className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {isMl ? "ഉദ്യോഗസ്ഥ മാറ്റം അറിയിക്കുക" : "Report Public Servant Transfer"}
+                  </span>
                   <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
                 </a>
               </div>
+
+              {issueTelemetry && (
+                <details className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-2 text-[11px]">
+                  <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+                    {isMl ? "ഡെവലപ്പർ ടെലിമെട്രി (ഓപ്ഷണൽ)" : "Developer Telemetry Snapshot (optional)"}
+                  </summary>
+                  <pre className="m-0 mt-2 overflow-x-auto whitespace-pre-wrap rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 font-mono text-[10.5px] leading-relaxed text-[var(--ink-primary)]">
+                    {issueTelemetry}
+                  </pre>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(issueTelemetry);
+                      setCopiedTel(true);
+                      window.setTimeout(() => setCopiedTel(false), 1800);
+                    }}
+                    className="mt-1.5 rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
+                  >
+                    {copiedTel ? "Copied telemetry" : "Copy zero-PII telemetry"}
+                  </button>
+                </details>
+              )}
             </section>
 
             {/* All Official Kerala Citizen Online Reporting Portals */}

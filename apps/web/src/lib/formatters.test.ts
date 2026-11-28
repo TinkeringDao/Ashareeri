@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
+  buildIssueTelemetry,
   buildRtiRoute,
   formatInrFromCrores,
   normalizeProjectStatus,
@@ -217,5 +218,32 @@ describe("formatters & layman civic public seam", () => {
       lon: 76.3,
       lat: 9.9,
     }, "en").tier).toBe("central");
+  });
+
+  it("builds a zero-PII developer issue telemetry snapshot and scrubs accidental phone/email tokens", () => {
+    const snap = buildIssueTelemetry({
+      theme: "tactical",
+      basemap: "satellite",
+      lang: "ml",
+      terrain: true,
+      globe: false,
+      cursor: { lat: 8.87104, lon: 76.60452, zoom: 15.24 },
+      activeLayers: ["pwd-roads", "nhai-highways", "live-flights"],
+      totalLayers: 20,
+      selectedLabel: "Ward 43 Mundekkal (+91 98470 12345 / user@gmail.com)",
+      dataAsOf: "2026-11-27",
+      viewport: "1440x900@2x",
+    });
+
+    expect(snap).toContain("theme=tactical");
+    expect(snap).toContain("basemap=satellite");
+    expect(snap).toContain("lang=ml");
+    expect(snap).toContain("3d=terrain:on,globe:off");
+    expect(snap).toContain("map=8.8710N,76.6045E@z15.2");
+    expect(snap).toContain("layers=3/20(pwd-roads,nhai-highways,live-flights)");
+    expect(snap).toContain("viewport=1440x900@2x");
+    expect(snap).not.toContain("98470");
+    expect(snap).not.toContain("user@gmail.com");
+    expect(snap).toContain("[REDACTED]");
   });
 });

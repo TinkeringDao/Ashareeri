@@ -1,4 +1,4 @@
-import type { CivicStatusKey, Language, SelectedEntity } from "./types";
+import type { BasemapMode, CivicStatusKey, Language, LayerId, SelectedEntity, ThemeMode } from "./types";
 
 // Strict DPDP Act 2023 allowlist-first PII patterns (mirrors @ashareeri/compliance)
 const PII_MOBILE_RE = /(?<!\d)(?:(?:\+91|0091|0)[\s.-]?)?[6-9]\d{4}[\s.-]?\d{5}(?!\d)/g;
@@ -67,6 +67,42 @@ export function scrubPiiText(input: string): string {
  */
 export function assertFactualCopy(copy: string): boolean {
   return !DISALLOWED_ACCUSATORY_RE.test(copy);
+}
+
+export interface IssueTelemetryInput {
+  theme: ThemeMode;
+  basemap: BasemapMode;
+  lang: Language;
+  terrain: boolean;
+  globe: boolean;
+  cursor: { lat: number; lon: number; zoom: number };
+  activeLayers: LayerId[];
+  totalLayers: number;
+  selectedLabel?: string | null;
+  dataAsOf?: string | null;
+  viewport?: string;
+}
+
+/**
+ * Builds a deterministic, zero-PII technical snapshot that auto-populates the
+ * optional developer diagnostics box on GitHub Issue Forms so everyday users
+ * only have to type one plain sentence while maintainers receive full repro state.
+ */
+export function buildIssueTelemetry(input: IssueTelemetryInput): string {
+  const vp =
+    input.viewport ??
+    (typeof window !== "undefined"
+      ? `${window.innerWidth}x${window.innerHeight}@${(window.devicePixelRatio || 1).toFixed(1).replace(/\.0$/, "")}x`
+      : "headless");
+  const safeSelected = input.selectedLabel ? scrubPiiText(input.selectedLabel).slice(0, 120) : "none";
+  const lines = [
+    `app=ashareeri-web/0.1.0`,
+    `theme=${input.theme} | basemap=${input.basemap} | lang=${input.lang} | 3d=terrain:${input.terrain ? "on" : "off"},globe:${input.globe ? "on" : "off"}`,
+    `map=${input.cursor.lat.toFixed(4)}N,${input.cursor.lon.toFixed(4)}E@z${input.cursor.zoom.toFixed(1)} | viewport=${vp}`,
+    `layers=${input.activeLayers.length}/${input.totalLayers}(${input.activeLayers.join(",")})`,
+    `selected=${safeSelected} | data_as_of=${input.dataAsOf ?? "unknown"}`,
+  ];
+  return lines.join("\n");
 }
 
 /**
