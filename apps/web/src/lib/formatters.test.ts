@@ -703,13 +703,15 @@ describe("formatters & layman civic public seam", () => {
 
     const userCustom = { ...INITIAL_LAYERS, dams: false, "pwd-roads": true };
     persistVisibleLayers(userCustom, fakeStorage);
+    expect(VISIBLE_LAYERS_STORAGE_KEY).toBe("ashareeri.visibleLayers.v3");
     expect(mem.has(VISIBLE_LAYERS_STORAGE_KEY)).toBe(true);
     const reloaded = loadInitialVisibleLayers(fakeStorage);
     expect(reloaded.dams).toBe(false);
     expect(reloaded["pwd-roads"]).toBe(true);
 
-    // Resetting to default removes custom override and restores 19/21
-    persistVisibleLayers(INITIAL_LAYERS, fakeStorage, true);
+    // Manually toggling back to match INITIAL_LAYERS auto-clears custom override
+    persistVisibleLayers({ ...INITIAL_LAYERS }, fakeStorage, false);
+    expect(mem.has(VISIBLE_LAYERS_STORAGE_KEY)).toBe(false);
     expect(loadInitialVisibleLayers(fakeStorage)).toEqual(INITIAL_LAYERS);
   });
 
