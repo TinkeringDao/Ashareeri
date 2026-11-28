@@ -775,18 +775,105 @@ def sync_ai_cameras(geo_idx: KeralaGeospatialIndex | None = None):
     return len(feats)
 
 
-def classify_kiifb_sector(dept: str, name: str) -> str:
-    s = f"{dept} {name}".lower()
-    if any(k in s for k in ("education", "school", "college", "university", "kite", "lab", "academic")):
-        return "school"
-    if any(k in s for k in ("health", "hospital", "medical", "clinic", "phc", "taluk", "ayurveda")):
-        return "hospital"
-    if any(k in s for k in ("public works", "pwd", "road", "bridge", "bypass", "flyover", "rob", "highway", "transport", "krfb")):
-        return "road"
-    if any(k in s for k in ("water", "kwa", "irrigation", "drainage", "sewer", "canal", "harbour", "port", "fisheries", "coastal")):
-        return "water"
-    if any(k in s for k in ("power", "kseb", "electric", "substation", "transmission", "solar")):
+KIIFB_POWER_NAME_RE = re.compile(
+    r"\b(?:kseb|kerala state electricity|transgrid|sub[\s-]?station|transmission\s+lines?|110\s*kv|220\s*kv|400\s*kv|66\s*kv|33\s*kv|11\s*kv|oh portion|ug cable|solar power plant|solar park|electrification|electrical works?|transformer|feeder)\b",
+    re.I,
+)
+KIIFB_CIVIL_AND_ELEC_RE = re.compile(
+    r"\bcivil\s*(?:&|and|,|/)\s*electrical\b|\bincluding\s+electrification\b|\bsolar[\s-]*(?:power[\s-]*)?fenc",
+    re.I,
+)
+KIIFB_PWD_BUILDING_RE = re.compile(
+    r"\b(?:building|complex|court|rest\s*house|quarters|hospital|medical college|school|college|hostel|stadium|auditorium|bhavan|station|museum|memorial)\b",
+    re.I,
+)
+KIIFB_HOSPITAL_RE = re.compile(
+    r"\b(?:hospital|medical college|thqh|chc|phc|fhc|uhc|cancer|cath\s*lab|dialysis|casualty|trauma|op block|ip block|ayurveda\s+hospital|homoeo\s+hospital|dispensary|maternity|pediatric)\b",
+    re.I,
+)
+KIIFB_IT_RE = re.compile(
+    r"\b(?:kfon|fibre optic|fiber optic|technopark|infopark|cyberpark|it park|e-governance|data centre|data center|ksitil)\b",
+    re.I,
+)
+KIIFB_SCHOOL_NAME_RE = re.compile(
+    r"\b(?:school|ghss|gvhss|gups|glps|gbhss|gghss|gmhss|gthss|hss|vhss|ups|lps|college|university|polytechnic|iti|academic|classroom|kite|hi-tech school)\b",
+    re.I,
+)
+KIIFB_COASTAL_RE = re.compile(
+    r"\b(?:harbour|sea\s*wall|seawall|breakwater|groyne|coastal protection|shore protection|fishing|fish landing|jetty|port|dredging|maritime)\b",
+    re.I,
+)
+KIIFB_WATER_NAME_RE = re.compile(
+    r"\b(?:water supply|drinking water|wss|uwss|cwss|rwss|kwa|irrigation|regulator[\s-]*cum[\s-]*bridge|check dam|weir|canal|sewerage|sewage|stp|septage|drainage|salinity|bund|desilting|pipeline|reservoir|dam)\b",
+    re.I,
+)
+KIIFB_ROAD_RE = re.compile(
+    r"\b(?:pwd|road|roads|highway|bridge|flyover|rob|rub|rail over\s*bridge|underpass|bypass|junction|viaduct|corridor|tunnel|foot\s*over\s*bridge|krdcl|krfb|rbdck)\b",
+    re.I,
+)
+KIIFB_FOREST_RE = re.compile(
+    r"\b(?:forest|wildlife|elephant[\s-]?proof|solar[\s-]*(?:power[\s-]*)?fence|forestry|sanctuary|tiger reserve|zoological|afforestation)\b",
+    re.I,
+)
+
+
+def classify_kiifb_sector(dept: str, name: str, spv: str = "", proj_code: str = "") -> str:
+    """Department-anchored + word-boundary KIIFB domain classifier.
+    Prevents substring/landmark collisions such as:
+    - 'OH portion' / 'Sports' -> 'port' (water)
+    - KWA 'transmission main' or 'to Ayurveda College Jn' -> 'power' / 'hospital'
+    - KIIDC SPV executing Tourism heritage temples -> 'water'
+    - Forest 'SOLAR POWER FENCE' -> 'power'
+    - PWD 'Neyyar Dam Road' / 'Bridge across Canoli Canal' -> 'water'
+    """
+    dept_l = dept.lower()
+    spv_l = spv.lower()
+    code_u = proj_code.strip().upper()
+
+    # 1. Unambiguous single-domain departments & project codes first
+    if code_u.startswith("POW") or "power" in dept_l or "kseb" in spv_l:
         return "power"
+    if code_u.startswith("WRD") or "water resources" in dept_l or "kwa" in spv_l:
+        return "water"
+    if code_u.startswith("FOR") or "forest" in dept_l:
+        if re.search(r"\bsub[\s-]?station\b", name, re.I) and not re.search(r"fence|enclosure|zoo", name, re.I):
+            return "power"
+        return "forest"
+    if "health" in dept_l or "ayush" in dept_l:
+        return "hospital"
+    if dept_l.startswith("electronics") or "information technology" in dept_l:
+        return "it"
+    if "education" in dept_l:
+        if KIIFB_POWER_NAME_RE.search(name) and not KIIFB_CIVIL_AND_ELEC_RE.search(name):
+            return "power"
+        return "school"
+    if code_u.startswith("PWD") or "public works" in dept_l:
+        if KIIFB_ROAD_RE.search(name) or not KIIFB_PWD_BUILDING_RE.search(name):
+            return "road"
+
+    # 2. Cross-department dedicated works (e.g., Fisheries coastal school electrification, SC/ST/Tribal schools/hospitals)
+    if KIIFB_POWER_NAME_RE.search(name) and not KIIFB_CIVIL_AND_ELEC_RE.search(name):
+        return "power"
+    if KIIFB_FOREST_RE.search(name):
+        return "forest"
+    if KIIFB_HOSPITAL_RE.search(name):
+        return "hospital"
+    if KIIFB_IT_RE.search(name):
+        return "it"
+    if KIIFB_SCHOOL_NAME_RE.search(name):
+        return "school"
+    if (
+        "coastal shipping" in dept_l
+        or re.search(r"\bports?\b", dept_l)
+        or KIIFB_COASTAL_RE.search(name)
+        or ("fisheries" in dept_l and not KIIFB_WATER_NAME_RE.search(name) and not KIIFB_ROAD_RE.search(name))
+    ):
+        return "coastal"
+    if KIIFB_WATER_NAME_RE.search(name):
+        return "water"
+    if "transport" in dept_l or KIIFB_ROAD_RE.search(name):
+        return "road"
+
     return "infra"
 
 
@@ -879,6 +966,12 @@ def _scrub_kiifb_features(features: list[dict], geo_idx: KeralaGeospatialIndex |
             continue
         rlon, rlat, rdist = reconciled
         p["district"] = rdist
+        p["sector"] = classify_kiifb_sector(
+            str(p.get("department") or ""),
+            name,
+            str(p.get("spv") or ""),
+            pid,
+        )
         f["geometry"] = {"type": "Point", "coordinates": [round(rlon, 5), round(rlat, 5)]}
         cleaned.append(f)
     return cleaned
@@ -951,7 +1044,7 @@ def sync_kiifb(geo_idx: KeralaGeospatialIndex | None = None):
             cnt = seen_proj_ids.get(base_code, 0) + 1
             seen_proj_ids[base_code] = cnt
             proj_code = base_code if cnt == 1 else f"{base_code}-{cnt}"
-            sector = classify_kiifb_sector(dept, name)
+            sector = classify_kiifb_sector(dept, name, spv, proj_code)
 
             proj_feats.append({
                 "type": "Feature",
@@ -2051,24 +2144,24 @@ def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
         # Protected National Parks, Tiger Reserves & Wildlife Sanctuaries
         ("for-silent-valley", "Silent Valley National Park & Nilgiri Buffer", "സൈലന്റ് വാലി നാഷണൽ പാർക്ക്", "protected-area", "National Park & Core Rainforest", "Kerala Forest & Wildlife Dept. (Palakkad)", "Palakkad", 11.0900, 76.4400, "237.5 km² pristine tropical evergreen rainforest in Nilgiri Biosphere; strictly protected zero-encroachment core & Kunthipuzha headwaters.", "https://forest.kerala.gov.in/"),
         ("for-eravikulam", "Eravikulam National Park & Anamudi Shola", "ഇരവികുളം നാഷണൽ പാർക്ക് & ആനമുടി ഷോല", "protected-area", "National Park (Nilgiri Tahr Habitat)", "Kerala Forest & Wildlife Dept. (Devikulam High Range)", "Idukki", 10.1985, 77.0585, "97 km² high-altitude shola-grassland sanctuary protecting the endangered Nilgiri Tahr & Anamudi peak (2,695 m).", "https://forest.kerala.gov.in/"),
-        ("for-periyar-tr", "Periyar Tiger Reserve (Thekkady)", "പെരിയാർ കടുവാ സങ്കേതം (തേക്കടി)", "protected-area", "Tiger Reserve (Project Tiger / NTCA)", "Periyar Tiger Conservation Foundation (KFD)", "Idukki", 9.4680, 77.2350, "925 km² core & buffer reserve; participatory Eco-Development Committees (EDCs) with Mannan, Paliyan & Urali ST forest communities.", "https://forest.kerala.gov.in/"),
-        ("for-parambikulam-tr", "Parambikulam Tiger Reserve", "പറമ്പിക്കുളം കടുവാ സങ്കേതം", "protected-area", "Tiger Reserve (Project Tiger / NTCA)", "Parambikulam Tiger Conservation Foundation (KFD)", "Palakkad", 10.3920, 76.7750, "643 km² protected tiger habitat housing Kadar, Malasar, Malamalasar & Muduvan ST settlements with documented FRA community eco-tourism.", "https://forest.kerala.gov.in/"),
+        ("for-periyar-tr", "Periyar Tiger Reserve (Thekkady)", "പെരിയാർ കടുവാ സങ്കേതം (തേക്കടി)", "protected-area", "Tiger Reserve (Project Tiger / NTCA)", "Periyar Tiger Conservation Foundation (KFD)", "Idukki", 9.4680, 77.2350, "925 km² core & buffer reserve; participatory Eco-Development Committees (EDCs) with Mannan, Paliyan & Urali Indigenous forest communities.", "https://forest.kerala.gov.in/"),
+        ("for-parambikulam-tr", "Parambikulam Tiger Reserve", "പറമ്പിക്കുളം കടുവാ സങ്കേതം", "protected-area", "Tiger Reserve (Project Tiger / NTCA)", "Parambikulam Tiger Conservation Foundation (KFD)", "Palakkad", 10.3920, 76.7750, "643 km² protected tiger habitat housing Kadar, Malasar, Malamalasar & Muduvan Indigenous settlements with documented FRA community eco-tourism.", "https://forest.kerala.gov.in/"),
         ("for-wayanad-wls", "Wayanad Wildlife Sanctuary (Muthanga / Tholpetty)", "വയനാട് വന്യജീവി സങ്കേതം", "protected-area", "Wildlife Sanctuary (Nilgiri Biosphere)", "Kerala Forest & Wildlife Dept. (Wayanad)", "Wayanad", 11.6710, 76.3690, "344.4 km² interstate elephant & tiger corridor contiguous with Bandipur & Nagarhole; monitored under KSDMA Human-Wildlife Conflict protocol.", "https://forest.kerala.gov.in/"),
         ("for-chinnar", "Chinnar Wildlife Sanctuary & Marayoor Sandalwood Reserve", "ചിന്നാർ വന്യജീവി സങ്കേതം & മറയൂർ ചന്ദനക്കാട്", "protected-area", "Wildlife Sanctuary & Sandalwood Reserve", "Kerala Forest & Wildlife Dept. (Marayoor)", "Idukki", 10.3050, 77.1950, "Rain-shadow thorny scrub forest & India's only natural sandalwood reserve with Muthuvan & Hill Pulaya forest hamlets.", "https://forest.kerala.gov.in/"),
-        ("for-agasthyamala", "Agasthyamala Biosphere (Neyyar, Peppara & Shendurney WLS)", "അഗസ്ത്യമല ബയോസ്ഫിയർ (നെയ്യാർ / പേപ്പാറ / ശെന്തുരുണി)", "protected-area", "UNESCO Biosphere & Sanctuaries", "Kerala Forest & Wildlife Dept. (TVM / Kollam)", "Thiruvananthapuram", 8.6180, 77.1980, "Southern Western Ghats UNESCO Biosphere Reserve enclosing Neyyar, Peppara & Shendurney wildlife sanctuaries and Kani ST forest settlements.", "https://forest.kerala.gov.in/"),
+        ("for-agasthyamala", "Agasthyamala Biosphere (Neyyar, Peppara & Shendurney WLS)", "അഗസ്ത്യമല ബയോസ്ഫിയർ (നെയ്യാർ / പേപ്പാറ / ശെന്തുരുണി)", "protected-area", "UNESCO Biosphere & Sanctuaries", "Kerala Forest & Wildlife Dept. (TVM / Kollam)", "Thiruvananthapuram", 8.6180, 77.1980, "Southern Western Ghats UNESCO Biosphere Reserve enclosing Neyyar, Peppara & Shendurney wildlife sanctuaries and Indigenous Kani forest settlements.", "https://forest.kerala.gov.in/"),
         ("for-peechi-chimmony", "Peechi-Vazhani & Chimmony Wildlife Sanctuaries", "പീച്ചി-വാഴാനി & ചിമ്മിനി വന്യജീവി സങ്കേതങ്ങൾ", "protected-area", "Wildlife Sanctuaries", "Kerala Forest & Wildlife Dept. (Thrissur)", "Thrissur", 10.5290, 76.3740, "210 km² combined Western Ghats watershed sanctuaries protecting Chimmony & Peechi reservoir catchments.", "https://forest.kerala.gov.in/"),
         ("for-idukki-wls", "Idukki Wildlife Sanctuary & Thattekkad Bird Sanctuary", "ഇടുക്കി വന്യജീവി സങ്കേതം & തട്ടേക്കാട്", "protected-area", "Wildlife & Bird Sanctuaries", "Kerala Forest & Wildlife Dept. (Idukki / Ernakulam)", "Idukki", 9.8560, 76.9680, "Catchment forests around Idukki Reservoir & Salim Ali Bird Sanctuary (Thattekkad) protecting endemic Western Ghats avifauna.", "https://forest.kerala.gov.in/"),
-        # Protected Scheduled Tribe (ST / PVTG) Forest Settlements & FRA 2006 Zones
-        ("st-edamalakudy", "Edamalakudy Tribal Grama Panchayat (28 Muthuvan Hamlets)", "ഇടമലക്കുടി ആദിവാസി ഗ്രാമപഞ്ചായത്ത്", "st-settlement", "Protected ST Forest Panchayat (FRA 2006)", "Scheduled Tribes Development Dept. (STDD) & KFD", "Idukki", 10.2280, 77.0040, "Kerala's first 100% Scheduled Tribe forest Grama Panchayat (28 Muthuvan settlements inside Anamudi/Mankulam reserve); tracked for FRA 2006 rights, forest-track connectivity & healthcare access.", "https://stdd.kerala.gov.in/"),
-        ("st-attappady", "Attappady Tribal Block (Irula, Muduga & Kurumba ST Zone)", "അട്ടപ്പാടി ആദിവാസി മേഖല (ഇരുളർ, മുഡുഗർ, കുറുമ്പർ)", "st-settlement", "Protected ST Block & Land Restoration Zone", "ITDP Attappady (STDD) & Revenue / Forest Dept.", "Palakkad", 11.0950, 76.6480, "Documented tribal land-alienation & restoration proceedings under Kerala ST Land Restoration Act, 1999, FRA 2006 community titles & maternal/nutrition public audits.", "https://stdd.kerala.gov.in/"),
-        ("st-athirappilly", "Athirappilly–Vazhachal Kadar PVTG Settlements (FRA CFR)", "അതിരപ്പിള്ളി-വാഴച്ചാൽ കാടർ ആദിവാസി ഊരുകൾ", "st-settlement", "PVTG Community Forest Resource (FRA 2006)", "Kadar Oorukootams, STDD & Chalakudy Forest Div.", "Thrissur", 10.3045, 76.5690, "Particularly Vulnerable Tribal Group (PVTG) Kadar settlements holding statutory FRA 2006 Community Forest Resource (CFR) rights; documented Kerala High Court & NGT riparian forest proceedings.", "https://stdd.kerala.gov.in/"),
-        ("st-nilambur-pvtg", "Nilambur–Karulai Cholanaikkan PVTG Protected Forest Zone", "നിലമ്പൂർ-കരുളായി ചോലനായ്ക്കർ സംരക്ഷിത വനമേഖല", "st-settlement", "Restricted PVTG Forest Habitat", "Kerala Forest Dept. (Nilambur South) & STDD", "Malappuram", 11.3340, 76.3420, "Strictly protected interior rainforest habitat of the Cholanaikkan & Kattunayakan PVTG communities under New Amarambalam & Karulai ranges (restricted non-tribal entry).", "https://stdd.kerala.gov.in/"),
-        ("st-aralam-farm", "Aralam Tribal Resettlement & Wildlife Sanctuary Fringe", "ആറളം ആദിവാസി പുനരധിവാസ മേഖല & വന്യജീവി സങ്കേതം", "st-settlement", "ST Resettlement & Conflict Mitigation", "TRDM / STDD & Kerala Forest Dept. (Kannur)", "Kannur", 11.9340, 75.8180, "Large Paniya & Kattunayakan ST land-rehabilitation zone bordering Aralam WLS; documented elephant-proof boundary wall construction & human-elephant conflict audits.", "https://stdd.kerala.gov.in/"),
-        ("st-kottoor-kani", "Kottoor–Agasthyamala Kani ST Forest Settlements", "കോട്ടൂർ-അഗസ്ത്യമല കാണി ആദിവാസി ഊരുകൾ", "st-settlement", "ST Forest Settlements (FRA 2006)", "STDD & Thiruvananthapuram Wildlife Division", "Thiruvananthapuram", 8.5820, 77.1290, "Kani Scheduled Tribe forest hamlets inside Neyyar/Peppara fringe holding FRA 2006 rights & documented traditional biodiversity access-benefit sharing record.", "https://stdd.kerala.gov.in/"),
+        # Indigenous Forest Communities & Forest Rights Act (FRA 2006) Protected Settlements
+        ("st-edamalakudy", "Edamalakudy Indigenous Forest Panchayat (28 Muthuvan Hamlets)", "ഇടമലക്കുടി ഗോത്ര വന ഗ്രാമപഞ്ചായത്ത്", "st-settlement", "Indigenous Forest Panchayat (FRA 2006)", "Tribal Development Dept. & Kerala Forest Dept.", "Idukki", 10.2280, 77.0040, "Kerala's first Indigenous forest Grama Panchayat (28 Muthuvan settlements inside Anamudi/Mankulam reserve); tracked for FRA 2006 community rights, forest-track connectivity & healthcare access.", "https://stdd.kerala.gov.in/"),
+        ("st-attappady", "Attappady Indigenous Forest Block (Irula, Muduga & Kurumba)", "അട്ടപ്പാടി ഗോത്ര മേഖല (ഇരുളർ, മുഡുഗർ, കുറുമ്പർ)", "st-settlement", "Indigenous Block & Land Restoration Zone", "ITDP Attappady (Tribal Dev.) & Revenue / Forest Dept.", "Palakkad", 11.0950, 76.6480, "Documented Indigenous land-alienation & restoration proceedings under Kerala Restriction on Transfer & Restoration of Lands Act, 1999, FRA 2006 community titles & maternal/nutrition public audits.", "https://stdd.kerala.gov.in/"),
+        ("st-athirappilly", "Athirappilly–Vazhachal Kadar Indigenous Settlements (FRA CFR)", "അതിരപ്പിള്ളി-വാഴച്ചാൽ കാടർ ഗോത്ര ഊരുകൾ", "st-settlement", "Indigenous Community Forest Resource (FRA 2006)", "Kadar Oorukootams, Tribal Dev. & Chalakudy Forest Div.", "Thrissur", 10.3045, 76.5690, "Indigenous Kadar forest settlements holding statutory FRA 2006 Community Forest Resource (CFR) rights; documented Kerala High Court & NGT riparian forest proceedings.", "https://stdd.kerala.gov.in/"),
+        ("st-nilambur-pvtg", "Nilambur–Karulai Cholanaikkan Protected Forest Habitat", "നിലമ്പൂർ-കരുളായി ചോലനായ്ക്കർ സംരക്ഷിത വനമേഖല", "st-settlement", "Protected Indigenous Rainforest Habitat", "Kerala Forest Dept. (Nilambur South) & Tribal Dev.", "Malappuram", 11.3340, 76.3420, "Strictly protected interior rainforest habitat of the Indigenous Cholanaikkan & Kattunayakan forest communities under New Amarambalam & Karulai ranges.", "https://stdd.kerala.gov.in/"),
+        ("st-aralam-farm", "Aralam Indigenous Resettlement & Wildlife Sanctuary Fringe", "ആറളം ഗോത്ര പുനരധിവാസ മേഖല & വന്യജീവി സങ്കേതം", "st-settlement", "Indigenous Resettlement & Wildlife Safety", "TRDM / Tribal Dev. & Kerala Forest Dept. (Kannur)", "Kannur", 11.9340, 75.8180, "Large Paniya & Kattunayakan Indigenous land-rehabilitation zone bordering Aralam WLS; documented elephant-proof boundary wall construction & human-elephant conflict audits.", "https://stdd.kerala.gov.in/"),
+        ("st-kottoor-kani", "Kottoor–Agasthyamala Kani Indigenous Forest Settlements", "കോട്ടൂർ-അഗസ്ത്യമല കാണി ഗോത്ര ഊരുകൾ", "st-settlement", "Indigenous Forest Settlements (FRA 2006)", "Tribal Dev. Dept. & Thiruvananthapuram Wildlife Division", "Thiruvananthapuram", 8.5820, 77.1290, "Indigenous Kani forest hamlets inside Neyyar/Peppara fringe holding FRA 2006 rights & documented traditional biodiversity access-benefit sharing record.", "https://stdd.kerala.gov.in/"),
         # Documented Forest Encroachment Audits & Boundary / Lease Litigation Zones
         ("enc-chr-idukki", "Cardamom Hill Reserve (CHR) — Chinnakanal & Santhanpara Audit", "ഏലമലക്കാട് (CHR) — ചിന്നക്കനാൽ & ശാന്തൻപാറ", "encroachment-audit", "Documented Encroachment & Patta Audit", "Kerala High Court Special Bench / Revenue & KFD", "Idukki", 10.0240, 77.1860, "Documented dual-control Revenue/Forest boundary surveys, Kerala High Court Special Bench patta & encroachment eviction directives, and elephant-corridor conflict record.", "https://forest.kerala.gov.in/"),
         ("enc-nelliampathy", "Nelliampathy Forest Lease & EFL Act Resumption Zone", "നെല്ലിയാമ്പതി വനഭൂമി പാട്ടക്കാലാവധി & EFL മേഖല", "encroachment-audit", "Documented Lease Expiry & EFL Litigation", "Kerala Forest Dept. (Nemmara) / Supreme Court & HC", "Palakkad", 10.5380, 76.6950, "Documented resumption of expired forest estate leases and Ecologically Fragile Lands (EFL Act 2003) boundary disputes recorded in Kerala Forest Dept. & court orders.", "https://forest.kerala.gov.in/"),
-        ("enc-muthanga", "Muthanga Forest Boundary & Land Rights Record (Wayanad)", "മുത്തങ്ങ വനഅതിർത്തി & ഭൂഅവകാശ രേഖ", "encroachment-audit", "Documented Land Rights & Buffer Record", "Kerala Forest Dept. & STDD / FRA District Committee", "Wayanad", 11.6520, 76.3320, "Site of documented 2003 tribal land-rights agitation & ongoing FRA 2006 title verification, Eco-Sensitive Zone demarcation, and elephant-corridor conflict mitigation.", "https://stdd.kerala.gov.in/"),
+        ("enc-muthanga", "Muthanga Forest Boundary & Land Rights Record (Wayanad)", "മുത്തങ്ങ വനഅതിർത്തി & ഭൂഅവകാശ രേഖ", "encroachment-audit", "Documented Land Rights & Buffer Record", "Kerala Forest Dept. & Tribal Dev. / FRA District Committee", "Wayanad", 11.6520, 76.3320, "Site of documented 2003 Indigenous land-rights agitation & ongoing FRA 2006 title verification, Eco-Sensitive Zone demarcation, and elephant-corridor conflict mitigation.", "https://stdd.kerala.gov.in/"),
         # Documented Human-Wildlife Conflict State-Disaster Hotspots (KSDMA / KFD 2024)
         ("conf-wayanad-rrt", "Sulthan Bathery–Pulpally–Mananthavady Conflict Hotspot", "സുൽത്താൻ ബത്തേരി–പുൽപ്പള്ളി വന്യജീവി സംഘർഷ മേഖല", "conflict-corridor", "Human-Wildlife Conflict (State Disaster)", "KFD Rapid Response Team (RRT) & KSDMA Wayanad", "Wayanad", 11.7840, 76.1920, "Kerala declared Human-Wildlife Conflict a State-Specific Disaster (Mar 2024); Wayanad interstate forest fringe tracks radio-collared animal alerts, solar fencing & ex-gratia claims (24x7 Helpline: 1800-425-4733).", "https://sdma.kerala.gov.in/"),
         ("conf-ranni-konni", "Ranni–Konni–Acchankovil Forest Fringe Conflict Corridor", "റാന്നി–കോന്നി–അച്ചൻകോവിൽ വനയോര സംഘർഷ മേഖല", "conflict-corridor", "Human-Wildlife Conflict Hotspot", "Kerala Forest Dept. (Ranni & Konni Divisions)", "Pathanamthitta", 9.2420, 76.9420, "Documented wild-elephant, gaur & wild-boar fringe conflict belt monitored for hanging solar fences, trench works & crop-loss compensation timeliness.", "https://forest.kerala.gov.in/"),
@@ -2242,7 +2335,7 @@ def sync_nilaavu_and_summary(counts: dict):
                 "kkem_portal_url": "https://knowledgemission.kerala.gov.in/",
             },
             "forest_st_conflicts": {
-                "authority": "Kerala Forest & Wildlife Dept. / STDD / KSDMA / FSI ISFR",
+                "authority": "Kerala Forest & Wildlife Dept. / Tribal Dev. Dept. / KSDMA / FSI ISFR",
                 "as_of": "2024–2026 Public Statutory Disclosures",
                 "recorded_forest_sqkm": 11521,
                 "forest_share_pct": 29.6,
@@ -2252,7 +2345,7 @@ def sync_nilaavu_and_summary(counts: dict):
                 "forest_divisions": 36,
                 "wildlife_helpline": "1800-425-4733",
                 "state_disaster_note": "Human-Wildlife Conflict declared a Kerala State-Specific Disaster (Mar 2024) with district Rapid Response Teams (RRTs) and KSDMA coordination.",
-                "fra_st_note": "Scheduled Tribes & PVTG forest settlements (Edamalakudy, Attappady, Kadar, Cholanaikkan, Kani, Aralam) are protected under Forest Rights Act 2006 & Kerala ST Land Restoration Act 1999.",
+                "fra_st_note": "Indigenous forest communities (Edamalakudy, Attappady, Kadar, Cholanaikkan, Kani, Aralam) are protected under the Forest Rights Act 2006 & Kerala Indigenous Land Restoration statutes.",
                 "forest_portal_url": "https://forest.kerala.gov.in/",
                 "stdd_portal_url": "https://stdd.kerala.gov.in/",
             },
@@ -2459,7 +2552,7 @@ def sync_changelog(prev_summary: dict | None, curr_summary: dict):
             ("universities", "Public Universities, Medical & Engineering Campuses", "https://highereducation.kerala.gov.in/"),
             ("landslides", "GSI Western Ghats Landslide Sites", "https://bhusanket.gsi.gov.in/"),
             ("ai_cameras", "Safe Kerala AI Traffic Cameras", "https://mvd.kerala.gov.in/"),
-            ("forest_sites", "Protected Forests, ST Settlements & Conflict Corridors", "https://forest.kerala.gov.in/"),
+            ("forest_sites", "Protected Forests, Indigenous Settlements & Wildlife Corridors", "https://forest.kerala.gov.in/"),
             ("aqi_stations", "KSPCB Ambient Air Quality Stations", "https://kspcb.kerala.gov.in/"),
             ("festivals", "Statutory Devaswom & Civic Institutions", "https://lsgkerala.gov.in/"),
             ("airports", "Mapped Aviation Hubs", "https://www.aai.aero/"),

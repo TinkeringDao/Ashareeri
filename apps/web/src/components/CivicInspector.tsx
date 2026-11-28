@@ -9,11 +9,14 @@ import {
   Check,
   ChevronDown,
   CloudRain,
+  Compass,
   Copy,
+  Cpu,
   Droplets,
   Factory,
   FileText,
   GraduationCap,
+  HeartPulse,
   HelpCircle,
   Landmark,
   Leaf,
@@ -22,12 +25,16 @@ import {
   Plane,
   Printer,
   Radar,
+  Recycle,
   Route,
   SlidersHorizontal,
+  Sun,
   Trees,
+  Trophy,
   Waves,
   Wind,
   X,
+  Zap,
 } from "lucide-react";
 import { AccountabilityTree } from "./AccountabilityTree";
 import { diagnostics } from "../lib/telemetry";
@@ -53,6 +60,7 @@ import type {
   AirportFlightBoard,
   CivicStatusKey,
   FlightRouteInfo,
+  KiifbSector,
   Language,
   LiveMarineTelemetry,
   LiveTelemetry,
@@ -60,6 +68,18 @@ import type {
   SelectedEntity,
   StateSummary,
 } from "../lib/types";
+
+const KIIFB_SECTOR_ICON_MAP: Record<KiifbSector, typeof Building2> = {
+  power: Zap,
+  water: Droplets,
+  coastal: Anchor,
+  school: GraduationCap,
+  hospital: HeartPulse,
+  road: Route,
+  forest: Trees,
+  it: Cpu,
+  infra: Building2,
+};
 
 interface CivicInspectorProps {
   entity: SelectedEntity | null;
@@ -350,7 +370,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                             : entity.category
                           : entity.kind === "forest"
                             ? isMl
-                              ? `വനഭൂമി / ST / സംഘർഷം · ${formatDistrictMl(entity.district)}`
+                              ? `വനഭൂമി · ഗോത്ര വനാവകാശം · വന്യജീവി · ${formatDistrictMl(entity.district)}`
                               : `${entity.category} · ${entity.district}`
                             : entity.kind === "place"
                             ? isMl
@@ -411,23 +431,53 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
       <div key={entityKey} className="animate-swap flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-primary)]">
-            {(entity.kind === "lsgi" || entity.kind === "ward" || entity.kind === "taluk" || entity.kind === "festival") && (
+            {(entity.kind === "lsgi" || entity.kind === "ward" || entity.kind === "taluk") && (
               <Landmark className="h-3.5 w-3.5 shrink-0" />
             )}
+            {entity.kind === "festival" &&
+              (entity.category === "Government Civic Event" ? (
+                <Trophy className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Landmark className="h-3.5 w-3.5 shrink-0" />
+              ))}
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
-            {entity.kind === "maritime" && <Anchor className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "maritime" &&
+              (entity.subKind === "lighthouse" ? (
+                <Compass className="h-3.5 w-3.5 shrink-0" />
+              ) : entity.subKind === "water-metro" || entity.subKind === "jetty" ? (
+                <Waves className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Anchor className="h-3.5 w-3.5 shrink-0" />
+              ))}
             {entity.kind === "ksrtc" && <Bus className="h-3.5 w-3.5 shrink-0" />}
-            {entity.kind === "public-industry" && <Factory className="h-3.5 w-3.5 shrink-0" />}
-            {entity.kind === "university" && <GraduationCap className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "public-industry" &&
+              (entity.subKind === "solar-farm" ? (
+                <Sun className="h-3.5 w-3.5 shrink-0" />
+              ) : entity.subKind === "waste" ? (
+                <Recycle className="h-3.5 w-3.5 shrink-0" />
+              ) : entity.subKind === "industrial-park" ? (
+                <Cpu className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <Factory className="h-3.5 w-3.5 shrink-0" />
+              ))}
+            {entity.kind === "university" &&
+              (entity.category.toLowerCase().includes("medical") ? (
+                <HeartPulse className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+              ))}
             {entity.kind === "ecology" && <Leaf className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "forest" && <Trees className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "place" && <MapPin className="h-3.5 w-3.5 shrink-0" />}
-            {(entity.kind === "pwd-road" || entity.kind === "nhai-highway") && <Route className="h-3.5 w-3.5 shrink-0" />}
-            {(entity.kind === "kiifb-project" || entity.kind === "kiifb-corridor") && (
-              <Building2 className="h-3.5 w-3.5 shrink-0" />
+            {(entity.kind === "pwd-road" || entity.kind === "nhai-highway" || entity.kind === "kiifb-corridor") && (
+              <Route className="h-3.5 w-3.5 shrink-0" />
             )}
+            {entity.kind === "kiifb-project" && (() => {
+              const SectorIcon = KIIFB_SECTOR_ICON_MAP[entity.sector ?? "infra"];
+              return <SectorIcon className="h-3.5 w-3.5 shrink-0" />;
+            })()}
             {entity.kind === "ai-camera" && <Camera className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "dam" && <Droplets className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "landslide" && <Mountain className="h-3.5 w-3.5 shrink-0" />}

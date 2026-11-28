@@ -477,8 +477,8 @@ export function buildCitizenBrief(
     const kindNote =
       entity.subKind === "st-settlement"
         ? isMl
-          ? "പട്ടികവർഗ (ST / PVTG) വനാവകാശ മേഖല (FRA 2006)"
-          : "Protected Scheduled Tribe (ST / PVTG) forest settlement under FRA 2006"
+          ? "വനാവകാശ നിയമപ്രകാരം (FRA 2006) സംരക്ഷിതമായ ഗോത്ര സമൂഹ വനമേഖല"
+          : "Indigenous forest community settlement protected under Forest Rights Act, 2006"
         : entity.subKind === "encroachment-audit"
           ? isMl
             ? "വനഭൂമി കയ്യേറ്റ & അതിർത്തി ഓഡിറ്റ് മേഖല"
@@ -503,7 +503,7 @@ export function buildCitizenBrief(
         {
           label: isMl ? "വന്യജീവി അടിയന്തര സഹായം & വനാവകാശം" : "24x7 Forest Helpline & Statutory Rights",
           text: isMl
-            ? "കേരള വനം വകുപ്പ് 24x7 വന്യജീവി ഹെൽപ്‌ലൈൻ: 1800-425-4733. ആദിവാസി വനാവകാശം (FRA 2006), അതിർത്തി സർവേ, നഷ്ടപരിഹാര വിവരങ്ങൾക്കായി താഴെയുള്ള RTI അപേക്ഷ ഉപയോഗിക്കാം."
+            ? "കേരള വനം വകുപ്പ് 24x7 വന്യജീവി ഹെൽപ്‌ലൈൻ: 1800-425-4733. ഗോത്ര സമൂഹ വനാവകാശം (FRA 2006), അതിർത്തി സർവേ, നഷ്ടപരിഹാര വിവരങ്ങൾക്കായി താഴെയുള്ള RTI അപേക്ഷ ഉപയോഗിക്കാം."
             : "Kerala Forest Dept. 24x7 Wildlife Conflict Helpline: 1800-425-4733. Track FRA 2006 community titles, boundary/EFL surveys, and crop/wildlife ex-gratia records via RTI Sec. 6(1) below.",
         },
       ],
@@ -511,8 +511,8 @@ export function buildCitizenBrief(
         {
           term: isMl ? "വനാവകാശ നിയമം 2006 (FRA)" : "FRA 2006 (Forest Rights Act)",
           meaning: isMl
-            ? "വനങ്ങളിൽ താമസിക്കുന്ന പട്ടികവർഗ (ST) സമൂഹങ്ങൾക്ക് വ്യക്തിഗത-സാമൂഹിക വനാവകാശവും (IFR/CFR) സംരക്ഷണവും ഉറപ്പാക്കുന്ന കേന്ദ്ര നിയമം."
-            : "Central law recognizing Individual (IFR) and Community Forest Resource (CFR) rights of Scheduled Tribes and traditional forest dwellers.",
+            ? "വനങ്ങളിൽ തലമുറകളായി താമസിക്കുന്ന ഗോത്ര സമൂഹങ്ങൾക്ക് വ്യക്തിഗത-സാമൂഹിക വനാവകാശവും (IFR/CFR) സംരക്ഷണവും ഉറപ്പാക്കുന്ന കേന്ദ്ര നിയമം."
+            : "Central law recognizing Individual (IFR) and Community Forest Resource (CFR) rights of Indigenous forest communities and traditional forest dwellers.",
         },
       ],
     };

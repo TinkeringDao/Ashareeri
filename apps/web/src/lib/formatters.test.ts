@@ -21,6 +21,8 @@ import {
   scrubPiiText,
   STATUS_EXPLAINERS,
 } from "./formatters";
+import { COPY } from "./i18n";
+import { buildRegionLabelsIconSizeExpr, KERALA_REGION_LABELS, resolveKiifbMapIcon } from "./mapIcons";
 import {
   buildCitizenBrief,
   keralaPhoneticKey,
@@ -769,5 +771,49 @@ describe("formatters & layman civic public seam", () => {
     expect(iconsSrc).not.toContain("triggerRepaint");
     expect(iconsSrc).not.toContain("createAnimatedBeaconImage");
     expect(iconsSrc).not.toContain("Rain Soon");
+  });
+
+  it("uses respectful Indigenous forest community naming (zero bare 'ST' labels) and mounts bilingual state & sea labels", () => {
+    expect(COPY.en.layerNames.forests).toBe("Forests, Indigenous Lands & Wildlife (21)");
+    expect(COPY.ml.layerNames.forests).toBe("വനഭൂമി, ഗോത്ര ഊരുകൾ & വന്യജീവി (21)");
+    expect(COPY.en.layerNames.forests).not.toMatch(/\bST\b/);
+    expect(COPY.ml.layerNames.forests).not.toMatch(/\bST\b/);
+    expect(COPY.en.layerHelp.forests).not.toMatch(/\bST\b/);
+
+    const settlementBriefEn = buildCitizenBrief(
+      {
+        kind: "forest",
+        id: "st-edamalakudy",
+        name: "Edamalakudy Indigenous Forest Panchayat",
+        nameMl: "ഇടമലക്കുടി ഗോത്ര വന ഗ്രാമപഞ്ചായത്ത്",
+        subKind: "st-settlement",
+        category: "Indigenous Forest Panchayat (FRA 2006)",
+        authority: "Tribal Development Dept.",
+        district: "Idukki",
+        notes: "28 Muthuvan settlements inside Anamudi reserve.",
+        sourceUrl: "https://stdd.kerala.gov.in/",
+        lon: 77.004,
+        lat: 10.228,
+      },
+      "en",
+      null,
+    );
+    expect(settlementBriefEn.plainHeadline).toContain("Indigenous forest community");
+    expect(settlementBriefEn.plainHeadline).not.toMatch(/\bST\b/);
+
+    // Bilingual state & sea orientation labels cover Kerala, Tamil Nadu, Karnataka, Arabian Sea & Mahe
+    const regNames = KERALA_REGION_LABELS.map((r) => r.en);
+    expect(regNames).toContain("KERALA");
+    expect(regNames).toContain("TAMIL NADU");
+    expect(regNames).toContain("KARNATAKA");
+    expect(regNames).toContain("ARABIAN SEA");
+    const sizeExpr = buildRegionLabelsIconSizeExpr();
+    expect(Array.isArray(sizeExpr) && sizeExpr[0]).toBe("step");
+
+    // Public seam: completed KIIFB electrical/water/school projects preserve their true domain icon
+    expect(resolveKiifbMapIcon("power", "Work Completed")).toBe("icon-kiifb-power");
+    expect(resolveKiifbMapIcon("water", "Completed")).toBe("icon-kiifb-water");
+    expect(resolveKiifbMapIcon("coastal", "Ongoing")).toBe("icon-port");
+    expect(resolveKiifbMapIcon("power", "Return to SPV")).toBe("icon-kiifb-stalled");
   });
 });

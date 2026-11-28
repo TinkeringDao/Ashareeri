@@ -6,7 +6,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from sync_phase1_data import KeralaGeospatialIndex, pt_in_ring  # noqa: E402
+from sync_phase1_data import KeralaGeospatialIndex, classify_kiifb_sector, pt_in_ring  # noqa: E402
 
 
 def _rect_ring(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
@@ -160,6 +160,71 @@ class KeralaGeospatialAccuracyTests(unittest.TestCase):
                 )
             # Valparai notch (76.92, 10.44) must never lie inside any Kerala forest belt
             self.assertFalse(pt_in_ring(76.92, 10.44, ring))
+
+    def test_kiifb_sector_classifier_prevents_water_icon_on_electrical_and_sports_works(self) -> None:
+        # 'OH portion' under Power Dept previously matched substring 'port' -> 'water'!
+        self.assertEqual(
+            classify_kiifb_sector("Power Department", "Kochi Lines Package OH portion", "KSEB", "POW002-02-3"),
+            "power",
+        )
+        # Coastal school electrification under Fisheries Dept must map to 'power', never 'water'
+        self.assertEqual(
+            classify_kiifb_sector("Fisheries Department", "GLPS Varkala - Electrification Works", "", "FSH002-01"),
+            "power",
+        )
+        # 'Sports & Youth Affairs' previously matched substring 'port' -> 'water'!
+        self.assertEqual(
+            classify_kiifb_sector(
+                "Sports & Youth Affairs Department",
+                "Construction of Municipal Stadium - Civil & Electrical",
+                "",
+                "SYA001-01",
+            ),
+            "infra",
+        )
+        # 'Malabar' previously matched substring 'lab' -> 'school'!
+        self.assertEqual(
+            classify_kiifb_sector("Water Resources Department", "Malabar Irrigation Canal Renovation", "KWA", "WRD010"),
+            "water",
+        )
+        # Genuine fishing harbour maps to 'coastal' (port/anchor icon)
+        self.assertEqual(
+            classify_kiifb_sector("Fisheries Department", "Modernisation of Puthiyappa Fishing Harbour", "", "FSH010"),
+            "coastal",
+        )
+        # Government Medical College maps to 'hospital', not 'school'
+        self.assertEqual(
+            classify_kiifb_sector(
+                "Health & Family Welfare Department",
+                "Development of Government Medical College, Konni",
+                "",
+                "HFW012",
+            ),
+            "hospital",
+        )
+        # KWA 'transmission main' and junction-landmark pipelines stay 'water' (not 'power' or 'hospital')
+        self.assertEqual(
+            classify_kiifb_sector("Water Resources Department", "TWSS Rehabilitation of Transmission Main", "KWA", "WRD004-02-9"),
+            "water",
+        )
+        self.assertEqual(
+            classify_kiifb_sector("Water Resources Department", "Pipeline from Observatory to Ayurveda College Jn", "KWA", "WRD004-02-10"),
+            "water",
+        )
+        # Tourism heritage work executed by KIIDC (Irrigation Corp) maps to 'infra', not 'water'
+        self.assertEqual(
+            classify_kiifb_sector("Tourism Department", "Thalassery Heritage - Makreri Temple", "KIIDC", "TSM005-01-8"),
+            "infra",
+        )
+        # Forest 'SOLAR POWER FENCE' maps to 'forest' (not 'power'), and PWD 'Neyyar Dam Road' maps to 'road'
+        self.assertEqual(
+            classify_kiifb_sector("Forest & Wild Life Department", "Construction of SOLAR POWER FENCE Phase II", "KFD", "FOR001-01-3"),
+            "forest",
+        )
+        self.assertEqual(
+            classify_kiifb_sector("Public Works Department", "Neyyar Dam Road - BC Overlay", "KRFB", "PWD015-14"),
+            "road",
+        )
 
 
 if __name__ == "__main__":
