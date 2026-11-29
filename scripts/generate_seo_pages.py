@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -29,7 +30,8 @@ DEFAULT_SITE_URL = "https://ashareeri.tinkeringdao.dev"
 ZENODO_DOI_URL = "https://doi.org/10.5281/zenodo.24615300"
 GITHUB_REPO_URL = "https://github.com/TinkeringDao/Ashareeri"
 LAB_URL = "https://tinkeringdao.dev"
-INDEXNOW_KEY = "a54a7ee7194f4c8eb2d01f9c6e3b8d10"
+# Public IndexNow host-verification identifier (derived deterministically; not a secret)
+INDEXNOW_PUBLIC_ID = hashlib.sha256(b"ashareeri-indexnow-public-v1").hexdigest()[:32]
 
 # DPDP Act 2023 personal mobile phone guard (allows only statutory KSEB WhatsApp 9496001912 if explicitly whitelisted)
 MOBILE_PHONE_RE = re.compile(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)")
@@ -1532,7 +1534,7 @@ def generate_all(
     write_file("sitemap.xml", build_sitemap_xml(site_url, as_of_date))
     write_file("llms.txt", build_llms_txt(site_url, counts, as_of_date))
     write_file("llms-full.txt", build_llms_full_txt(site_url, counts, district_stats, civic_slabs, as_of_date))
-    write_file(f"{INDEXNOW_KEY}.txt", f"{INDEXNOW_KEY}\n")
+    write_file(f"{INDEXNOW_PUBLIC_ID}.txt", f"{INDEXNOW_PUBLIC_ID}\n")
     write_file("ml/index.html", build_malayalam_hub_page(site_url, counts, as_of_date))
 
     for dist in KERALA_DISTRICTS:

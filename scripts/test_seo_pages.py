@@ -37,7 +37,7 @@ class SeoGeneratorTest(unittest.TestCase):
             self.assertTrue((out_dir / "sitemap.xml").exists())
             self.assertTrue((out_dir / "llms.txt").exists())
             self.assertTrue((out_dir / "llms-full.txt").exists())
-            self.assertTrue((out_dir / f"{seo.INDEXNOW_KEY}.txt").exists())
+            self.assertTrue((out_dir / f"{seo.INDEXNOW_PUBLIC_ID}.txt").exists())
             self.assertTrue((out_dir / "ml/index.html").exists())
 
             robots = (out_dir / "robots.txt").read_text(encoding="utf-8")
@@ -117,7 +117,7 @@ class SeoGeneratorTest(unittest.TestCase):
     def test_indexnow_payload_lists_all_canonical_urls(self) -> None:
         payload = ping_indexnow.build_indexnow_payload("https://ashareeri.tinkeringdao.dev")
         self.assertEqual(payload["host"], "ashareeri.tinkeringdao.dev")
-        self.assertEqual(payload["key"], seo.INDEXNOW_KEY)
+        self.assertEqual(payload["key"], seo.INDEXNOW_PUBLIC_ID)
         urls = payload["urlList"]
         self.assertEqual(len(urls), 27)
         self.assertIn("https://ashareeri.tinkeringdao.dev/ml/", urls)

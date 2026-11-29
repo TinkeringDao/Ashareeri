@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from generate_seo_pages import DEFAULT_SITE_URL, INDEXNOW_KEY, KERALA_DISTRICTS, TOPIC_GUIDES
+from generate_seo_pages import DEFAULT_SITE_URL, INDEXNOW_PUBLIC_ID, KERALA_DISTRICTS, TOPIC_GUIDES
 
 
 def build_indexnow_payload(site_url: str) -> dict[str, object]:
@@ -32,8 +32,8 @@ def build_indexnow_payload(site_url: str) -> dict[str, object]:
     ]
     return {
         "host": host,
-        "key": INDEXNOW_KEY,
-        "keyLocation": f"{base}/{INDEXNOW_KEY}.txt",
+        "key": INDEXNOW_PUBLIC_ID,
+        "keyLocation": f"{base}/{INDEXNOW_PUBLIC_ID}.txt",
         "urlList": urls,
     }
 

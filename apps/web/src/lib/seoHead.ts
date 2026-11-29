@@ -5,7 +5,7 @@ const DEFAULT_ORIGIN = "https://ashareeri.tinkeringdao.dev";
 
 export interface DynamicSeoInput {
   lang: Language;
-  rightSheet: "almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | null;
+  rightSheet: string | null;
   district?: string | null;
   selectedTitle?: string | null;
 }
@@ -40,7 +40,7 @@ export function computeDocumentSeoMeta(
     };
   }
 
-  if (input.rightSheet === "almanac") {
+  if (input.rightSheet === "almanac" || input.rightSheet === "finance") {
     return {
       title: isMl
         ? "കേരള ബജറ്റ് (₹100), 22K സ്വർണവില & സപ്ലൈകോ വിലവിവരം | അശരീരി"
