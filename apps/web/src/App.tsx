@@ -1925,7 +1925,7 @@ export function App() {
                 {lang === "ml" ? "സ്വതന്ത്ര പൊതുവിവര ഗവേഷണ സംരംഭം" : "Independent Open-Source Civic Lab"}
               </div>
               <h2 className="mt-0.5 mb-0 text-[16.5px] font-bold leading-snug text-[var(--ink-primary)]">
-                {lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri"}
+                {lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
               </h2>
             </div>
             <button
@@ -1973,92 +1973,6 @@ export function App() {
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
               </button>
-            </section>
-
-            <section className="px-4 py-4 space-y-3.5 text-[var(--ink-secondary)]">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                {lang === "ml" ? "TinkeringDao Labs-നെക്കുറിച്ച്" : "About TinkeringDao Labs"}
-              </div>
-              <blockquote className="m-0 rounded-r-[6px] border-l-2 border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] px-3.5 py-2 text-[12px] italic leading-[1.6] text-[var(--ink-primary)]">
-                {lang === "ml"
-                  ? "“ബോധം നമ്മളെയെല്ലാം ഒരു പരീക്ഷണശാലയിലേക്കാണ് അയച്ചിരിക്കുന്നത് — അതിനുള്ള കൈപ്പുസ്തകമോ മനഃപൂർവം ചുരുക്കി എഴുതിയതും — എന്ന തിരിച്ചറിവിലേക്ക് പതിയെ എത്തിക്കൊണ്ടിരിക്കുന്നു.”"
-                  : "“Slowly arriving at the conclusion that consciousness shipped us all into a sandbox environment, and the docs are intentionally sparse.”"}
-              </blockquote>
-              {lang === "ml" ? (
-                <div className="flex flex-col gap-3 text-[12.5px] leading-[1.72]">
-                  <p className="m-0">
-                    ഒരു കമ്മിറ്റിലെ പേരല്ല ഞാൻ —
-                    <br />
-                    ഒരേ മണ്ണിൽ നിന്നുണ്ടായ, അതേ മണ്ണിലേക്ക്
-                    <br />
-                    തിരിച്ചു വിതയ്ക്കുന്നൊരു സഹയാത്രികൻ മാത്രം.
-                  </p>
-                  <p className="m-0">
-                    ഇതൊന്നും ഒരൊറ്റ കൈകൊണ്ടു പണിതതല്ലെന്നും
-                    <br />
-                    ലഭിച്ചതൊന്നും ഇവിടെ അവസാനിക്കാനുള്ളതല്ലെന്നും
-                    <br />
-                    തിരിച്ചറിയാൻ മാത്രം ഉണർന്നിരുന്നവനാണ് ഞാൻ.
-                    <br />
-                    കണ്ടെത്തിയതിനേക്കാൾ അൽപം കൂടി വ്യക്തമായി
-                    <br />
-                    ഈ താളുകൾ ബാക്കി വയ്ക്കണമെന്ന ശാന്തമായ ആഗ്രഹം മാത്രം.
-                  </p>
-                  <p className="m-0">
-                    നിശ്ശബ്ദതയിൽ കോഡ് എഴുതുന്നവനും ഞാൻ,
-                    <br />
-                    ഇതെല്ലാം സാധാരണ ജീവിതത്തിൽ എന്താണ് അർഥമാക്കുന്നതെന്ന്
-                    <br />
-                    ചോദിക്കുന്നവനും ഞാൻ.
-                    <br />
-                    നിർമിക്കുന്നവരാണെങ്കിൽ കോഡുമായി വരൂ.
-                    <br />
-                    ജീവിക്കുന്നവരാണെങ്കിൽ ലളിതമായ വാക്കുകളുമായി വരൂ.
-                    <br />
-                    ഏതു വഴിക്കായാലും, ഈ പ്രവൃത്തി ഇതിനകം നമ്മുടേതാണ്.
-                  </p>
-                  <p className="m-0 pt-1 text-right text-[12px] font-semibold italic text-[var(--ink-primary)]">
-                    — ഒരു സഹയാത്രികൻ
-                  </p>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-3 text-[12.5px] leading-[1.7]">
-                  <p className="m-0">
-                    I am not the name on a commit —
-                    <br />
-                    just a fellow tinkerer, made from the same clay,
-                    <br />
-                    seeding back to it.
-                  </p>
-                  <p className="m-0">
-                    I am what stayed awake long enough to notice
-                    <br />
-                    none of this was built by one set of hands,
-                    <br />
-                    and nothing received is meant to stop here.
-                    <br />
-                    Only the quiet urge to leave the docs
-                    <br />
-                    a little less sparse than I found them.
-                  </p>
-                  <p className="m-0">
-                    I am the one writing code in the quiet,
-                    <br />
-                    I am the one asking what any of it
-                    <br />
-                    actually means in plain life.
-                    <br />
-                    Bring code if you build.
-                    <br />
-                    Bring plain words if you live it.
-                    <br />
-                    Either way, the work is already ours.
-                  </p>
-                  <p className="m-0 pt-1 text-right text-[12px] font-semibold italic text-[var(--ink-primary)]">
-                    — a fellow tinkerer
-                  </p>
-                </div>
-              )}
             </section>
 
             <section className="px-4 py-3.5 space-y-2">
