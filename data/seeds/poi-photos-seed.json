@@ -431,13 +431,7 @@
     "license": "CC BY-SA 4.0",
     "source": "wikimedia"
   },
-  "jetty-muhamma": {
-    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8e/House_Boat_%288023920640%29.jpg/960px-House_Boat_%288023920640%29.jpg",
-    "page_url": "https://commons.wikimedia.org/wiki/File:House_Boat_(8023920640).jpg",
-    "author": "Earth-Bound Misfit, I",
-    "license": "CC BY 2.0",
-    "source": "wikimedia"
-  },
+  "jetty-muhamma": null,
   "jetty-munroe": {
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Beautiful_Munroe_Island_%2C_kollam_district_%2C_kerala.jpg/960px-Beautiful_Munroe_Island_%2C_kollam_district_%2C_kerala.jpg",
     "page_url": "https://commons.wikimedia.org/wiki/File:Beautiful_Munroe_Island_,_kollam_district_,_kerala.jpg",
@@ -445,13 +439,7 @@
     "license": "CC BY-SA 4.0",
     "source": "wikimedia"
   },
-  "jetty-nedumudy": {
-    "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Alleppey_-_Kollam_%286847451428%29.jpg/960px-Alleppey_-_Kollam_%286847451428%29.jpg",
-    "page_url": "https://commons.wikimedia.org/wiki/File:Alleppey_-_Kollam_(6847451428).jpg",
-    "author": "Arian Zwegers",
-    "license": "CC BY 2.0",
-    "source": "wikimedia"
-  },
+  "jetty-nedumudy": null,
   "jetty-parassinikkadavu": {
     "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Presidents-trophy-boat-race-ashtamudi-kollam.jpg/960px-Presidents-trophy-boat-race-ashtamudi-kollam.jpg",
     "page_url": "https://commons.wikimedia.org/wiki/File:Presidents-trophy-boat-race-ashtamudi-kollam.jpg",
