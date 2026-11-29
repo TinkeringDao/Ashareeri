@@ -2,7 +2,13 @@
 import { describe, expect, it } from "vitest";
 import engineSrc from "./mapEngine.ts?raw";
 import iconsSrc from "./mapIcons.ts?raw";
-import { INITIAL_LAYERS, loadInitialVisibleLayers, persistVisibleLayers, VISIBLE_LAYERS_STORAGE_KEY } from "../App";
+import {
+  DISASTER_TRIAGE_LAYERS,
+  INITIAL_LAYERS,
+  loadInitialVisibleLayers,
+  persistVisibleLayers,
+  VISIBLE_LAYERS_STORAGE_KEY,
+} from "../App";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
@@ -959,5 +965,13 @@ describe("formatters & layman civic public seam", () => {
     expect(cot).toContain('lat="9.52860" lon="77.14420"');
     expect(cot).not.toContain("Offshore Noise");
     expect(assertFactualCopy(cot)).toBe(true);
+
+    // Disaster Mode omits dense rural pwd-roads clutter while keeping clean NHAI highways & hazards
+    expect(DISASTER_TRIAGE_LAYERS["pwd-roads"]).toBe(false);
+    expect(DISASTER_TRIAGE_LAYERS["nhai-highways"]).toBe(true);
+    expect(DISASTER_TRIAGE_LAYERS.dams).toBe(true);
+    expect(DISASTER_TRIAGE_LAYERS.landslides).toBe(true);
+    expect(engineSrc).toContain('id: "pwd-roads-casing"');
+    expect(engineSrc).toContain("firstBasemapSymbolId");
   });
 });

@@ -665,7 +665,14 @@ export class AshareeriMapEngine {
         maxzoom: 14,
       });
     }
-    const beforeId = this.map.getLayer("nhai-highways-casing") ? "nhai-highways-casing" : undefined;
+    // Place PWD road strokes BELOW basemap place-name symbol layers so town/village labels stay legible on top
+    const firstBasemapSymbolId = this.map
+      .getStyle()
+      ?.layers?.find((l) => l.type === "symbol" && !l.id.startsWith("pwd-") && !l.id.startsWith("kerala-"))?.id;
+    const beforeId =
+      firstBasemapSymbolId ??
+      (this.map.getLayer("nhai-highways-casing") ? "nhai-highways-casing" : undefined);
+
     if (isDark && !this.map.getLayer("pwd-roads-glow")) {
       this.map.addLayer(
         {
@@ -673,12 +680,39 @@ export class AshareeriMapEngine {
           type: "line",
           source: "pwd-roads",
           "source-layer": "all",
-          layout: { visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none" },
+          minzoom: 10,
+          layout: {
+            visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none",
+            "line-cap": "round",
+            "line-join": "round",
+          },
           paint: {
             "line-color": "#38d4de",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 7, 3.8, 13, 8.2],
-            "line-blur": 4,
-            "line-opacity": 0.32,
+            "line-width": ["interpolate", ["linear"], ["zoom"], 10, 2.0, 14, 4.8],
+            "line-blur": 3,
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.12, 13, 0.22],
+          },
+        },
+        beforeId,
+      );
+    }
+    if (!this.map.getLayer("pwd-roads-casing")) {
+      this.map.addLayer(
+        {
+          id: "pwd-roads-casing",
+          type: "line",
+          source: "pwd-roads",
+          "source-layer": "all",
+          minzoom: 11,
+          layout: {
+            visibility: this.visibleLayers["pwd-roads"] ? "visible" : "none",
+            "line-cap": "round",
+            "line-join": "round",
+          },
+          paint: {
+            "line-color": isDark ? "rgba(7, 13, 24, 0.78)" : "rgba(255, 255, 255, 0.85)",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2.2, 13, 3.4, 15, 5.0],
+            "line-opacity": ["interpolate", ["linear"], ["zoom"], 11, 0.45, 13, 0.8],
           },
         },
         beforeId,
@@ -700,11 +734,39 @@ export class AshareeriMapEngine {
             "line-color": [
               "case",
               ["!=", ["coalesce", ["get", "dlp_id"], ""], ""],
-              isDark ? "#5ee2e8" : "#0b5d63",
-              isDark ? "#94b4cf" : "#2d4c54",
+              isDark ? "#38e8f0" : "#0d7680",
+              isDark ? "#6b8ca8" : "#64828f",
             ],
-            "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 10, 2.8, 14, 4.8],
-            "line-opacity": 0.92,
+            "line-width": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              6,
+              0.45,
+              9,
+              0.85,
+              11,
+              1.35,
+              13,
+              2.1,
+              15,
+              3.2,
+            ],
+            "line-opacity": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              6,
+              0.28,
+              9,
+              0.45,
+              11,
+              0.68,
+              13,
+              0.85,
+              15,
+              0.92,
+            ],
           },
         },
         beforeId,
@@ -2432,7 +2494,7 @@ export class AshareeriMapEngine {
       lsgi: ["lsgi-fill", "lsgi-outline"],
       taluks: ["taluks-fill", "taluks-outline"],
       nilaavu: ["nilaavu-fill", "lsgi-outline"],
-      "pwd-roads": ["pwd-roads-line", "pwd-roads-glow", "pwd-roads-labels"],
+      "pwd-roads": ["pwd-roads-casing", "pwd-roads-line", "pwd-roads-glow", "pwd-roads-labels"],
       "nhai-highways": ["nhai-highways-casing", "nhai-highways-line"],
       "kiifb-corridors": ["kiifb-corridors-casing", "kiifb-corridors-line"],
       "kiifb-projects": ["kiifb-projects-dots", "kiifb-projects-symbol"],
