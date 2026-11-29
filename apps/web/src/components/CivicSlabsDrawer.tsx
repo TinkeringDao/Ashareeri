@@ -56,7 +56,7 @@ export function CivicSlabsDrawer({
   return (
     <aside
       aria-label={isMl ? "ഔദ്യോഗിക നയങ്ങളും പൊതു സൂചികകളും" : "Statutory policies and public accountability slabs"}
-      className="atlas-float animate-dock fixed bottom-3 right-3 top-[60px] z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-dock fixed bottom-[48px] min-[900px]:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">

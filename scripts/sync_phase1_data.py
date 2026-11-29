@@ -2808,6 +2808,40 @@ def sync_statutory_civic_slabs(
         },
     ]
 
+    # Optional live LSGD G.O. RSS poll (zero CAPTCHA; filters out staff PEN/KAT rows)
+    try:
+        rss_bytes = http_get_fn("https://go.lsgkerala.gov.in/pages/rss.php", timeout=10)
+        rss_text = rss_bytes.decode("utf-8", errors="replace")
+        live_added = 0
+        for item_m in re.finditer(r"<item>(.*?)</item>", rss_text, re.S):
+            if live_added >= 3:
+                break
+            block = item_m.group(1)
+            t_m = re.search(r"<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>", block, re.S)
+            l_m = re.search(r"<link>(.*?)</link>", block, re.S)
+            d_m = re.search(r"<pubDate>(.*?)</pubDate>", block, re.S)
+            raw_title = scrub_text(re.sub(r"<[^>]+>", " ", t_m.group(1)) if t_m else "")
+            raw_link = (l_m.group(1).strip() if l_m else "")
+            if not is_public_policy_go_entry(raw_title) or not raw_link.startswith("https://go.lsgkerala.gov.in/"):
+                continue
+            live_added += 1
+            statutory_orders.insert(
+                0,
+                {
+                    "id": f"lsgd-live-{live_added}",
+                    "citation": "LSGD Live G.O.",
+                    "date": scrub_text(d_m.group(1)[:16] if d_m else dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")),
+                    "dept": "LSGD Kerala",
+                    "title_en": raw_title[:120],
+                    "title_ml": raw_title[:120],
+                    "layman_en": "Recent Local Self Government Department statutory policy order published via official LSGD feed.",
+                    "layman_ml": "തദ്ദേശ സ്വയംഭരണ വകുപ്പ് ഔദ്യോഗികമായി പ്രസിദ്ധീകരിച്ച പുതിയ നയ ഉത്തരവ്.",
+                    "source_url": raw_link,
+                },
+            )
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        pass
+
     # Live poll VACB JSON API (zero auth, zero CAPTCHA) with verified 2025-2026 fallback
     vacb_live = False
     vacb_2025 = {"cases": 201, "traps": 57, "chargesheeted": 120, "under_trial": 1204, "surprise_checks": 1156}
@@ -2825,21 +2859,22 @@ def sync_statutory_civic_slabs(
                 nm = str(row.get("crime_statistic_name") or "").upper()
                 v25 = _to_float(row.get("2025") or row.get("year_2025"))
                 v26 = _to_float(row.get("2026") or row.get("year_2026"))
+                metric_key = None
                 if "TOTAL VIGILANCE CASE" in nm:
-                    if v25 is not None: vacb_2025["cases"] = int(v25)
-                    if v26 is not None: vacb_2026["cases"] = int(v26)
+                    metric_key = "cases"
                 elif "TOTAL TRAP" in nm:
-                    if v25 is not None: vacb_2025["traps"] = int(v25)
-                    if v26 is not None: vacb_2026["traps"] = int(v26)
+                    metric_key = "traps"
                 elif "CHARGE SHEETED" in nm:
-                    if v25 is not None: vacb_2025["chargesheeted"] = int(v25)
-                    if v26 is not None: vacb_2026["chargesheeted"] = int(v26)
+                    metric_key = "chargesheeted"
                 elif "UNDER TRIAL" in nm:
-                    if v25 is not None: vacb_2025["under_trial"] = int(v25)
-                    if v26 is not None: vacb_2026["under_trial"] = int(v26)
+                    metric_key = "under_trial"
                 elif "TOTAL SC CONDUCTED" in nm:
-                    if v25 is not None: vacb_2025["surprise_checks"] = int(v25)
-                    if v26 is not None: vacb_2026["surprise_checks"] = int(v26)
+                    metric_key = "surprise_checks"
+                if metric_key:
+                    if v25 is not None:
+                        vacb_2025[metric_key] = int(v25)
+                    if v26 is not None:
+                        vacb_2026[metric_key] = int(v26)
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         pass
 

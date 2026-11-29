@@ -25,14 +25,26 @@ export function CivicPulseStrip({ lang, data, hidden = false, onOpenTab }: Civic
     return () => window.clearInterval(timer);
   }, [total, dismissed, hidden]);
 
-  if (dismissed || hidden || total === 0) return null;
+  if (hidden || total === 0) return null;
+  if (dismissed) {
+    return (
+      <button
+        type="button"
+        onClick={() => setDismissed(false)}
+        className="atlas-float fixed bottom-[58px] left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+      >
+        <FileText className="h-3 w-3" />
+        <span>{isMl ? "ഉത്തരവുകൾ & കണക്കുകൾ" : "G.O.s & Civic Slabs"}</span>
+      </button>
+    );
+  }
   const active = orders[idx % total];
   if (!active) return null;
 
   return (
     <div
       aria-label={isMl ? "ഔദ്യോഗിക സർക്കാർ ഉത്തരവുകളും പൊതു സൂചികകളും" : "Official Kerala statutory orders and civic slabs"}
-      className="atlas-float animate-dock fixed bottom-[48px] left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 flex max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-412px)] lg:max-w-[calc(100vw-440px)] flex-wrap items-center gap-2 rounded-[8px] px-2.5 py-1.5"
+      className="atlas-float animate-dock fixed bottom-[58px] left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 flex max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 rounded-[8px] px-2.5 py-1.5"
     >
       {/* Steppable Statutory G.O. / Niyamasabha Passed Bill Ticker */}
       <div className="hidden min-[900px]:flex min-w-0 flex-1 items-center gap-1.5">
@@ -70,7 +82,7 @@ export function CivicPulseStrip({ lang, data, hidden = false, onOpenTab }: Civic
       </div>
 
       {/* 4 Quick-Open Layman Bar Slab Pills */}
-      <div className="flex shrink-0 items-center gap-1 border-l border-[var(--border-hairline)] pl-2">
+      <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-auto min-[900px]:border-l min-[900px]:border-[var(--border-hairline)] min-[900px]:pl-2">
         <button
           type="button"
           onClick={() => onOpenTab("policies")}
