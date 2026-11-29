@@ -274,7 +274,13 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>("daylight");
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
-  const [terrain, setTerrain] = useState(true);
+  // Default 3D Terrain ON for desktop GPUs; start in crisp 2D on compact/low-memory mobile WebViews to prevent WebGL context loss
+  const [terrain, setTerrain] = useState(() => {
+    if (typeof window === "undefined") return true;
+    const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+    return window.innerWidth >= 900 && mem >= 4;
+  });
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [lang, setLang] = useState<Language>(() => initialPermalink.lang ?? "en");
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
@@ -1233,14 +1239,22 @@ export function App() {
       startCoreSearchHydration();
     }, 1600);
 
-    const wardPrewarmTimer = window.setTimeout(() => {
-      ensureWardsHydrated();
-    }, 4200);
+    // Only prewarm the 20,999-ward index automatically on desktop/fast connections;
+    // on mobile/3G/saveData, load it lazily when the user focuses Search to protect mobile LCP & data usage.
+    const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const isSlowOrMobile =
+      typeof window !== "undefined" &&
+      (window.innerWidth < 900 || Boolean(conn?.saveData) || conn?.effectiveType === "2g" || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "3g");
+    const wardPrewarmTimer = !isSlowOrMobile
+      ? window.setTimeout(() => {
+          ensureWardsHydrated();
+        }, 4200)
+      : null;
 
     return () => {
       mountedRef.current = false;
       window.clearTimeout(deferredSearchTimer);
-      window.clearTimeout(wardPrewarmTimer);
+      if (wardPrewarmTimer !== null) window.clearTimeout(wardPrewarmTimer);
       if (wardSliceTimerRef.current !== null) {
         window.clearTimeout(wardSliceTimerRef.current);
         wardSliceTimerRef.current = null;
@@ -1256,7 +1270,9 @@ export function App() {
     void (mapEngineModulePromise ?? import("./lib/mapEngine")).then(({ AshareeriMapEngine: Engine }) => {
       if (cancelled || !mapHostRef.current || engineRef.current) return;
       const vs = viewStateRef.current;
-      const engine = new Engine({
+      let engine: AshareeriMapEngine;
+      try {
+        engine = new Engine({
         container: mapHostRef.current,
         theme: vs.theme,
         basemap: vs.basemap,
@@ -1309,6 +1325,14 @@ export function App() {
           onLiveStats: (stats) => setLiveStats(stats),
         },
       });
+      } catch (err) {
+        setWebglUnavailable(true);
+        diagnostics.captureException(err instanceof Error ? err : new Error(String(err)), {
+          handled: true,
+          typeOverride: "GPUInitializationError",
+        });
+        return;
+      }
       engineRef.current = engine;
       if (pendingCameraRef.current) {
         const cam = pendingCameraRef.current;
@@ -1519,6 +1543,45 @@ export function App() {
       {/* 100% Edge-to-Edge Full-Bleed MapLibre GL JS v5 Canvas */}
       <main className="relative h-full w-full">
         <div ref={mapHostRef} className="h-full w-full" />
+
+        {/* Graceful Non-Crashing Fallback when Mobile WebView / GPU lacks WebGL2 */}
+        {webglUnavailable && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg-canvas)] p-6">
+            <div className="atlas-float max-w-[420px] rounded-[12px] p-5 text-center">
+              <h2 className="m-0 text-[16px] font-semibold text-[var(--ink-primary)]">
+                {lang === "ml" ? "3D ഭൂപടം ഈ ബ്രൗസറിൽ ലഭ്യമല്ല" : "Interactive 3D Map Unavailable in This Browser"}
+              </h2>
+              <p className="mt-2 mb-4 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                {lang === "ml"
+                  ? "ഈ ഇൻ-ആപ്പ് ബ്രൗസറിൽ WebGL2 GPU പിന്തുണയില്ല. ഭൂപടം കാണാൻ Chrome അല്ലെങ്കിൽ Safari-യിൽ തുറക്കുക — അല്ലെങ്കിൽ താഴെ കാണുന്ന സിവിക് പാനലുകൾ നേരിട്ട് ഉപയോഗിക്കുക."
+                  : "This in-app browser or device does not have WebGL2 enabled. Open in Chrome or Safari for the full map, or use Kerala SitRep, Disaster Recon & Almanac directly below."}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleRightSheet("sitrep")}
+                  className="rounded-[6px] border-0 bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+                >
+                  {lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (SitRep)" : "District SitRep"}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDisasterMode}
+                  className="rounded-[6px] border border-amber-600/40 bg-amber-500/15 px-3 py-1.5 text-[12px] font-semibold text-[var(--st-pending-fg)] cursor-pointer"
+                >
+                  {lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleRightSheet("almanac")}
+                  className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] cursor-pointer"
+                >
+                  {lang === "ml" ? "ബജറ്റ് & വിവരങ്ങൾ" : "Civic Almanac"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Laptop/Desktop Hover-Pop Bilingual District Pill (14 Kerala Districts) */}
         {hoverDistrict && (

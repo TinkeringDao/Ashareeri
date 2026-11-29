@@ -220,13 +220,21 @@ export class AshareeriMapEngine {
       diagnostics.captureMapReady(readyDurMs, activeLayerCount, this.basemap, this.theme);
     });
 
-    this.map.getCanvas?.()?.addEventListener("webglcontextlost", (ev) => {
+    const canvas = this.map.getCanvas?.();
+    canvas?.addEventListener("webglcontextlost", (ev) => {
+      ev.preventDefault();
       const reason = (ev as WebGLContextEvent).statusMessage || "webglcontextlost";
       diagnostics.captureException(new Error("MapLibre WebGL context lost"), {
         handled: true,
         typeOverride: "WebGLContextLostError",
         webglReason: reason,
       });
+    });
+    canvas?.addEventListener("webglcontextrestored", () => {
+      if (!this.destroyed) {
+        this.map.resize();
+        this.map.triggerRepaint();
+      }
     });
 
     this.map.on("error", (ev) => {
