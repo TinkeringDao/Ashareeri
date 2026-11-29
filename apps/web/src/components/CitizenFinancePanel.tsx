@@ -1,0 +1,391 @@
+import { ArrowUpRight, Landmark, Scale, ShieldCheck, Wallet, Zap } from "lucide-react";
+import type { Language } from "../lib/types";
+
+interface CitizenFinancePanelProps {
+  lang: Language;
+  asOfDate?: string;
+}
+
+interface SafeRateBar {
+  id: string;
+  nameEn: string;
+  nameMl: string;
+  rateLabel: string;
+  pctWidth: number;
+  backingEn: string;
+  backingMl: string;
+  sourceLabel: string;
+  sourceUrl: string;
+  color: string;
+}
+
+const PUBLIC_RATE_BARS: readonly SafeRateBar[] = [
+  {
+    id: "scss",
+    nameEn: "Senior Citizen Savings (SCSS · Post Office)",
+    nameMl: "മുതിർന്ന പൗരന്മാർക്കുള്ള നിക്ഷേപം (SCSS)",
+    rateLabel: "8.20%",
+    pctWidth: 100,
+    backingEn: "GoI Sovereign · Quarterly payout",
+    backingMl: "കേന്ദ്ര സർക്കാർ ഗ്യാരണ്ടി · 3 മാസത്തിലൊരിക്കൽ പലിശ",
+    sourceLabel: "NSI / India Post",
+    sourceUrl: "https://www.nsiindia.gov.in/",
+    color: "#0b5d63",
+  },
+  {
+    id: "ssy",
+    nameEn: "Sukanya Samriddhi (SSY · Girl Child)",
+    nameMl: "സുകന്യ സമൃദ്ധി യോജന (പെൺകുട്ടികൾക്കായി)",
+    rateLabel: "8.20%",
+    pctWidth: 100,
+    backingEn: "GoI Sovereign · Tax-free",
+    backingMl: "കേന്ദ്ര സർക്കാർ ഗ്യാരണ്ടി · നികുതി രഹിതം",
+    sourceLabel: "NSI / India Post",
+    sourceUrl: "https://www.nsiindia.gov.in/",
+    color: "#0e7490",
+  },
+  {
+    id: "ksfe",
+    nameEn: "KSFE Fixed Deposit (1–3 yr)",
+    nameMl: "KSFE സ്ഥിരനിക്ഷേപം (1–3 വർഷം)",
+    rateLabel: "7.25–7.75%",
+    pctWidth: 95,
+    backingEn: "GoK PSU · Senior citizens up to 8.25%",
+    backingMl: "കേരള സർക്കാർ സ്ഥാപനം · മുതിർന്നവർക്ക് 8.25% വരെ",
+    sourceLabel: "KSFE",
+    sourceUrl: "https://ksfe.com/",
+    color: "#b45309",
+  },
+  {
+    id: "nsc",
+    nameEn: "National Savings Certificate (NSC · 5 yr)",
+    nameMl: "നാഷണൽ സേവിംഗ്സ് സർട്ടിഫിക്കറ്റ് (5 വർഷം)",
+    rateLabel: "7.70%",
+    pctWidth: 94,
+    backingEn: "GoI Sovereign",
+    backingMl: "കേന്ദ്ര സർക്കാർ ഗ്യാരണ്ടി",
+    sourceLabel: "NSI",
+    sourceUrl: "https://www.nsiindia.gov.in/",
+    color: "#154c8a",
+  },
+  {
+    id: "tsb",
+    nameEn: "Kerala State Treasury FD (TSB · 1–2 yr)",
+    nameMl: "കേരള ട്രഷറി സ്ഥിരനിക്ഷേപം (TSB · 1–2 വർഷം)",
+    rateLabel: "7.50%",
+    pctWidth: 91,
+    backingEn: "GoK Sovereign Backing",
+    backingMl: "കേരള സർക്കാർ ഗ്യാരണ്ടി",
+    sourceLabel: "Kerala Treasury",
+    sourceUrl: "https://treasury.kerala.gov.in/",
+    color: "#1a6b3c",
+  },
+  {
+    id: "keralabank",
+    nameEn: "Kerala Bank FD (1–2 yr · KSCB)",
+    nameMl: "കേരള ബാങ്ക് സ്ഥിരനിക്ഷേപം (1–2 വർഷം)",
+    rateLabel: "7.10%",
+    pctWidth: 87,
+    backingEn: "DICGC ₹5L insured · Co-op societies 7.60%",
+    backingMl: "DICGC ₹5 ലക്ഷം പരിരക്ഷ · സഹകരണ സംഘങ്ങൾക്ക് 7.60%",
+    sourceLabel: "Kerala Bank",
+    sourceUrl: "https://keralabank.co.in/",
+    color: "#2f8588",
+  },
+  {
+    id: "ppf",
+    nameEn: "Public Provident Fund (PPF · 15 yr)",
+    nameMl: "പബ്ലിക് പ്രൊവിഡന്റ് ഫണ്ട് (PPF · 15 വർഷം)",
+    rateLabel: "7.10%",
+    pctWidth: 87,
+    backingEn: "GoI Sovereign · EEE Tax-free",
+    backingMl: "കേന്ദ്ര സർക്കാർ ഗ്യാരണ്ടി · പൂർണ നികുതി ഇളവ്",
+    sourceLabel: "NSI",
+    sourceUrl: "https://www.nsiindia.gov.in/",
+    color: "#5b2c7a",
+  },
+];
+
+const KSEB_DOMESTIC_SLABS = [
+  { unitsEn: "BPL (≤40 u/mo)", unitsMl: "BPL (≤40 യൂണിറ്റ്)", rate: "₹1.50/u", fixed: "₹0" },
+  { unitsEn: "0 – 50 u/mo", unitsMl: "0 – 50 യൂണിറ്റ്", rate: "₹3.35/u", fixed: "₹50" },
+  { unitsEn: "51 – 100 u/mo", unitsMl: "51 – 100 യൂണിറ്റ്", rate: "₹4.25/u", fixed: "₹85" },
+  { unitsEn: "101 – 150 u/mo", unitsMl: "101 – 150 യൂണിറ്റ്", rate: "₹5.35/u", fixed: "₹105" },
+  { unitsEn: "151 – 200 u/mo", unitsMl: "151 – 200 യൂണിറ്റ്", rate: "₹7.20/u", fixed: "₹140" },
+  { unitsEn: "201 – 250 u/mo", unitsMl: "201 – 250 യൂണിറ്റ്", rate: "₹8.50/u", fixed: "₹160" },
+  { unitsEn: "251 – 350 u/mo*", unitsMl: "251 – 350 യൂണിറ്റ്*", rate: "₹6.75–7.60/u", fixed: "₹220–240" },
+  { unitsEn: "Above 400 u/mo*", unitsMl: "400+ യൂണിറ്റ്*", rate: "₹8.25–9.20/u", fixed: "₹285–310" },
+];
+
+export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps) {
+  const isMl = lang === "ml";
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-1.5 text-[11px] font-mono text-[var(--ink-muted)]">
+        <span>
+          {isMl ? "സ്രോതസ്സ്: RBI · GoI · ട്രഷറി · KSFE · KSERC" : "Sources: RBI · GoI · Treasury · KSFE · KSERC"}
+        </span>
+        <span>{asOfDate ? (isMl ? `പരിശോധിച്ചത്: ${asOfDate}` : `Verified: ${asOfDate}`) : "FY 2026–27"}</span>
+      </div>
+
+      {/* 1. Layman 3-Colour Deposit Safety Ladder */}
+      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <ShieldCheck className="h-4 w-4 text-[var(--accent-primary)]" />
+            <span>
+              {isMl ? "എന്റെ നിക്ഷേപം സുരക്ഷിതമാണോ? (3-തല പരിശോധന)" : "Is My Savings Deposit Safe? (3-Tier Ladder)"}
+            </span>
+          </h3>
+          <a
+            href="https://www.dicgc.org.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>DICGC</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+        <p className="mt-1 mb-2.5 text-[12px] leading-snug text-[var(--ink-secondary)]">
+          {isMl
+            ? "പലിശ നിരക്ക് മാത്രം നോക്കി പണം നിക്ഷേപിക്കരുത്. നിക്ഷേപം തിരികെ ലഭിക്കാനുള്ള നിയമപരമായ സുരക്ഷ:"
+            : "Never pick a deposit on interest rate alone. How Indian law protects your money:"}
+        </p>
+        <div className="space-y-2 text-[12px]">
+          <div className="rounded-[6px] border border-emerald-600/35 bg-emerald-500/10 p-2.5">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#16a34a]" aria-hidden="true" />
+              <span>{isMl ? "100% സർക്കാർ ഗ്യാരണ്ടി (ഏറ്റവും സുരക്ഷിതം)" : "100% Government Backed (Sovereign Guarantee)"}</span>
+            </div>
+            <p className="mt-0.5 mb-0 text-[12px] text-[var(--ink-secondary)]">
+              {isMl
+                ? "ഇന്ത്യ പോസ്റ്റ് ഓഫീസ് പദ്ധതികളും (PPF, SCSS, SSY, TD) കേരള സംസ്ഥാന ട്രഷറിയും (TSB). ₹5 ലക്ഷം പരിധിയില്ല."
+                : "India Post Small Savings (PPF, SCSS, SSY, TD) and Kerala State Treasury (TSB). No ₹5L cap."}
+            </p>
+          </div>
+
+          <div className="rounded-[6px] border border-amber-500/40 bg-amber-500/10 p-2.5">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#d97706]" aria-hidden="true" />
+              <span>{isMl ? "ബാങ്കിന് ₹5 ലക്ഷം വരെ RBI ഇൻഷുറൻസ് (DICGC)" : "Insured up to ₹5 Lakh per Bank (RBI DICGC)"}</span>
+            </div>
+            <p className="mt-0.5 mb-0 text-[12px] text-[var(--ink-secondary)]">
+              {isMl
+                ? "SBI, ഫെഡറൽ, HDFC, കേരള ബാങ്ക്, RBI ലൈസൻസുള്ള നഗര സഹകരണ ബാങ്കുകൾ എന്നിവയ്ക്ക് ബാധകം."
+                : "Scheduled Commercial Banks (SBI, Federal, HDFC), Kerala Bank, and RBI-licensed Urban Co-op Banks."}
+            </p>
+          </div>
+
+          <div className="rounded-[6px] border border-red-500/40 bg-red-500/10 p-2.5">
+            <div className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#dc2626]" aria-hidden="true" />
+              <span>{isMl ? "RBI DICGC ഇൻഷുറൻസ് ഇല്ലാത്തവ" : "Not Covered by RBI DICGC Insurance"}</span>
+            </div>
+            <p className="mt-0.5 mb-0 text-[12px] text-[var(--ink-secondary)]">
+              {isMl
+                ? "പ്രാഥമിക കാർഷിക സഹകരണ സംഘങ്ങൾ (PACS), പ്രാദേശിക ക്രെഡിറ്റ് സൊസൈറ്റികൾ എന്നിവ സംസ്ഥാന സഹകരണ നിയമത്തിന് കീഴിലാണ് — RBI ഇൻഷുറൻസ് ഇല്ല."
+                : "Primary Agricultural Credit Societies (PACS) and local credit societies fall under state co-op law, outside RBI DICGC ₹5L cover."}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. RBI Policy Benchmark + Public Savings Rates (All Inline with Direct Source Links) */}
+      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <Wallet className="h-4 w-4 text-[var(--accent-primary)]" />
+            <span>{isMl ? "ഔദ്യോഗിക പലിശ നിരക്കുകൾ (പൊതു സ്ഥാപനങ്ങൾ)" : "Official Public Interest Rates (p.a.)"}</span>
+          </h3>
+          <a
+            href="https://www.rbi.org.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>RBI Repo 5.50%</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+        <div className="mt-2.5 space-y-2.5">
+          {PUBLIC_RATE_BARS.map((item) => (
+            <div key={item.id} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-2 text-[12px]">
+                <span className="font-medium text-[var(--ink-primary)]">
+                  {isMl ? item.nameMl : item.nameEn}
+                </span>
+                <span className="shrink-0 font-bold tabular-nums text-[var(--ink-primary)]">
+                  {item.rateLabel}
+                </span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${item.pctWidth}%`, backgroundColor: item.color }}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
+                <span>{isMl ? item.backingMl : item.backingEn}</span>
+                <a
+                  href={item.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                >
+                  <span>{item.sourceLabel}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 3. Fair Gold Loan / Home Loan & Borrower Rights */}
+      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <Scale className="h-4 w-4 text-[var(--accent-primary)]" />
+            <span>{isMl ? "സ്വർണപ്പണയവും വായ്പയും — അവകാശങ്ങൾ" : "Gold & Home Loans — Rates & Legal Rights"}</span>
+          </h3>
+          <a
+            href="https://cms.rbi.org.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>RBI 14448</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[12px]">
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
+            <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "KSFE സ്വർണപ്പണയം" : "KSFE Gold Loan"}</div>
+            <div className="font-bold tabular-nums text-[var(--ink-primary)]">4.90% – 9.75%</div>
+            <div className="text-[11px] text-[var(--ink-secondary)]">{isMl ? "ജനമിത്രം / ഓവർഡ്രാഫ്റ്റ്" : "Janamithram / Gold OD"}</div>
+          </div>
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
+            <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "RBI സ്വർണ വായ്പ പരിധി" : "RBI Gold LTV Cap"}</div>
+            <div className="font-bold tabular-nums text-[var(--ink-primary)]">≤ 75%</div>
+            <div className="text-[11px] text-[var(--ink-secondary)]">{isMl ? "ആകെ സ്വർണവിലയുടെ" : "Of gold market value"}</div>
+          </div>
+        </div>
+        <ul className="mt-2 mb-0 list-disc space-y-1.5 pl-4 text-[12px] leading-snug text-[var(--ink-secondary)]">
+          <li>
+            <strong className="text-[var(--ink-primary)]">
+              {isMl ? "1-പേജ് Key Facts Statement (KFS) ചോദിക്കുക:" : "Demand the 1-page RBI Key Facts Statement (KFS):"}
+            </strong>{" "}
+            {isMl
+              ? "എല്ലാ ബാങ്കുകളും സ്വകാര്യ ധനകാര്യ സ്ഥാപനങ്ങളും (NBFC) വായ്പയുടെ ആകെ പലിശയും (APR) രഹസ്യ ഫീസുകളും ഒപ്പുവെക്കും മുൻപ് എഴുതി നൽകാൻ ബാധ്യസ്ഥരാണ്."
+              : "Every bank & NBFC must give you a plain 1-page sheet showing exact annual interest (APR), processing fees & penal charges before you sign."}
+          </li>
+          <li>
+            <strong className="text-[var(--ink-primary)]">
+              {isMl ? "അന്യായ ഫീസ് / പരാതി (RBI ഓംബുഡ്സ്മാൻ 14448):" : "Unfair Fee or Auction Dispute? Call RBI 14448:"}
+            </strong>{" "}
+            {isMl
+              ? "ബാങ്ക് 30 ദിവസത്തിനുള്ളിൽ പരാതി പരിഹരിച്ചില്ലെങ്കിൽ cms.rbi.org.in വഴി സൗജന്യമായി പരാതി നൽകാം."
+              : "If a bank or NBFC does not resolve your written complaint within 30 days, file free at cms.rbi.org.in."}
+          </li>
+        </ul>
+      </section>
+
+      {/* 4. KSEB Domestic Electricity Slabs (Displayed Directly) */}
+      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <Zap className="h-4 w-4 text-[var(--accent-primary)]" />
+            <span>{isMl ? "KSEB ഗാർഹിക വൈദ്യുതി നിരക്കുകൾ (KSERC)" : "KSEB Domestic Electricity Slabs (FY 2025–27)"}</span>
+          </h3>
+          <a
+            href="https://www.erckerala.org/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>KSERC</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11.5px]">
+          {KSEB_DOMESTIC_SLABS.map((s) => (
+            <div
+              key={s.unitsEn}
+              className="flex items-center justify-between gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2 py-1.5 tabular-nums"
+            >
+              <span className="truncate text-[var(--ink-secondary)]">{isMl ? s.unitsMl : s.unitsEn}</span>
+              <span className="shrink-0 font-bold text-[var(--ink-primary)]">{s.rate}</span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-1.5 mb-0 text-[11px] text-[var(--ink-muted)]">
+          {isMl
+            ? "*250 യൂണിറ്റിന് മുകളിൽ മുഴുവൻ യൂണിറ്റിനും ഒരേ നിരക്ക് (Non-Telescopic). ദ്വൈമാസ ബില്ലിൽ യൂണിറ്റ് പരിധി ഇരട്ടിയാകും."
+            : "*Above 250 u/mo is non-telescopic (flat rate on all units). Bi-monthly bills double the unit brackets."}
+        </p>
+      </section>
+
+      {/* 5. Everyday Kerala Statutory Fees (Land Registration & Vehicle Road Tax) */}
+      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+          <Landmark className="h-4 w-4 text-[var(--accent-primary)]" />
+          <span>{isMl ? "ഭൂമി രജിസ്ട്രേഷൻ & വാഹന നികുതി നിരക്കുകൾ" : "Land Registration & Vehicle Road Tax"}</span>
+        </h3>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 text-[12px]">
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {isMl ? "ഭൂമി രജിസ്ട്രേഷൻ" : "Land Registration"}
+              </span>
+              <a
+                href="https://igr.kerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+              >
+                <span>IGR</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </a>
+            </div>
+            <div className="mt-1 font-bold tabular-nums text-[var(--ink-primary)]">8% + 2% = 10%</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--ink-secondary)]">
+              {isMl
+                ? "സ്റ്റാമ്പ് ഡ്യൂട്ടി 8% + ഫീസ് 2% (വിൽപ്പന വിലയോ IGR ന്യായവിലയോ കൂടുതൽ)."
+                : "8% Stamp Duty + 2% Reg Fee (on higher of sale price or IGR Fair Value)."}
+            </div>
+          </div>
+          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {isMl ? "വാഹന റോഡ് നികുതി" : "Vehicle Road Tax (15 yr)"}
+              </span>
+              <a
+                href="https://mvd.kerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+              >
+                <span>MVD</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </a>
+            </div>
+            <div className="mt-1 font-bold tabular-nums text-[var(--ink-primary)]">7% – 21%</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--ink-secondary)]">
+              {isMl
+                ? "സ്വകാര്യ കാറുകൾക്ക് വില അനുസരിച്ച് ഒറ്റത്തവണ നികുതി (ഇലക്ട്രിക് വാഹനങ്ങൾക്ക് ഇളവ്)."
+                : "One-time 15-yr private car tax by ex-showroom bracket (EV concessional)."}
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-2.5 mb-0 text-[11px] leading-snug text-[var(--ink-muted)]">
+          {isMl
+            ? "പൊതുവായ അറിവിലേക്കുള്ള ഔദ്യോഗിക വിവരങ്ങൾ മാത്രം — സാമ്പത്തിക ഉപദേശമല്ല. നിക്ഷേപത്തിനും വായ്പയ്ക്കും മുൻപ് ബന്ധപ്പെട്ട സ്ഥാപനത്തിന്റെ പുതിയ സർക്കുലർ പരിശോധിക്കുക."
+            : "Reference public disclosures only — not financial advice. Verify live circulars directly via the source links above."}
+        </p>
+      </section>
+    </div>
+  );
+}

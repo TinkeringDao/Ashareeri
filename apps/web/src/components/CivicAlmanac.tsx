@@ -22,6 +22,7 @@ import {
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
+import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
 
 const CHANGELOG_CATEGORY_ML: Record<string, string> = {
   "Taxpayer Budget": "നികുതിദായക ബജറ്റ്",
@@ -94,7 +95,7 @@ interface CivicAlmanacProps {
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
   issueTelemetry?: string;
-  initialTab?: TabId;
+  initialTab?: TabId | "welfare";
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
@@ -116,14 +117,21 @@ export function CivicAlmanac({
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
-  const [tab, setTab] = useState<TabId>(initialTab ?? "budget");
+  const [tab, setTab] = useState<TabId>(initialTab === "welfare" ? "stats" : (initialTab ?? "budget"));
+  const [civicView, setCivicView] = useState<"indicators" | "welfare">(initialTab === "welfare" ? "welfare" : "indicators");
   const [showAllDams, setShowAllDams] = useState(false);
   const [copiedTel, setCopiedTel] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (open && initialTab) {
-      setTab(initialTab);
+      if (initialTab === "welfare") {
+        setTab("stats");
+        setCivicView("welfare");
+      } else {
+        setTab(initialTab);
+        if (initialTab === "stats") setCivicView("indicators");
+      }
     }
   }, [open, initialTab]);
 
@@ -165,7 +173,7 @@ export function CivicAlmanac({
       role="dialog"
       aria-label={isMl ? "കേരള നികുതിദായക ബജറ്റ് & പൊതുവിവര പഞ്ചാംഗം" : "Kerala Taxpayer Ledger & Civic Almanac"}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header + Malayalam Kollavarsham Date */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
@@ -401,6 +409,7 @@ export function CivicAlmanac({
           <>
             {(() => {
               const pipe = summary?.pipeline_status;
+              const portals = summary?.portal_uptime ?? [];
               const freshness = evaluatePipelineFreshness(
                 summary?.retrieved_at,
                 pipe?.max_healthy_age_hours ?? 9,
@@ -526,6 +535,60 @@ export function CivicAlmanac({
                         })}
                       </div>
                     </details>
+                  )}
+
+                  {portals.length > 0 && (
+                    <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
+                          {isMl ? "കേരള സർക്കാർ പോർട്ടൽ പ്രവർത്തനനില" : "Live Kerala Citizen Portal Uptime"}
+                        </span>
+                        <span className="text-[11px] font-mono text-[var(--ink-muted)]">
+                          {portals.filter((p) => p.status !== "down").length}/{portals.length} {isMl ? "സജീവം" : "reachable"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {portals.map((p) => {
+                          const dotCls =
+                            p.status === "up"
+                              ? "bg-[#16a34a]"
+                              : p.status === "slow"
+                                ? "bg-[#d97706]"
+                                : "bg-[#dc2626]";
+                          const statusTxt =
+                            p.status === "up"
+                              ? isMl
+                                ? "സജീവം"
+                                : "Up"
+                              : p.status === "slow"
+                                ? isMl
+                                  ? "മന്ദഗതി"
+                                  : "Slow"
+                                : isMl
+                                  ? "ലഭ്യമല്ല"
+                                  : "Down";
+                          return (
+                            <a
+                              key={p.id}
+                              href={p.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center justify-between gap-1.5 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2 py-1.5 text-[11.5px] no-underline hover:border-[var(--accent-primary)]"
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`} aria-hidden="true" />
+                                <span className="truncate font-medium text-[var(--ink-primary)]">
+                                  {isMl ? p.label_ml : p.label}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                                {statusTxt}
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -808,9 +871,44 @@ export function CivicAlmanac({
           </>
         )}
 
-        {/* TAB 5: CIVIC INDICATORS, VITAL STATS (BIRTH/DEATH), FORESTS/ST, KSRTC & HOLIDAYS */}
-        {tab === "stats" && ind && (
+        {/* TAB 5: CIVIC INDICATORS + PUBLIC HEALTHCARE (KASP/eHealth) & WELFARE RIGHTS */}
+        {tab === "stats" && (
           <>
+            <div className="flex items-center gap-1.5 bg-[var(--bg-ground)]/60 px-4 py-2.5">
+              <button
+                type="button"
+                aria-pressed={civicView === "indicators"}
+                onClick={() => setCivicView("indicators")}
+                className={`rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  civicView === "indicators"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                {isMl ? "കേരള സൂചികകൾ" : "Kerala Indicators"}
+              </button>
+              <button
+                type="button"
+                aria-pressed={civicView === "welfare"}
+                onClick={() => setCivicView("welfare")}
+                className={`rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
+                  civicView === "welfare"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+                }`}
+              >
+                {isMl ? "ആരോഗ്യം, KASP & ക്ഷേമം" : "Health, KASP & Welfare"}
+              </button>
+            </div>
+
+            {civicView === "welfare" && (
+              <div className="px-4 py-3.5">
+                <CitizenWelfarePanel lang={lang} asOfDate={summary?.as_of_date} />
+              </div>
+            )}
+
+            {civicView === "indicators" && ind && (
+              <>
             {/* Vital Statistics: Birth Rate, Death Rate, IMR & TFR (SPB ER2024 / SRS) */}
             {ind.vital_statistics && (
               <section className="px-4 py-3 space-y-2">
@@ -1157,6 +1255,8 @@ export function CivicAlmanac({
                 </div>
               </div>
             </section>
+              </>
+            )}
           </>
         )}
 

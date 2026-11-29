@@ -1156,17 +1156,74 @@ def build_kiifb_corridors_index(corr_feats: list[dict]) -> list[dict]:
     return rows
 
 
+def _rdp_simplify_line(pts: list[list[float]], tol: float = 0.00025) -> list[list[float]]:
+    """Deduplicate consecutive vertices and apply iterative Ramer-Douglas-Peucker simplification."""
+    dedup: list[list[float]] = []
+    for p in pts:
+        if not dedup or p[0] != dedup[-1][0] or p[1] != dedup[-1][1]:
+            dedup.append(p)
+    if len(dedup) <= 2:
+        return dedup
+    tol_sq = tol * tol
+    keep = [False] * len(dedup)
+    keep[0] = True
+    keep[-1] = True
+    stack = [(0, len(dedup) - 1)]
+    while stack:
+        start, end = stack.pop()
+        x1, y1 = dedup[start][0], dedup[start][1]
+        x2, y2 = dedup[end][0], dedup[end][1]
+        dx, dy = x2 - x1, y2 - y1
+        seg_len_sq = dx * dx + dy * dy
+        max_d_sq = -1.0
+        max_idx = -1
+        for i in range(start + 1, end):
+            px, py = dedup[i][0], dedup[i][1]
+            if seg_len_sq == 0.0:
+                d_sq = (px - x1) ** 2 + (py - y1) ** 2
+            else:
+                t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg_len_sq))
+                proj_x, proj_y = x1 + t * dx, y1 + t * dy
+                d_sq = (px - proj_x) ** 2 + (py - proj_y) ** 2
+            if d_sq > max_d_sq:
+                max_d_sq = d_sq
+                max_idx = i
+        if max_d_sq > tol_sq and max_idx != -1:
+            keep[max_idx] = True
+            stack.append((start, max_idx))
+            stack.append((max_idx, end))
+    return [dedup[i] for i in range(len(dedup)) if keep[i]]
+
+
+def _compact_corridor_features(corr_feats: list[dict]) -> list[dict]:
+    """Reduce dense collinear vertices (~27m RDP tolerance) on KIIFB corridors for fast mobile load."""
+    out: list[dict] = []
+    for feat in corr_feats:
+        geom = feat.get("geometry") or {}
+        gtype = geom.get("type")
+        coords = geom.get("coordinates")
+        if gtype == "LineString" and isinstance(coords, list):
+            new_geom = {"type": gtype, "coordinates": _rdp_simplify_line(coords)}
+        elif gtype == "MultiLineString" and isinstance(coords, list):
+            new_geom = {"type": gtype, "coordinates": [_rdp_simplify_line(line) for line in coords if line]}
+        else:
+            new_geom = geom
+        out.append({**feat, "geometry": new_geom})
+    return out
+
+
 def _write_kiifb_outputs(proj_feats: list[dict], corr_feats: list[dict]) -> tuple[int, int]:
+    compacted_corr = _compact_corridor_features(corr_feats)
     (OUT / "kiifb-projects.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": proj_feats}, ensure_ascii=False, separators=(",", ":"))
     )
     (OUT / "kiifb-corridors.geojson").write_text(
-        json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
+        json.dumps({"type": "FeatureCollection", "features": compacted_corr}, ensure_ascii=False, separators=(",", ":"))
     )
     (OUT / "kiifb-corridors-index.json").write_text(
-        json.dumps(build_kiifb_corridors_index(corr_feats), ensure_ascii=False, separators=(",", ":"))
+        json.dumps(build_kiifb_corridors_index(compacted_corr), ensure_ascii=False, separators=(",", ":"))
     )
-    return len(proj_feats), len(corr_feats)
+    return len(proj_feats), len(compacted_corr)
 
 
 def _scrub_kiifb_features(features: list[dict], geo_idx: KeralaGeospatialIndex | None) -> list[dict]:
@@ -3145,6 +3202,55 @@ def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
     return len(point_feats)
 
 
+KERALA_CITIZEN_PORTALS = [
+    ("ksmart", "K-SMART (LSGD)", "കെ-സ്മാർട്ട്", "https://ksmart.lsgkerala.gov.in/"),
+    ("entebhoomi", "Ente Bhoomi", "എന്റെ ഭൂമി", "https://entebhoomi.kerala.gov.in/"),
+    ("igr", "IGR Fair Value", "IGR ന്യായവില", "https://igr.kerala.gov.in/"),
+    ("ehealth", "eHealth OP", "eHealth OP", "https://ehealth.kerala.gov.in/portal/"),
+    ("sha-kasp", "KASP (Karunya)", "കാരുണ്യ KASP", "https://sha.kerala.gov.in/"),
+    ("rti", "Kerala RTI Online", "കേരള RTI", "https://rtiportal.kerala.gov.in/"),
+    ("sevana", "Sevana Pension", "സേവന പെൻഷൻ", "https://welfarepension.lsgkerala.gov.in/"),
+    ("ksdma", "KSDMA Alerts", "KSDMA മുന്നറിയിപ്പ്", "https://sdma.kerala.gov.in/rainfall-2/"),
+]
+
+
+def probe_kerala_citizen_portals(now_utc: dt.datetime) -> list[dict[str, object]]:
+    """Passively checks public reachability of 8 high-traffic Kerala citizen portals (zero login/PII)."""
+    checked_iso = now_utc.isoformat()
+    results: list[dict[str, object]] = []
+    for pid, label, label_ml, url in KERALA_CITIZEN_PORTALS:
+        t0 = time.monotonic()
+        http_status = 0
+        status = "down"
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": UA},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                http_status = int(getattr(resp, "status", 200))
+                resp.read(512)
+        except urllib.error.HTTPError as exc:
+            http_status = int(exc.code)
+        except Exception:
+            http_status = 0
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        if 200 <= http_status < 400:
+            status = "slow" if latency_ms >= 2500 else "up"
+        results.append({
+            "id": pid,
+            "label": label,
+            "label_ml": label_ml,
+            "url": url,
+            "status": status,
+            "http_status": http_status,
+            "latency_ms": latency_ms,
+            "checked_at_utc": checked_iso,
+        })
+    return results
+
+
 def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | None = None):
     # Empirically verified Nilaavu district ledger (from live nilaavu.lsgkerala.gov.in/mis/)
     # Attempt live refresh first, fall back to verified 2026-11-27 snapshot
@@ -3165,12 +3271,14 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
         })
     now_utc = dt.datetime.now(dt.timezone.utc)
     resolved_pipeline = pipeline_status or build_pipeline_status(feeds=[], now_utc=now_utc)
+    portal_uptime = probe_kerala_citizen_portals(now_utc)
     summary = {
         "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
         "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),
         "state": "Kerala",
         "state_lgd": 32,
         "pipeline_status": resolved_pipeline,
+        "portal_uptime": portal_uptime,
         "counts": {
             **counts,
             "pwd_road_sections": 8921,

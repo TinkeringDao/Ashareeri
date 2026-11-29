@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, X } from "lucide-react";
+import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, Wallet, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -44,9 +44,44 @@ import type {
   WardIndexRow,
 } from "./lib/types";
 
-function isChunkLoadError(err: unknown): boolean {
+function getSafeBrowserStorage(kind: "local" | "session"): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return kind === "local" ? window.localStorage : window.sessionStorage;
+  } catch {
+    // Safari "Block All Cookies" and strict privacy WebViews throw SecurityError on the getter itself
+    return null;
+  }
+}
+
+export function isChunkLoadError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /dynamically imported module|importing a module script|chunkloaderror|loading chunk/i.test(msg);
+  return /dynamically imported module|importing a module script|mime type for module script|chunkloaderror|loading chunk/i.test(
+    msg,
+  );
+}
+
+export function reloadOnceForStaleChunk(opts?: {
+  getSessionStorage?: () => Storage | null;
+  getSearch?: () => string;
+  reload?: () => void;
+  nowMs?: () => number;
+}): boolean {
+  const now = opts?.nowMs ? opts.nowMs() : Date.now();
+  const doReload = opts?.reload ?? (() => window.location.reload());
+  try {
+    const store = opts?.getSessionStorage ? opts.getSessionStorage() : getSafeBrowserStorage("session");
+    if (!store) return false;
+    const lastReload = Number(store.getItem("ashareeri.chunkReloadAt") ?? "0");
+    if (now - lastReload > 15_000) {
+      store.setItem("ashareeri.chunkReloadAt", String(now));
+      doReload();
+      return true;
+    }
+  } catch {
+    // Never unconditionally reload when sessionStorage is blocked (avoids infinite Safari reload loops)
+  }
+  return false;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,18 +90,8 @@ function lazyWithRetry<T extends ComponentType<any>>(
 ) {
   return lazy<T>(() =>
     loader().catch((err) => {
-      if (typeof window !== "undefined" && isChunkLoadError(err)) {
-        try {
-          const lastReload = Number(sessionStorage.getItem("ashareeri.chunkReloadAt") ?? "0");
-          if (Date.now() - lastReload > 15_000) {
-            sessionStorage.setItem("ashareeri.chunkReloadAt", String(Date.now()));
-            window.location.reload();
-            return new Promise<{ default: T }>(() => {});
-          }
-        } catch {
-          window.location.reload();
-          return new Promise<{ default: T }>(() => {});
-        }
+      if (typeof window !== "undefined" && isChunkLoadError(err) && reloadOnceForStaleChunk()) {
+        return new Promise<{ default: T }>(() => {});
       }
       throw err;
     }),
@@ -139,6 +164,10 @@ const LazyDisasterModeDrawer = lazyWithRetry(() =>
   import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
 );
 
+const LazyCitizenFinanceDrawer = lazyWithRetry(() =>
+  import("./components/CitizenFinanceDrawer").then((m) => ({ default: m.CitizenFinanceDrawer })),
+);
+
 export const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": false,
@@ -199,8 +228,7 @@ export function loadInitialVisibleLayers(
   storage?: Pick<Storage, "getItem"> | null,
 ): Record<LayerId, boolean> {
   const base: Record<LayerId, boolean> = { ...INITIAL_LAYERS };
-  const target =
-    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   if (!target) return base;
   try {
     const raw = target.getItem(VISIBLE_LAYERS_STORAGE_KEY);
@@ -223,8 +251,7 @@ export function persistVisibleLayers(
   storage?: Pick<Storage, "setItem" | "removeItem"> | null,
   resetToDefault = false,
 ): void {
-  const target =
-    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   if (!target) return;
   const matchesDefault = (Object.keys(INITIAL_LAYERS) as LayerId[]).every(
     (k) => layers[k] === INITIAL_LAYERS[k],
@@ -275,12 +302,18 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>("daylight");
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
-  const [terrain, setTerrain] = useState(true);
+  // Default 3D Terrain ON for desktop GPUs; start in crisp 2D on compact/low-memory mobile WebViews to prevent WebGL context loss
+  const [terrain, setTerrain] = useState(() => {
+    if (typeof window === "undefined") return true;
+    const mem = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+    return window.innerWidth >= 900 && mem >= 4;
+  });
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [lang, setLang] = useState<Language>(() => initialPermalink.lang ?? "en");
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | null>(() =>
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() =>
     initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
   );
   const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
@@ -288,7 +321,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes">("budget");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "welfare">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );
@@ -306,6 +339,7 @@ export function App() {
   const sitrepOpen = rightSheet === "sitrep";
   const slabsOpen = rightSheet === "slabs";
   const disasterOpen = rightSheet === "disaster";
+  const financeOpen = rightSheet === "finance";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -324,7 +358,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep", initialTab?: "budget" | "changes") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "budget" | "changes") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -1234,14 +1268,22 @@ export function App() {
       startCoreSearchHydration();
     }, 1600);
 
-    const wardPrewarmTimer = window.setTimeout(() => {
-      ensureWardsHydrated();
-    }, 4200);
+    // Only prewarm the 20,999-ward index automatically on desktop/fast connections;
+    // on mobile/3G/saveData, load it lazily when the user focuses Search to protect mobile LCP & data usage.
+    const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const isSlowOrMobile =
+      typeof window !== "undefined" &&
+      (window.innerWidth < 900 || Boolean(conn?.saveData) || conn?.effectiveType === "2g" || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "3g");
+    const wardPrewarmTimer = !isSlowOrMobile
+      ? window.setTimeout(() => {
+          ensureWardsHydrated();
+        }, 4200)
+      : null;
 
     return () => {
       mountedRef.current = false;
       window.clearTimeout(deferredSearchTimer);
-      window.clearTimeout(wardPrewarmTimer);
+      if (wardPrewarmTimer !== null) window.clearTimeout(wardPrewarmTimer);
       if (wardSliceTimerRef.current !== null) {
         window.clearTimeout(wardSliceTimerRef.current);
         wardSliceTimerRef.current = null;
@@ -1257,7 +1299,9 @@ export function App() {
     void (mapEngineModulePromise ?? import("./lib/mapEngine")).then(({ AshareeriMapEngine: Engine }) => {
       if (cancelled || !mapHostRef.current || engineRef.current) return;
       const vs = viewStateRef.current;
-      const engine = new Engine({
+      let engine: AshareeriMapEngine;
+      try {
+        engine = new Engine({
         container: mapHostRef.current,
         theme: vs.theme,
         basemap: vs.basemap,
@@ -1310,6 +1354,14 @@ export function App() {
           onLiveStats: (stats) => setLiveStats(stats),
         },
       });
+      } catch (err) {
+        setWebglUnavailable(true);
+        diagnostics.captureException(err instanceof Error ? err : new Error(String(err)), {
+          handled: true,
+          typeOverride: "GPUInitializationError",
+        });
+        return;
+      }
       engineRef.current = engine;
       if (pendingCameraRef.current) {
         const cam = pendingCameraRef.current;
@@ -1408,9 +1460,16 @@ export function App() {
           }
           return;
         }
+        if (hit.action.type === "finance") {
+          setSelected(null);
+          engineRef.current?.clearFocusMarker();
+          setRightSheet("finance");
+          return;
+        }
         if (hit.action.type === "almanac") {
           setSelected(null);
           engineRef.current?.clearFocusMarker();
+          setAlmanacInitialTab(hit.action.tab ?? "budget");
           setRightSheet("almanac");
           return;
         }
@@ -1527,6 +1586,45 @@ export function App() {
       <main className="relative h-full w-full">
         <div ref={mapHostRef} className="h-full w-full" />
 
+        {/* Graceful Non-Crashing Fallback when Mobile WebView / GPU lacks WebGL2 */}
+        {webglUnavailable && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg-canvas)] p-6">
+            <div className="atlas-float max-w-[420px] rounded-[12px] p-5 text-center">
+              <h2 className="m-0 text-[16px] font-semibold text-[var(--ink-primary)]">
+                {lang === "ml" ? "3D ഭൂപടം ഈ ബ്രൗസറിൽ ലഭ്യമല്ല" : "Interactive 3D Map Unavailable in This Browser"}
+              </h2>
+              <p className="mt-2 mb-4 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                {lang === "ml"
+                  ? "ഈ ഇൻ-ആപ്പ് ബ്രൗസറിൽ WebGL2 GPU പിന്തുണയില്ല. ഭൂപടം കാണാൻ Chrome അല്ലെങ്കിൽ Safari-യിൽ തുറക്കുക — അല്ലെങ്കിൽ താഴെ കാണുന്ന സിവിക് പാനലുകൾ നേരിട്ട് ഉപയോഗിക്കുക."
+                  : "This in-app browser or device does not have WebGL2 enabled. Open in Chrome or Safari for the full map, or use Kerala SitRep, Disaster Recon & Almanac directly below."}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleRightSheet("sitrep")}
+                  className="rounded-[6px] border-0 bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+                >
+                  {lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (SitRep)" : "District SitRep"}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleDisasterMode}
+                  className="rounded-[6px] border border-amber-600/40 bg-amber-500/15 px-3 py-1.5 text-[12px] font-semibold text-[var(--st-pending-fg)] cursor-pointer"
+                >
+                  {lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleRightSheet("almanac")}
+                  className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] cursor-pointer"
+                >
+                  {lang === "ml" ? "ബജറ്റ് & വിവരങ്ങൾ" : "Civic Almanac"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Laptop/Desktop Hover-Pop Bilingual District Pill (14 Kerala Districts) */}
         {hoverDistrict && (
           <div
@@ -1583,6 +1681,23 @@ export function App() {
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
+        {/* Citizen Finance & Deposit Safety Main Trigger (left of Disaster Recon; moves to labeled bottom dock on < lg) */}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("finance")}
+          aria-pressed={financeOpen}
+          aria-label={lang === "ml" ? "പൊതുജന ധനകാര്യം & പലിശ നിരക്കുകൾ" : "Citizen Finance & Deposit Safety"}
+          title={lang === "ml" ? "പൊതുജന ധനകാര്യം — നിക്ഷേപ സുരക്ഷ, പോസ്റ്റ് ഓഫീസ്/ട്രഷറി/KSFE പലിശ, സ്റ്റാമ്പ് ഡ്യൂട്ടി" : "Citizen Finance — Deposit Safety (DICGC), Safe Govt Rates, Gold Loan Rights & Stamp Duty"}
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            financeOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5" />
+          <span>{lang === "ml" ? "ധനകാര്യം" : "Citizen Finance"}</span>
+        </button>
+
         {/* One-Click Disaster Recon Mode Trigger */}
         <button
           type="button"
@@ -1590,14 +1705,14 @@ export function App() {
           aria-pressed={disasterOpen}
           aria-label={lang === "ml" ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Disaster Recon"}
           title={lang === "ml" ? "ദുരന്ത നിരീക്ഷണം — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster Recon (KSDMA · Rain · Dams · Landslides · Highways)"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             disasterOpen
               ? "bg-amber-700 text-white"
               : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
           <Siren className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
+          <span>{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
         </button>
 
         {/* Per-District SitRep Drawer Trigger */}
@@ -1607,14 +1722,14 @@ export function App() {
           aria-pressed={sitrepOpen}
           aria-label={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (വികസനം · ദുരന്തനിവാരണം)" : "District SitRep (DDC · DDMA)"}
           title={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             sitrepOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">{lang === "ml" ? "സ്ഥിതിവിവരം" : "SitRep"}</span>
+          <span>{lang === "ml" ? "സ്ഥിതിവിവരം" : "SitRep"}</span>
         </button>
 
         {/* Statutory G.O.s, Migration, Police & Vigilance/Audit Slabs Trigger */}
@@ -1624,14 +1739,14 @@ export function App() {
           aria-pressed={slabsOpen}
           aria-label={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & ഓഡിറ്റ്" : "Government Orders, Migration, Police & Audit Slabs"}
           title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & വിജിലൻസ് ഓഡിറ്റ്" : "Policies & G.O.s · Migration · Police · Vigilance & Audit"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             slabsOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <FileText className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
+          <span>{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
         </button>
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
         <button
@@ -1648,14 +1763,14 @@ export function App() {
               ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
               : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
           }
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             almanacOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <IndianRupee className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline 2xl:hidden">
+          <span className="2xl:hidden">
             {lang === "ml" ? "ബജറ്റ്" : "Budget"}
           </span>
           <span className="hidden 2xl:inline">
@@ -1826,13 +1941,89 @@ export function App() {
         </button>
       </nav>
 
+      {/* Mobile & Tablet (< lg) Persistent Labeled Thumb-Zone Civic Dock — always visible for 1-tap switching */}
+      <nav
+        aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
+        className="atlas-float animate-dock fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("finance")}
+          aria-pressed={financeOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Wallet className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleDisasterMode}
+          aria-pressed={disasterOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            disasterOpen
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+          }`}
+        >
+          <Siren className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ദുരന്തം" : "Recon"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("sitrep")}
+          aria-pressed={sitrepOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "സ്ഥിതി" : "SitRep"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
+          aria-pressed={slabsOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            slabsOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <FileText className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac")}
+          aria-pressed={almanacOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <IndianRupee className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ബജറ്റ്" : "Budget"}</span>
+        </button>
+      </nav>
+
       {/* About Ashareeri, TinkeringDao Labs & Open Prior-Art Sheet */}
       {aboutOpen && (
         <aside
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2004,6 +2195,20 @@ export function App() {
               weatherSnapshots={liveStats?.activeRainDistricts ?? []}
               onChangeDistrict={openDistrictSitRep}
               onJumpTo={handleSelectHit}
+              onClose={() => setRightSheet(null)}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
+      )}
+
+      {/* One-Click Citizen Finance & Deposit Safety Drawer */}
+      {financeOpen && (
+        <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+          <Suspense fallback={null}>
+            <LazyCitizenFinanceDrawer
+              open={financeOpen}
+              lang={lang}
+              asOfDate={summary?.as_of_date}
               onClose={() => setRightSheet(null)}
             />
           </Suspense>
@@ -2316,7 +2521,7 @@ export function App() {
 
       {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill (hidden on Tactical >=900px where .tactical-hud-bar already integrates these links) */}
       <div
-        className={`atlas-float fixed bottom-3 left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
+        className={`atlas-float fixed bottom-[70px] lg:bottom-3 left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 ${hasRightDrawer || selected ? "hidden lg:flex" : "flex"} h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
           theme === "tactical" ? "min-[900px]:hidden" : ""
         }`}
       >
