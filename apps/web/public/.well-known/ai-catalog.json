@@ -1,0 +1,41 @@
+{
+  "version": "1.0",
+  "name": "Ashareeri (അശരീരി)",
+  "description": "Open-source, zero-cookie bilingual geospatial civic, public-expenditure, and statutory accountability map for Kerala, India by TinkeringDao Labs.",
+  "url": "https://ashareeri.tinkeringdao.dev/",
+  "llms_txt": "https://ashareeri.tinkeringdao.dev/llms.txt",
+  "llms_full_txt": "https://ashareeri.tinkeringdao.dev/llms-full.txt",
+  "sitemap": "https://ashareeri.tinkeringdao.dev/sitemap.xml",
+  "resources": [
+    {
+      "name": "Kerala State Civic Summary",
+      "url": "https://ashareeri.tinkeringdao.dev/data/state-summary.json",
+      "mediaType": "application/json",
+      "description": "Live counts, 14-district indicators, budget breakdown, Collector directory, and pipeline freshness."
+    },
+    {
+      "name": "Statutory Orders & Civic Slabs",
+      "url": "https://ashareeri.tinkeringdao.dev/data/civic-slabs.json",
+      "mediaType": "application/json",
+      "description": "Indexed Kerala Government Orders (G.O.s), SCRB safety helplines, VACB/CAG audit links, and KMS migration data."
+    },
+    {
+      "name": "Kerala LSGI Index (1,034 Local Bodies)",
+      "url": "https://ashareeri.tinkeringdao.dev/data/lsgi-index.json",
+      "mediaType": "application/json",
+      "description": "All 1,034 Grama Panchayats, Municipalities, and Municipal Corporations with coordinates and Wikidata IDs."
+    },
+    {
+      "name": "Kerala RTI Application Forms",
+      "url": "https://ashareeri.tinkeringdao.dev/forms/kerala-rti-application-form/",
+      "mediaType": "text/html",
+      "description": "English and Malayalam RTI Act 2005 Section 6(1) templates and official filing portals."
+    },
+    {
+      "name": "Kerala District Collectors Directory",
+      "url": "https://ashareeri.tinkeringdao.dev/directory/kerala-district-collectors/",
+      "mediaType": "text/html",
+      "description": "Official institutional .nic.in emails, NIC portals, and live IAS Collector directory for all 14 districts."
+    }
+  ]
+}

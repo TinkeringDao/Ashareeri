@@ -22,6 +22,12 @@ def slugify(text: str) -> str:
     return s or "local-body"
 
 
+def normalize_lsgi_key(name: str) -> str:
+    s = str(name or "").lower()
+    s = re.sub(r"\b(municipal\s+corporation|grama\s+panchayat|gram\s+panchayat|block\s+panchayat|district\s+panchayat|municipality|corporation|panchayat)\b", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
 def format_lsg_type(raw: str) -> str:
     low = str(raw or "").strip().lower()
     if "corporation" in low:
@@ -198,7 +204,7 @@ def build_form_page(
         f"""
       <section class="card">
         <h2>{esc(t_title)}</h2>
-        <pre style="white-space:pre-wrap;background:var(--bg-ground);border:1px solid var(--border-subtle);border-radius:4px;padding:16px;font-family:var(--font-mono);font-size:13px;line-height:1.55;overflow-x:auto;color:var(--ink-primary);">{esc(t_body)}</pre>
+        <textarea readonly rows="17" aria-label="{esc(t_title)}" style="width:100%;background:var(--bg-ground);border:1px solid var(--border-subtle);border-radius:4px;padding:14px;font-family:var(--font-mono);font-size:13px;line-height:1.55;color:var(--ink-primary);resize:vertical;">{esc(t_body)}</textarea>
       </section>"""
         for t_title, t_body in form.get("templates", [])
     )
@@ -266,23 +272,6 @@ def build_form_page(
       <section class="card">
         <h2>Official Government Portals</h2>
         <ul class="clean">{sources_html}</ul>
-      </section>
-      <section class="card">
-        <h2>Frequently Asked Questions</h2>
-        {faq_html}
-      </section>
-      <section class="card">
-        <h2>More Kerala Citizen Forms &amp; Directories</h2>
-        <div class="pill-grid">
-          {other_forms}
-          <a class="pill" href="/directory/kerala-district-collectors/">Kerala District Collectors (IAS)</a>
-          <a class="pill" href="/directory/kerala-government-orders/">Kerala G.O.s &amp; Helplines</a>
-          <a class="pill" href="/directory/kerala-dams-list/">All 38 Kerala Dams</a>
-        </div>
-      </section>
-      <section class="card">
-        <h2>All 14 Kerala Districts</h2>
-        <div class="pill-grid">{dist_links}</div>
       </section>
     """
     return render_shell(
@@ -401,10 +390,6 @@ def build_collectors_directory_page(
             {"".join(rows_html).replace("<td>", '<td style="padding:10px 8px;border-bottom:1px solid var(--border-hairline);">')}
           </tbody>
         </table>
-      </section>
-      <section class="card">
-        <h2>Frequently Asked Questions</h2>
-        {faq_html}
       </section>
     """
     return render_shell(
@@ -623,7 +608,7 @@ def build_lsgi_ward_pages(
         if code:
             wards_by_code.setdefault(code, []).append(w)
         d_slug = slugify(str(w.get("d") or ""))
-        l_key = re.sub(r"[^a-z0-9]", "", str(w.get("l") or "").lower())
+        l_key = normalize_lsgi_key(str(w.get("l") or ""))
         if d_slug and l_key:
             wards_by_name.setdefault((d_slug, l_key), []).append(w)
 
@@ -658,8 +643,8 @@ def build_lsgi_ward_pages(
         rel_file = f"lsgi/{d_slug}/{base_slug}/index.html"
         links_by_district[d_slug].append((label_full, path))
 
-        # Gather wards belonging to this LSGI
-        l_key = re.sub(r"[^a-z0-9]", "", name.lower())
+        # Gather wards belonging to this LSGI (by code or normalized name without type suffix)
+        l_key = normalize_lsgi_key(name)
         matched_wards = wards_by_code.get(lsg_id.upper()) or wards_by_name.get((d_slug, l_key)) or []
         matched_wards = sorted(
             matched_wards,
@@ -802,10 +787,6 @@ def build_lsgi_ward_pages(
           <li><strong>Tier 3 Portal:</strong> <a href="{esc(dist['collector_portal'])}" rel="noopener noreferrer">{esc(dist['collector_portal'])}</a></li>
           <li><strong>Tier 4 (State):</strong> LSGD Principal Secretary, Ombudsman for LSGIs &amp; Kerala RTI Portal (<a href="https://rtiportal.kerala.gov.in/" rel="noopener noreferrer">rtiportal.kerala.gov.in</a>)</li>
         </ul>
-      </section>
-      <section class="card">
-        <h2>Frequently Asked Questions — {esc(label_full)}</h2>
-        {faq_html}
       </section>
     """
         html_out = render_shell(

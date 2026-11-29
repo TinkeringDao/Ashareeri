@@ -859,6 +859,14 @@ footer a:hover { text-decoration: underline; }
 """.strip()
 
 
+def fit_meta(text: str, limit: int) -> str:
+    clean = re.sub(r"\s+", " ", str(text or "")).strip()
+    if len(clean) <= limit:
+        return clean
+    cut = clean[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:-|—–")
+    return f"{cut}…" if len(cut) >= 20 else clean[: limit - 1].rstrip() + "…"
+
+
 def render_page_shell(
     *,
     site_url: str,
@@ -871,6 +879,8 @@ def render_page_shell(
     body_html: str,
     alternates: list[tuple[str, str]] | None = None,
 ) -> str:
+    title = fit_meta(title, 58)
+    description = fit_meta(description, 154)
     canonical = f"{site_url.rstrip('/')}{path}"
     og_image = f"{site_url.rstrip('/')}/og-card.png"
     og_locale = "ml_IN" if lang == "ml" else "en_IN"
@@ -928,7 +938,7 @@ def render_page_shell(
         <a class="brand" href="/" aria-label="Ashareeri Home">
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="/ashareeri-wordmark-tactical.svg" />
-            <img src="/ashareeri-wordmark.svg" alt="Ashareeri" height="22" />
+            <img src="/ashareeri-wordmark.svg" alt="Ashareeri" width="126" height="22" />
           </picture>
         </a>
         <nav class="top-links" aria-label="Primary navigation">
@@ -1180,18 +1190,6 @@ def build_district_page(
       {lsgi_preview}
       {dams_html}
       {unis_html}
-      <section class="card">
-        <h2>Frequently Asked Questions — {esc(name)}</h2>
-        {faq_html}
-      </section>
-      <section class="card">
-        <h2>Explore All 14 Kerala Districts on Ashareeri</h2>
-        <div class="pill-grid">{other_districts}</div>
-      </section>
-      <section class="card">
-        <h2>Kerala Civic Guides</h2>
-        <div class="pill-grid">{guide_links}</div>
-      </section>
     """
     return render_page_shell(
         site_url=site_url,
@@ -1272,18 +1270,6 @@ def build_guide_page(site_url: str, guide: dict[str, Any], as_of_date: str) -> s
       <section class="card">
         <h2>Primary Government &amp; Authoritative Sources</h2>
         <ul class="clean">{sources_html}</ul>
-      </section>
-      <section class="card">
-        <h2>Frequently Asked Questions</h2>
-        {faq_html}
-      </section>
-      <section class="card">
-        <h2>District-Wise Civic Maps (All 14 Districts)</h2>
-        <div class="pill-grid">{district_links}</div>
-      </section>
-      <section class="card">
-        <h2>More Ashareeri Civic Guides</h2>
-        <div class="pill-grid">{other_guides}</div>
       </section>
     """
     return render_page_shell(
@@ -1393,10 +1379,6 @@ def build_malayalam_hub_page(site_url: str, counts: dict[str, int], as_of_date: 
         <h2>വിഷയാധിഷ്ഠിത വഴികാട്ടികൾ</h2>
         <div class="pill-grid">{guide_links}</div>
       </section>
-      <section class="card">
-        <h2>പതിവ് ചോദ്യങ്ങൾ (FAQ)</h2>
-        {faq_html}
-      </section>
     """
     return render_page_shell(
         site_url=site_url,
@@ -1425,6 +1407,7 @@ def build_robots_txt(site_url: str) -> str:
 User-agent: *
 Allow: /
 Disallow: /api/
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 
 User-agent: Googlebot
 Allow: /
