@@ -332,6 +332,7 @@ def simplify_geom(geom):
 
 CANONICAL_DISTRICT_MAP = {
     "thiruvananthapuram": "Thiruvananthapuram",
+    "thiruvanthapuram": "Thiruvananthapuram",
     "trivandrum": "Thiruvananthapuram",
     "kollam": "Kollam",
     "quilon": "Kollam",
@@ -1068,8 +1069,59 @@ def _corridor_midpoint_lon_lat(coords) -> tuple[float, float] | None:
     return _corridor_midpoint_lon_lat(coords[len(coords) // 2])
 
 
+def format_kiifb_corridor_title(road_name: str, scheme_name: str, fallback: str) -> str:
+    road = scrub_text(road_name)
+    scheme = scrub_text(scheme_name)
+    if road and scheme and road.lower() != scheme.lower():
+        if scheme.lower() in road.lower():
+            return road
+        return f"{road} ({scheme})"
+    return road or scheme or scrub_text(fallback)
+
+
+def _parse_kiifb_date(raw: str) -> dt.date | None:
+    s = scrub_text(raw)
+    if not s:
+        return None
+    for fmt in ("%d-%m-%Y", "%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y"):
+        try:
+            return dt.datetime.strptime(s[:10], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def classify_kiifb_blocker(
+    progress_note: str,
+    status_raw: str,
+    finish_dt: str,
+    *,
+    today: dt.date | None = None,
+) -> tuple[str, bool]:
+    note_low = scrub_text(progress_note).lower()
+    stat_low = scrub_text(status_raw).lower()
+    is_completed = any(k in stat_low for k in ("completed", "inaugurated", "handed over", "commissioned"))
+    ref_day = today or dt.datetime.now(dt.timezone.utc).date()
+    parsed_finish = _parse_kiifb_date(finish_dt)
+    is_overdue = bool(parsed_finish and parsed_finish < ref_day and not is_completed)
+
+    if is_completed:
+        return "none", False
+    if re.search(r"wp\s*\(\s*c\s*\)|\b(?:high\s+court|court\s+stay|stay\s+order|litigation|writ\s+petition)\b", note_low):
+        return "court_stay", is_overdue
+    if re.search(r"\b(?:terminated|retender|re-tender|foreclosed|package\s+disposed|deferred)\b", f"{stat_low} {note_low}"):
+        return "retender", is_overdue
+    if re.search(r"\b(?:kwa|kseb|utility|pipeline|pole\s+shift|cable\s+shift|water\s+line|electric)\b", note_low):
+        return "utility_shift", is_overdue
+    if re.search(r"\b(?:forest|wildlife|crz|railway|gad|rob\s+clearance|nbwl|moef)\b", note_low):
+        return "clearance", is_overdue
+    if re.search(r"11\s*\(\s*1\s*\)|19\s*\(\s*1\s*\)|\b(?:larr|land\s+acquisition|sia|la|alignment|valuation|award\s+enquiry|compensation\s+award)\b", note_low):
+        return "la", is_overdue
+    return "none", is_overdue
+
+
 def build_kiifb_corridors_index(corr_feats: list[dict]) -> list[dict]:
-    """Extract DPDP-scrubbed search midpoint index (~162 KB) from 3.9 MB KIIFB corridor polylines."""
+    """Extract DPDP-scrubbed search midpoint index (~180 KB) from 3.9 MB KIIFB corridor polylines."""
     rows: list[dict] = []
     for feat in corr_feats:
         props = feat.get("properties") or {}
@@ -1081,11 +1133,19 @@ def build_kiifb_corridors_index(corr_feats: list[dict]) -> list[dict]:
             {
                 "id": scrub_text(props.get("id") or ""),
                 "name": scrub_text(props.get("name") or "KIIFB Road Corridor"),
-                "district": scrub_text(props.get("district") or ""),
+                "district": canonical_district_name(scrub_text(props.get("district") or "")),
+                "lac": scrub_text(props.get("lac") or ""),
+                "spv": scrub_text(props.get("spv") or ""),
                 "contractor": scrub_text(props.get("contractor") or ""),
                 "as_cr": props.get("as_cr"),
+                "pkg_cr": props.get("pkg_cr"),
+                "contr_cr": props.get("contr_cr"),
                 "paid_cr": props.get("paid_cr"),
                 "achieved_pct": props.get("achieved_pct"),
+                "finish_dt": scrub_text(props.get("finish_dt") or ""),
+                "is_overdue": bool(props.get("is_overdue")),
+                "blocker": scrub_text(props.get("blocker") or "none") or "none",
+                "progress_note": scrub_text(props.get("progress_note") or "")[:240],
                 "status_raw": scrub_text(props.get("status_raw") or "Approved"),
                 "source_url": scrub_text(props.get("source_url") or "https://gis.kiifb.org/"),
                 "lon": mid[0],
@@ -1248,19 +1308,37 @@ def sync_kiifb(geo_idx: KeralaGeospatialIndex | None = None):
             ccnt = seen_corr_ids.get(base_cid, 0) + 1
             seen_corr_ids[base_cid] = ccnt
             corr_id = base_cid if ccnt == 1 else f"{base_cid}-{ccnt}"
+            road_nm = scrub_text(p.get("Road_Name") or "")
+            scheme_nm = scrub_text(p.get("Proj_Name") or p.get("Project_Na") or "")
+            status_val = scrub_text(p.get("Status") or p.get("Work_Statu") or "Approved")
+            start_dt = scrub_text(p.get("Start_Dt") or "")
+            finish_dt = scrub_text(p.get("Finish_Dt") or "")
+            raw_progress = scrub_text(p.get("Curnt_Pgrs") or "")
+            blocker, is_overdue = classify_kiifb_blocker(raw_progress, status_val, finish_dt)
+            progress_note = raw_progress[:240]
             corr_feats.append({
                 "type": "Feature",
                 "properties": {
                     "id": corr_id,
-                    "name": scrub_text(p.get("Proj_Name") or p.get("Road_Name") or p.get("Project_Na") or f"KIIFB Corridor #{len(corr_feats)+1}"),
-                    "district": scrub_text(p.get("District") or ""),
+                    "name": format_kiifb_corridor_title(road_nm, scheme_nm, f"KIIFB Corridor #{len(corr_feats)+1}"),
+                    "road_name": road_nm,
+                    "scheme_name": scheme_nm,
+                    "district": canonical_district_name(scrub_text(p.get("District") or "")),
                     "lac": scrub_text(p.get("LAC") or ""),
                     "spv": scrub_text(p.get("SPV") or ""),
                     "contractor": scrub_text(p.get("Contractor") or ""),
-                    "as_cr": p.get("AS_Amount") or p.get("AS_Amt"),
-                    "paid_cr": p.get("Paid_Amnt") or p.get("Paid_Amt"),
-                    "achieved_pct": p.get("Achieved__") or p.get("Physical_P"),
-                    "status_raw": scrub_text(p.get("Status") or p.get("Work_Statu") or "Approved"),
+                    "as_cr": _to_float(p.get("AS_Amount") or p.get("AS_Amt")),
+                    "fs_cr": _to_float(p.get("FS_Amount")),
+                    "pkg_cr": _to_float(p.get("Pkg_Amount")),
+                    "contr_cr": _to_float(p.get("Contr_Amnt")),
+                    "paid_cr": _to_float(p.get("Paid_Amnt") or p.get("Paid_Amt")),
+                    "achieved_pct": _to_float(p.get("Achieved__") or p.get("Physical_P")),
+                    "start_dt": start_dt,
+                    "finish_dt": finish_dt,
+                    "is_overdue": is_overdue,
+                    "blocker": blocker,
+                    "progress_note": progress_note,
+                    "status_raw": status_val,
                     "source_url": "https://gis.kiifb.org/",
                 },
                 "geometry": {"type": g.get("type"), "coordinates": round_coords(g.get("coordinates", []), 4)},
@@ -1359,7 +1437,7 @@ def sync_taluks():
             if not geom:
                 continue
             name = scrub_text(p.get("TALUK") or p.get("taluk") or p.get("Name") or "")
-            district = scrub_text(p.get("DISTRICT") or p.get("district") or "")
+            district = canonical_district_name(scrub_text(p.get("DISTRICT") or p.get("district") or ""))
             if not name:
                 continue
             s_geom = simplify_geom(geom)

@@ -738,10 +738,18 @@ export type SelectedEntity =
       id: string;
       name: string;
       district: string;
+      lac?: string;
+      spv?: string;
       contractor: string;
       asCr: number | null;
+      pkgCr?: number | null;
+      contrCr?: number | null;
       paidCr: number | null;
       achievedPct: number | null;
+      finishDt?: string;
+      isOverdue?: boolean;
+      blocker?: KiifbBlockerKey;
+      progressNote?: string;
       statusRaw: string;
       statusKey: CivicStatusKey;
       sourceUrl: string;
@@ -830,14 +838,24 @@ export interface SearchHit {
   payload?: SelectedEntity;
 }
 
+export type KiifbBlockerKey = "la" | "utility_shift" | "clearance" | "retender" | "court_stay" | "none";
+
 export interface KiifbCorridorIndexRow {
   id: string;
   name: string;
   district: string;
+  lac?: string;
+  spv?: string;
   contractor: string;
   as_cr?: number | null;
+  pkg_cr?: number | null;
+  contr_cr?: number | null;
   paid_cr?: number | null;
   achieved_pct?: number | null;
+  finish_dt?: string;
+  is_overdue?: boolean;
+  blocker?: KiifbBlockerKey;
+  progress_note?: string;
   status_raw?: string;
   source_url?: string;
   lon: number;

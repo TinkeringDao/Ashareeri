@@ -19,6 +19,7 @@ import {
   HelpCircle,
   Landmark,
   Leaf,
+  Link2,
   MapPin,
   Mountain,
   Plane,
@@ -26,6 +27,7 @@ import {
   Radar,
   Recycle,
   Route,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   Trees,
@@ -39,6 +41,7 @@ import { AccountabilityTree } from "./AccountabilityTree";
 import { fetchCivicJson } from "../lib/civicCache";
 import { diagnostics } from "../lib/telemetry";
 import {
+  buildAtlasPermalink,
   buildRtiRoute,
   estimateFlightProgress,
   formatCount,
@@ -578,10 +581,18 @@ interface CivicInspectorProps {
   summary: StateSummary | null;
   lang: Language;
   issueTelemetry?: string;
+  onOpenDistrictSitRep?: (district: string) => void;
   onClose: () => void;
 }
 
-export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onClose }: CivicInspectorProps) {
+export function CivicInspector({
+  entity,
+  summary,
+  lang,
+  issueTelemetry = "",
+  onOpenDistrictSitRep,
+  onClose,
+}: CivicInspectorProps) {
   const [dlp, setDlp] = useState<PwdDlpDetails | null>(null);
   const [loadingDlp, setLoadingDlp] = useState(false);
   const [telemetry, setTelemetry] = useState<LiveTelemetry | null>(null);
@@ -594,6 +605,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRtiDraft, setShowRtiDraft] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedEntityLink, setCopiedEntityLink] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const t = COPY[lang];
   const isMl = lang === "ml";
@@ -611,6 +623,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
     setShowAdvanced(false);
     setShowRtiDraft(false);
     setCopied(false);
+    setCopiedEntityLink(false);
 
     if (!entity) {
       setDlp(null);
@@ -999,6 +1012,19 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
                 <HelpCircle className="h-3 w-3 opacity-75" />
               </button>
             )}
+            {onOpenDistrictSitRep &&
+              "district" in entity &&
+              entity.district &&
+              summary?.districts.some((d) => d.name.toLowerCase() === entity.district.toLowerCase()) && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDistrictSitRep(entity.district)}
+                  className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>{isMl ? `${formatDistrictMl(entity.district)} SitRep` : `${entity.district} SitRep`}</span>
+                </button>
+              )}
           </div>
           <div className="disclosure-grid" data-open={Boolean(showStatusHelp && statusMeta)}>
             <div className="disclosure-inner">
@@ -1010,14 +1036,42 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={isMl ? "വിവരങ്ങൾ അടയ്ക്കുക" : "Close inspector"}
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {"id" in entity && entity.id && (
+            <button
+              type="button"
+              onClick={() => {
+                const origin = typeof window !== "undefined" ? window.location.origin : "https://ashareeri.tinkeringdao.dev";
+                const link = buildAtlasPermalink(
+                  { entityKind: entity.kind, entityId: entity.id, lang },
+                  origin,
+                );
+                if (typeof navigator !== "undefined" && navigator.clipboard) {
+                  navigator.clipboard
+                    .writeText(link)
+                    .then(() => {
+                      setCopiedEntityLink(true);
+                      window.setTimeout(() => setCopiedEntityLink(false), 1800);
+                    })
+                    .catch(() => {});
+                }
+              }}
+              title={isMl ? "പങ്കുവെക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
+              aria-label={isMl ? "പങ്കുവെക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)] cursor-pointer"
+            >
+              {copiedEntityLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isMl ? "വിവരങ്ങൾ അടയ്ക്കുക" : "Close inspector"}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Scrollable Editorial Body */}
@@ -1461,25 +1515,46 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
         )}
 
         {entity.kind === "kiifb-corridor" && (
-          <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
-            <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ഭരണാനുമതി" : "Budget (AS)"}</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {formatInrFromCrores(entity.asCr).compact}
+          <section className="divide-y divide-[var(--border-hairline)]">
+            <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
+              <div className="px-3.5 py-3">
+                <div className="text-[11px] text-[var(--ink-muted)]">
+                  {entity.pkgCr ? (isMl ? "പാക്കേജ് തുക" : "Reach Pkg") : isMl ? "ഭരണാനുമതി" : "Budget (AS)"}
+                </div>
+                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                  {formatInrFromCrores(entity.pkgCr ?? entity.contrCr ?? entity.asCr).compact}
+                </div>
+              </div>
+              <div className="px-3.5 py-3">
+                <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "നൽകിയ തുക" : "Paid"}</div>
+                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                  {formatInrFromCrores(entity.paidCr).compact}
+                </div>
+              </div>
+              <div className="px-3.5 py-3">
+                <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പുരോഗതി" : "Progress"}</div>
+                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                  {entity.achievedPct !== null ? `${entity.achievedPct}%` : "—"}
+                </div>
               </div>
             </div>
-            <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നൽകിയ തുക" : "Paid"}</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {formatInrFromCrores(entity.paidCr).compact}
+            {(entity.finishDt || entity.progressNote) && (
+              <div className="space-y-1 bg-[var(--bg-ground)]/40 px-4 py-2.5 text-[12px]">
+                {entity.finishDt && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[var(--ink-muted)]">{isMl ? "കരാർ കാലാവധി:" : "Contract Finish:"}</span>
+                    <span className={`tabular-nums font-semibold ${entity.isOverdue ? "text-amber-700 dark:text-amber-400" : "text-[var(--ink-primary)]"}`}>
+                      {entity.finishDt} {entity.isOverdue ? (isMl ? "(കാലാവധി കഴിഞ്ഞു)" : "(Past Finish Date)") : ""}
+                    </span>
+                  </div>
+                )}
+                {entity.progressNote && (
+                  <p className="m-0 text-[12px] leading-snug text-[var(--ink-secondary)]">
+                    {entity.progressNote}
+                  </p>
+                )}
               </div>
-            </div>
-            <div className="px-3.5 py-3">
-              <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "പുരോഗതി" : "Progress"}</div>
-              <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                {entity.achievedPct !== null ? `${entity.achievedPct}%` : "—"}
-              </div>
-            </div>
+            )}
           </section>
         )}
 

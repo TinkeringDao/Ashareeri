@@ -653,15 +653,8 @@ export function buildPrintableRtiHtml(rti: RtiRouteInfo): string {
   </body></html>`;
 }
 
-/**
- * Opens a clean, zero-tracker, A4 print-ready Kerala RTI Sec. 6(1) application sheet
- * using a same-origin Blob URL (avoiding blank tabs caused by `window.open("", ..., "noopener")`
- * and avoiding inline `onclick` handlers blocked by strict `script-src 'self'` CSP),
- * with a hidden `blob:` iframe fallback when popups are blocked.
- */
-export function openPrintableRtiForm(rti: RtiRouteInfo): void {
+function openPrintableHtmlDocument(html: string, buttonId: string): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
-  const html = buildPrintableRtiHtml(rti);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const blobUrl = URL.createObjectURL(blob);
 
@@ -669,7 +662,7 @@ export function openPrintableRtiForm(rti: RtiRouteInfo): void {
   if (win) {
     const wirePrintButton = () => {
       try {
-        const btn = win.document.getElementById("ashareeri-print-rti-btn");
+        const btn = win.document.getElementById(buttonId);
         if (btn) btn.addEventListener("click", () => win.print());
       } catch {
         // Fallback to native Ctrl+P / Cmd+P if browser restricts script access
@@ -701,4 +694,233 @@ export function openPrintableRtiForm(rti: RtiRouteInfo): void {
     }
   };
   document.body.appendChild(iframe);
+}
+
+/**
+ * Opens a clean, zero-tracker, A4 print-ready Kerala RTI Sec. 6(1) application sheet
+ * using a same-origin Blob URL (avoiding blank tabs caused by `window.open("", ..., "noopener")`
+ * and avoiding inline `onclick` handlers blocked by strict `script-src 'self'` CSP),
+ * with a hidden `blob:` iframe fallback when popups are blocked.
+ */
+export function openPrintableRtiForm(rti: RtiRouteInfo): void {
+  openPrintableHtmlDocument(buildPrintableRtiHtml(rti), "ashareeri-print-rti-btn");
+}
+
+export const KERALA_DISTRICTS: readonly string[] = [
+  "Thiruvananthapuram",
+  "Kollam",
+  "Pathanamthitta",
+  "Alappuzha",
+  "Kottayam",
+  "Idukki",
+  "Ernakulam",
+  "Thrissur",
+  "Palakkad",
+  "Malappuram",
+  "Kozhikode",
+  "Wayanad",
+  "Kannur",
+  "Kasaragod",
+];
+
+const CANONICAL_KERALA_DISTRICTS: ReadonlyMap<string, string> = new Map(
+  KERALA_DISTRICTS.map((d) => [d.toLowerCase(), d]),
+);
+
+export function canonicalDistrictName(raw: string): string | null {
+  return CANONICAL_KERALA_DISTRICTS.get(raw.trim().toLowerCase()) ?? null;
+}
+
+const ALLOWED_PERMALINK_ENTITY_KINDS: ReadonlySet<string> = new Set([
+  "lsgi",
+  "taluk",
+  "ward",
+  "kiifb-project",
+  "kiifb-corridor",
+  "dam",
+  "landslide",
+  "ai-camera",
+  "airport",
+  "maritime",
+  "nhai-highway",
+  "ksrtc",
+  "public-industry",
+  "university",
+  "ecology",
+  "forest",
+  "festival",
+]);
+
+export interface AtlasPermalinkState {
+  district?: string | null;
+  view?: "sitrep" | "almanac" | null;
+  lang?: Language | null;
+  entityKind?: string | null;
+  entityId?: string | null;
+}
+
+export function parseAtlasPermalink(search: string): Required<AtlasPermalinkState> {
+  const qs = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const rawDist = (qs.get("district") ?? "").trim().toLowerCase();
+  const district = CANONICAL_KERALA_DISTRICTS.get(rawDist) ?? null;
+
+  const rawView = (qs.get("view") ?? "").trim().toLowerCase();
+  const view: "sitrep" | "almanac" | null =
+    rawView === "sitrep" || rawView === "almanac" ? rawView : null;
+
+  const rawLang = (qs.get("lang") ?? "").trim().toLowerCase();
+  const lang: Language | null = rawLang === "en" || rawLang === "ml" ? rawLang : null;
+
+  let entityKind: string | null = null;
+  let entityId: string | null = null;
+  const rawEntity = (qs.get("entity") ?? "").trim();
+  const colonIdx = rawEntity.indexOf(":");
+  if (colonIdx > 0) {
+    const kind = rawEntity.slice(0, colonIdx).toLowerCase();
+    const id = rawEntity.slice(colonIdx + 1).trim();
+    if (ALLOWED_PERMALINK_ENTITY_KINDS.has(kind) && /^[A-Za-z0-9._/-]{1,80}$/.test(id)) {
+      entityKind = kind;
+      entityId = id;
+    }
+  }
+  return { district, view, lang, entityKind, entityId };
+}
+
+export function buildAtlasPermalink(state: AtlasPermalinkState, origin = ""): string {
+  const qs = new URLSearchParams();
+  if (state.district) {
+    const canonical = CANONICAL_KERALA_DISTRICTS.get(state.district.trim().toLowerCase());
+    if (canonical) qs.set("district", canonical);
+  }
+  if (state.view === "sitrep" || state.view === "almanac") {
+    qs.set("view", state.view);
+  }
+  if (
+    state.entityKind &&
+    state.entityId &&
+    ALLOWED_PERMALINK_ENTITY_KINDS.has(state.entityKind) &&
+    /^[A-Za-z0-9._/-]{1,80}$/.test(state.entityId)
+  ) {
+    qs.set("entity", `${state.entityKind}:${state.entityId}`);
+  }
+  if (state.lang === "ml") {
+    qs.set("lang", "ml");
+  }
+  const base = origin ? `${origin.replace(/\/$/, "")}/` : "/";
+  const query = qs.toString();
+  return query ? `${base}?${query}` : base;
+}
+
+export interface PrintableSitRepData {
+  district: string;
+  districtMl: string;
+  asOfDate: string;
+  lang: Language;
+  collectorEmail: string;
+  collectorPortal: string;
+  permalinkUrl: string;
+  kpis: {
+    kiifbProjects: number;
+    returnedToSpv: number;
+    corridors: number;
+    corridorsOverdue: number;
+    corridorReachCr: number;
+    dams: number;
+    damAlerts: number;
+    landslides: number;
+    aiCameras: number;
+    nilaavuPct: number | null;
+    taluks: number;
+    lsgis: number;
+  };
+  blockers: {
+    la: number;
+    utility_shift: number;
+    clearance: number;
+    retender: number;
+    court_stay: number;
+  };
+  priorityWorks: Array<{
+    id: string;
+    name: string;
+    spv: string;
+    status: string;
+    note: string;
+  }>;
+}
+
+export function buildPrintableSitRepHtml(data: PrintableSitRepData): string {
+  const distTitle = escapeHtml(data.district);
+  const distMl = escapeHtml(data.districtMl);
+  const asOf = escapeHtml(data.asOfDate);
+  const email = escapeHtml(data.collectorEmail);
+  const portal = escapeHtml(data.collectorPortal);
+  const link = escapeHtml(data.permalinkUrl);
+
+  const worksRows = data.priorityWorks
+    .slice(0, 14)
+    .map(
+      (w) =>
+        `<tr><td><code>${escapeHtml(w.id)}</code></td><td>${escapeHtml(w.name)}</td><td>${escapeHtml(w.spv || "—")}</td><td>${escapeHtml(w.status)}</td><td>${escapeHtml(w.note || "—")}</td></tr>`,
+    )
+    .join("");
+
+  return `<!doctype html><html lang="${data.lang}"><head><meta charset="utf-8"><title>${distTitle} District SitRep — Ashareeri A4 Brief</title><style>
+    @page { size: A4; margin: 14mm; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111; line-height: 1.45; max-width: 760px; margin: 18px auto; padding: 0 12px; font-size: 12px; }
+    .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0b5d63; padding-bottom: 10px; margin-bottom: 14px; }
+    .hdr h1 { margin: 0; font-size: 20px; }
+    .hdr small { color: #444; font-size: 11px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+    .kpi { border: 1px solid #ccc; border-radius: 5px; padding: 8px; }
+    .kpi .lbl { font-size: 11px; text-transform: uppercase; color: #555; }
+    .kpi .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #0b5d63; margin: 14px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th, td { border: 1px solid #d4d4d4; padding: 5px 6px; text-align: left; vertical-align: top; }
+    th { background: #f3f6f6; font-weight: 600; }
+    .foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid #bbb; font-size: 11px; color: #444; }
+    .no-print { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    button { background: #0b5d63; color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
+    @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }
+  </style></head><body>
+    <div class="no-print">
+      <button id="ashareeri-print-sitrep-btn" type="button">Print A4 District SitRep</button>
+      <span>Press Ctrl+P / Cmd+P to print or save as A4 PDF for DDC / DDMA review.</span>
+    </div>
+    <div class="hdr">
+      <div>
+        <h1>${distTitle} District SitRep (${distMl})</h1>
+        <small>DDC / DDMA / DRSC Cross-Departmental Public Disclosure Summary · As of ${asOf}</small>
+      </div>
+      <div style="text-align:right">
+        <strong>DEOC 1077 · SEOC 1070</strong><br>
+        <small>${email}</small>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="kpi"><div class="lbl">KIIFB Works</div><div class="val">${data.kpis.kiifbProjects} (${data.kpis.returnedToSpv} Ret. SPV)</div></div>
+      <div class="kpi"><div class="lbl">Road Corridors</div><div class="val">${data.kpis.corridors} (${data.kpis.corridorsOverdue} Past Date)</div></div>
+      <div class="kpi"><div class="lbl">Dams / Landslides</div><div class="val">${data.kpis.dams} / ${data.kpis.landslides}</div></div>
+      <div class="kpi"><div class="lbl">Nilaavu LED / AI Cams</div><div class="val">${data.kpis.nilaavuPct !== null ? `${data.kpis.nilaavuPct.toFixed(1)}%` : "—"} / ${data.kpis.aiCameras}</div></div>
+    </div>
+    <h2>Inter-Departmental Bottleneck Breakdown (KIIFB Corridors)</h2>
+    <table>
+      <tr><th>Land Acquisition (LARR 11/19)</th><th>Utility Shift (KWA/KSEB)</th><th>Forest / Railway Clearance</th><th>Retender / Terminated</th><th>Court Stay</th></tr>
+      <tr><td>${data.blockers.la}</td><td>${data.blockers.utility_shift}</td><td>${data.blockers.clearance}</td><td>${data.blockers.retender}</td><td>${data.blockers.court_stay}</td></tr>
+    </table>
+    <h2>Priority Works Requiring Coordination (${data.priorityWorks.length} flagged)</h2>
+    <table>
+      <thead><tr><th>Proj Code</th><th>Work / Corridor</th><th>SPV</th><th>Status</th><th>Official Progress Note</th></tr></thead>
+      <tbody>${worksRows || '<tr><td colspan="5">No overdue or bottleneck-flagged corridors recorded in current public snapshot.</td></tr>'}</tbody>
+    </table>
+    <div class="foot">
+      <strong>Institutional Verification:</strong> District Portal ${portal} · KIIFB GIS https://gis.kiifb.org/ · KSDMA https://sdma.kerala.gov.in/ · Interactive Map Link: ${link}<br>
+      Compiled passively from official RTI Act 2005 Sec. 4 public disclosures. Verify operational orders on eOffice, PRICE 3.0, and KSDMA DEOC (1077).
+    </div>
+  </body></html>`;
+}
+
+export function openPrintableSitRep(data: PrintableSitRepData): void {
+  openPrintableHtmlDocument(buildPrintableSitRepHtml(data), "ashareeri-print-sitrep-btn");
 }
