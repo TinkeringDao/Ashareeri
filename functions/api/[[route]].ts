@@ -149,8 +149,13 @@ function isDegradedUpstreamPayload(payload: unknown, statusCode: number, maxAgeS
   return rec.available === false || rec.host === "";
 }
 
-function jsonResponse(payload: unknown, statusCode: number, maxAgeSec: number): Response {
-  const degraded = isDegradedUpstreamPayload(payload, statusCode, maxAgeSec);
+function jsonResponse(
+  payload: unknown,
+  statusCode: number,
+  maxAgeSec: number,
+  degradedOverride = false,
+): Response {
+  const degraded = degradedOverride || isDegradedUpstreamPayload(payload, statusCode, maxAgeSec);
   return Response.json(payload, {
     status: statusCode,
     headers: {
@@ -575,16 +580,18 @@ async function handleFlights(): Promise<Response> {
     }
   }
 
+  const offline = source === "offline";
   return jsonResponse(
     {
-      available: source !== "offline",
+      available: !offline,
       source,
       count: aircraft.length,
       fetchedAt: new Date().toISOString(),
       aircraft,
     },
     200,
-    source !== "offline" ? 60 : 0,
+    offline ? 45 : 60,
+    offline,
   );
 }
 
@@ -1207,7 +1214,7 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const cacheHeader = timedRes.headers.get("X-Ashareeri-Cache") ?? "BYPASS";
   const upstreamDegraded = timedRes.headers.get("X-Ashareeri-Upstream") === "degraded";
 
-  if (timedRes.status >= 500 || durationMs >= 1500 || upstreamDegraded) {
+  if (timedRes.status >= 500 || durationMs >= 1500 || (upstreamDegraded && cacheHeader !== "HIT")) {
     await enqueuePostHogBatch(context, [
       buildEdgeApiIssueEvent({
         publicOrigin: url.origin,

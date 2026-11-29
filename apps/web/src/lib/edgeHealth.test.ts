@@ -642,4 +642,23 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("applies a 45s edge cooldown when all /api/flights upstreams fail so open tabs stop hammering rate-limited APIs", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("Too Many Requests", { status: 429 })) as typeof fetch;
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/flights", { method: "GET" }),
+        env: {},
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Ashareeri-Upstream")).toBe("degraded");
+      expect(res.headers.get("Cache-Control")).toContain("s-maxage=45");
+      const body = (await res.json()) as { available: boolean; source: string };
+      expect(body.available).toBe(false);
+      expect(body.source).toBe("offline");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
