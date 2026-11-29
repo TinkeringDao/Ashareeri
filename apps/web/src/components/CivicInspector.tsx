@@ -212,6 +212,24 @@ interface ResolvedPoiPhoto {
   source: "wikimedia" | "panoramax" | "aerial";
 }
 
+function buildAerialFallbackPhoto(lat: number, lon: number): ResolvedPoiPhoto {
+  return {
+    imageUrl: computeEsriAerialTileUrl(lat, lon, 17),
+    pageUrl: `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=17/${lat.toFixed(5)}/${lon.toFixed(5)}`,
+    author: "Esri World Imagery",
+    license: "z17 Aerial",
+    source: "aerial",
+  };
+}
+
+function resolveCanonicalPhotoQueryTitle(entity: SelectedEntity, fallbackTitle: string): string {
+  if ("name" in entity && entity.name) return entity.name;
+  if (entity.kind === "ward") return `${entity.wardName} ${entity.lsgiName}`;
+  if (entity.kind === "pwd-road") return entity.roadName;
+  if (entity.kind === "ai-camera" || entity.kind === "landslide") return entity.location;
+  return fallbackTitle;
+}
+
 function PoiPhotoBanner({
   entity,
   title,
@@ -228,19 +246,14 @@ function PoiPhotoBanner({
   const qid = entity.kind === "lsgi" ? entity.wikidata : "";
   const lat = entity.lat;
   const lon = entity.lon;
+  const queryTitle = resolveCanonicalPhotoQueryTitle(entity, title);
 
   useEffect(() => {
     const ac = new AbortController();
     setImgFailed(false);
     setPhoto(null);
 
-    const aerialFallback: ResolvedPoiPhoto = {
-      imageUrl: computeEsriAerialTileUrl(lat, lon, 17),
-      pageUrl: `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=17/${lat.toFixed(5)}/${lon.toFixed(5)}`,
-      author: "Esri World Imagery",
-      license: "z17 Aerial",
-      source: "aerial",
-    };
+    const aerialFallback = buildAerialFallbackPhoto(lat, lon);
 
     fetchCivicJson<Record<string, PoiPhotoSeedEntry>>("/data/poi-photos.json", {})
       .then((seedMap) => {
@@ -261,7 +274,7 @@ function PoiPhotoBanner({
           lon: lon.toFixed(4),
         });
         if (qid) qs.set("qid", qid);
-        if (title) qs.set("title", title.slice(0, 90));
+        if (queryTitle) qs.set("title", queryTitle.slice(0, 90));
         return fetch(`/api/poi-photo?${qs.toString()}`, { signal: ac.signal })
           .then((r): Promise<PoiPhotoApiResponse> =>
             r.ok ? (r.json() as Promise<PoiPhotoApiResponse>) : Promise.resolve({ available: false }),
@@ -288,7 +301,7 @@ function PoiPhotoBanner({
       });
 
     return () => ac.abort();
-  }, [entityId, qid, title, lat, lon]);
+  }, [entityId, qid, queryTitle, lat, lon]);
 
   if (!photo || imgFailed) return null;
 
@@ -303,13 +316,7 @@ function PoiPhotoBanner({
             loading="lazy"
             onError={() => {
               if (photo.source !== "aerial") {
-                setPhoto({
-                  imageUrl: computeEsriAerialTileUrl(lat, lon, 17),
-                  pageUrl: `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=17/${lat.toFixed(5)}/${lon.toFixed(5)}`,
-                  author: "Esri World Imagery",
-                  license: "z17 Aerial",
-                  source: "aerial",
-                });
+                setPhoto(buildAerialFallbackPhoto(lat, lon));
               } else {
                 setImgFailed(true);
               }

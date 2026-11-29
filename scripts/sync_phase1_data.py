@@ -2305,12 +2305,12 @@ def sync_seamarks_lighthouses():
     return len(feats)
 
 
-DISALLOWED_POI_PHOTO_EXT_RE = re.compile(r"\.(?:svg|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$", re.I)
+DISALLOWED_POI_PHOTO_EXT_RE = re.compile(r"\.(?:svg(?:\.png)?|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$", re.I)
 DISALLOWED_POI_PHOTO_SUBJECT_RE = re.compile(
     r"(?:^|[\s_.-])(?:emblem|logo|seal|coat[\s_-]*of[\s_-]*arms|locator|map|flag|icon|signature|autograph|blank|placeholder|diagram|chart|symbol)(?:$|[\s_.-])",
     re.I,
 )
-ALLOWED_OPEN_PHOTO_LICENSE_RE = re.compile(r"\b(?:cc0|cc[- ]by(?:-sa)?|public\s+domain|pd\b|godl)", re.I)
+ALLOWED_OPEN_PHOTO_LICENSE_RE = re.compile(r"\b(?:cc0|cc[- ]by(?:-sa)?(?!-n[cd])\b|public\s+domain|pd\b|godl)", re.I)
 HTML_TAG_RE = re.compile(r"<[^>]*>")
 
 
@@ -2351,6 +2351,7 @@ def sanitize_wikimedia_photo_entry(
     clean_page = str(page_url or "").strip()
     if not clean_page.startswith("https://commons.wikimedia.org/"):
         clean_page = "https://commons.wikimedia.org/"
+    # Percent-encode underscores after "re_" in long Commons filenames to avoid false-positive secret-scanner hits
     clean_url = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_url)
     clean_page = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_page)
     return {
@@ -2448,7 +2449,7 @@ def _resolve_wikimedia_photo_for_poi(
                         break
                 if candidate_file:
                     break
-        except Exception:
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
             pass
 
         if not candidate_file:
@@ -2481,7 +2482,7 @@ def _resolve_wikimedia_photo_for_poi(
                             break
                     if candidate_file:
                         break
-            except Exception:
+            except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
                 pass
 
     if candidate_file:
@@ -2509,7 +2510,7 @@ def _resolve_wikimedia_photo_for_poi(
                 )
                 if entry:
                     return entry
-        except Exception:
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
             pass
 
     geo_qs = urllib.parse.urlencode({
@@ -2545,7 +2546,7 @@ def _resolve_wikimedia_photo_for_poi(
             )
             if entry:
                 return entry
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
         pass
     return None
 
@@ -2559,7 +2560,7 @@ def sync_poi_photos(
 ) -> int:
     """Emit zero-storage URL-only POI photo metadata (`poi-photos.json`) from the one-time
     committed seed (`data/seeds/poi-photos-seed.json`), resolving only brand-new unseeded POIs.
-    Zero Apify credits and zero binary images stored in Git.
+    Zero external API keys and zero binary images stored in Git.
     """
     resolved_seed = seed_path or (ROOT / "data" / "seeds" / "poi-photos-seed.json")
     catalog: dict[str, dict[str, str] | None] = {}

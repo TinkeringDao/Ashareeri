@@ -2474,16 +2474,15 @@ const PINNED_POI_PHOTO_HOSTS: ReadonlySet<string> = new Set([
   "panoramax.openstreetmap.fr",
   "www.wikidata.org",
   "en.wikipedia.org",
-  "ml.wikipedia.org",
   "commons.wikimedia.org",
 ]);
 
 const DISALLOWED_PHOTO_FILENAME_RE =
-  /\.(?:svg|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$/i;
+  /\.(?:svg(?:\.png)?|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$/i;
 const DISALLOWED_PHOTO_SUBJECT_RE =
   /(?:^|[\s_.-])(?:emblem|logo|seal|coat[\s_-]*of[\s_-]*arms|locator|map|flag|icon|signature|autograph|blank|placeholder|diagram|chart|symbol)(?:$|[\s_.-])/i;
 const ALLOWED_OPEN_PHOTO_LICENSE_RE =
-  /\b(?:cc0|cc[- ]by(?:-sa)?|public\s+domain|pd\b|godl)/i;
+  /\b(?:cc0|cc[- ]by(?:-sa)?(?!-n[cd])\b|public\s+domain|pd\b|godl)/i;
 
 export function isUsableCommonsPhotoFilename(rawFilename: string): boolean {
   const clean = rawFilename.replace(/^File:/i, "").trim();
@@ -2568,11 +2567,15 @@ export function canonicalizePoiPhotoParams(searchParams: URLSearchParams, target
   if (rawTitle) {
     target.set("title", rawTitle.slice(0, 100));
   }
-  const lat = Number(searchParams.get("lat"));
-  const lon = Number(searchParams.get("lon"));
-  if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    target.set("lat", lat.toFixed(4));
-    target.set("lon", lon.toFixed(4));
+  const rawLat = searchParams.get("lat");
+  const rawLon = searchParams.get("lon");
+  if (rawLat !== null && rawLat.trim() !== "" && rawLon !== null && rawLon.trim() !== "") {
+    const lat = Number(rawLat);
+    const lon = Number(rawLon);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 7.2 && lat <= 13.5 && lon >= 73.2 && lon <= 78.2) {
+      target.set("lat", lat.toFixed(4));
+      target.set("lon", lon.toFixed(4));
+    }
   }
 }
 
@@ -2849,6 +2852,7 @@ export async function handlePoiPhotoRequest(searchParams: URLSearchParams): Prom
       status: 200,
       headers: {
         "X-Content-Type-Options": "nosniff",
+        ...(anyUpstreamSucceeded ? {} : { "X-Ashareeri-Upstream": "degraded" }),
         ...buildEdgeCacheHeaders(200, anyUpstreamSucceeded ? ONE_DAY_SEC : 0),
       },
     },
