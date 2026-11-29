@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
+import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -1363,8 +1363,8 @@ export function App() {
           type="button"
           onClick={() => toggleRightSheet("sitrep")}
           aria-pressed={sitrepOpen}
-          aria-label={lang === "ml" ? "ജില്ലാ SitRep (DDC · DDMA)" : "District SitRep (DDC · DDMA)"}
-          title={lang === "ml" ? "ജില്ലാ SitRep — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
+          aria-label={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (വികസനം · ദുരന്തനിവാരണം)" : "District SitRep (DDC · DDMA)"}
+          title={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             sitrepOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
@@ -1372,7 +1372,24 @@ export function App() {
           }`}
         >
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">SitRep</span>
+          <span className="hidden md:inline">{lang === "ml" ? "സ്ഥിതിവിവരം" : "SitRep"}</span>
+        </button>
+
+        {/* Statutory G.O.s, Migration, Police & Vigilance/Audit Slabs Trigger */}
+        <button
+          type="button"
+          onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
+          aria-pressed={slabsOpen}
+          aria-label={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & ഓഡിറ്റ്" : "Government Orders, Migration, Police & Audit Slabs"}
+          title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & വിജിലൻസ് ഓഡിറ്റ്" : "Policies & G.O.s · Migration · Police · Vigilance & Audit"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            slabsOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
         </button>
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
         <button

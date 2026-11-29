@@ -49,7 +49,7 @@ export function CivicPulseStrip({ lang, data, hidden = false, onOpenTab }: Civic
       {/* Steppable Statutory G.O. / Niyamasabha Passed Bill Ticker */}
       <div className="hidden min-[900px]:flex min-w-0 flex-1 items-center gap-1.5">
         <span className="shrink-0 rounded-[4px] bg-[var(--accent-primary-soft)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-primary)]">
-          {isMl ? "G.O. / ബിൽ" : "G.O. / Bill"}
+          {isMl ? "ഉത്തരവ് / ബിൽ" : "G.O. / Bill"}
         </span>
         <button
           type="button"
@@ -113,7 +113,7 @@ export function CivicPulseStrip({ lang, data, hidden = false, onOpenTab }: Civic
           className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:border-[var(--accent-primary)] cursor-pointer"
         >
           <Scale className="h-3 w-3 text-[#b45309]" />
-          <span>{isMl ? "വിജിലൻസ് & CAG" : "Vigilance & Audit"}</span>
+          <span>{isMl ? "വിജിലൻസ് & ഓഡിറ്റ്" : "Vigilance & Audit"}</span>
         </button>
         <a
           href={active.source_url}

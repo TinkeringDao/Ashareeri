@@ -731,7 +731,7 @@ export const LayerRail = memo(function LayerRail({
                   }}
                   className="inline-flex items-center gap-1 rounded-[5px] border-0 bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] hover:opacity-90 cursor-pointer"
                 >
-                  <span>{isMl ? "ജില്ലാ SitRep തുറക്കുക →" : "Open District SitRep →"}</span>
+                  <span>{isMl ? "ജില്ലാ സ്ഥിതിവിവരം തുറക്കുക →" : "Open District SitRep →"}</span>
                 </button>
               </div>
             )}

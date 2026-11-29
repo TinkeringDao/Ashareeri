@@ -369,7 +369,7 @@ export function DistrictSitRepSheet({
         spv: String(p.spv ?? ""),
         status: statusRaw,
         note: String(p.lac ?? ""),
-        badge: isMl ? "SPV-ലേക്ക് മടക്കി" : "Returned to SPV",
+        badge: isMl ? "നിർവഹണ ഏജൻസിക്ക് മടക്കി" : "Returned to SPV",
         hit: {
           id: pid,
           title: pname,
@@ -467,7 +467,7 @@ export function DistrictSitRepSheet({
 
   return (
     <aside
-      aria-label={isMl ? `${districtMl} ജില്ലാ SitRep` : `${district} District SitRep`}
+      aria-label={isMl ? `${districtMl} ജില്ലാ സ്ഥിതിവിവരം` : `${district} District SitRep`}
       className="atlas-float animate-dock fixed bottom-3 right-3 top-[60px] z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header with 14-District Switcher + Shareable Permalink + Printable A4 SitRep */}
@@ -477,14 +477,14 @@ export function DistrictSitRepSheet({
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
                 <ShieldCheck className="h-3 w-3" />
-                <span>{isMl ? "ജില്ലാ SitRep" : "District SitRep"}</span>
+                <span>{isMl ? "ജില്ലാ സ്ഥിതിവിവരം" : "District SitRep"}</span>
               </span>
               <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                DDC · DDMA · DRSC
+                {isMl ? "വികസനം · ദുരന്തനിവാരണം · സുരക്ഷ" : "DDC · DDMA · DRSC"}
               </span>
             </div>
             <h2 className="mt-1 mb-0 truncate text-[17px] font-semibold tracking-tight text-[var(--ink-primary)]">
-              {isMl ? `${districtMl} (${district})` : `${district} · ${districtMl}`}
+              {isMl ? districtMl : `${district} · ${districtMl}`}
             </h2>
           </div>
           <button
@@ -543,10 +543,10 @@ export function DistrictSitRepSheet({
             <div className="text-[11px] text-[var(--ink-secondary)]">
               {metrics.returnedToSpvCount > 0 ? (
                 <span className="font-semibold text-amber-700 dark:text-amber-400">
-                  {metrics.returnedToSpvCount} {isMl ? "SPV-ലേക്ക് മടക്കി" : "Returned to SPV"}
+                  {metrics.returnedToSpvCount} {isMl ? "ഏജൻസിക്ക് മടക്കി" : "Returned to SPV"}
                 </span>
               ) : (
-                <span>{isMl ? "SPV മടക്കലുകൾ ഇല്ല" : "0 Returned to SPV"}</span>
+                <span>{isMl ? "മടക്കിയ പ്രവൃത്തികൾ ഇല്ല" : "0 Returned to SPV"}</span>
               )}
             </div>
           </div>
@@ -875,7 +875,7 @@ export function DistrictSitRepSheet({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
             >
-              <span>KIIFB GIS</span>
+              <span>{isMl ? "കിഫ്ബി ഭൂപടം" : "KIIFB GIS"}</span>
               <ArrowUpRight className="h-3 w-3" />
             </a>
             <a
@@ -884,7 +884,7 @@ export function DistrictSitRepSheet({
               rel="noopener noreferrer"
               className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
             >
-              <span>KSDMA Dams</span>
+              <span>{isMl ? "കെ.എസ്.ഡി.എം.എ അണക്കെട്ടുകൾ" : "KSDMA Dams"}</span>
               <ArrowUpRight className="h-3 w-3" />
             </a>
           </div>
