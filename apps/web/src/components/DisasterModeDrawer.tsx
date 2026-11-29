@@ -192,7 +192,13 @@ export function DisasterModeDrawer({
       .then((r) => (r.ok ? (r.json() as Promise<WeatherApiResponse>) : null))
       .then((data) => {
         if (!ac.signal.aborted && Array.isArray(data?.districts)) {
-          setDistrictsWx(data.districts);
+          const normalized: LiveWeatherSnapshot[] = data.districts.map((raw) => ({
+            ...raw,
+            kind: "weather",
+            district: raw.district || raw.name,
+            sourceUrl: raw.sourceUrl || "https://mausam.imd.gov.in/thiruvananthapuram/",
+          }));
+          setDistrictsWx(normalized);
         }
       })
       .catch(() => {});
@@ -218,7 +224,7 @@ export function DisasterModeDrawer({
   const exportPoints = useMemo<DisasterExportPoint[]>(() => {
     const pts: DisasterExportPoint[] = [];
     for (const f of damsFc?.features ?? []) {
-      const [lon, lat] = f.geometry.coordinates ?? [];
+      const [lon, lat] = f.geometry?.coordinates ?? [];
       pts.push({
         id: String(f.properties.id ?? f.properties.name ?? "dam"),
         name: String(f.properties.name ?? "Dam"),
@@ -230,7 +236,7 @@ export function DisasterModeDrawer({
       });
     }
     for (const f of landslidesFc?.features ?? []) {
-      const [lon, lat] = f.geometry.coordinates ?? [];
+      const [lon, lat] = f.geometry?.coordinates ?? [];
       pts.push({
         id: String(f.properties.id ?? f.properties.name ?? "ls"),
         name: String(f.properties.name ?? f.properties.location ?? "Landslide Point"),
@@ -244,7 +250,7 @@ export function DisasterModeDrawer({
     for (const f of universitiesFc?.features ?? []) {
       const cat = String(f.properties.category ?? "").toLowerCase();
       if (!cat.includes("medical")) continue;
-      const [lon, lat] = f.geometry.coordinates ?? [];
+      const [lon, lat] = f.geometry?.coordinates ?? [];
       pts.push({
         id: String(f.properties.id ?? f.properties.name ?? "med"),
         name: String(f.properties.name ?? "Govt Medical College"),
@@ -256,7 +262,7 @@ export function DisasterModeDrawer({
       });
     }
     for (const f of airportsFc?.features ?? []) {
-      const [lon, lat] = f.geometry.coordinates ?? [];
+      const [lon, lat] = f.geometry?.coordinates ?? [];
       pts.push({
         id: String(f.properties.id ?? f.properties.iata ?? f.properties.name ?? "air"),
         name: String(f.properties.name ?? "Airport"),
@@ -268,7 +274,7 @@ export function DisasterModeDrawer({
       });
     }
     for (const f of ksrtcFc?.features ?? []) {
-      const [lon, lat] = f.geometry.coordinates ?? [];
+      const [lon, lat] = f.geometry?.coordinates ?? [];
       pts.push({
         id: String(f.properties.id ?? f.properties.name ?? "ksrtc"),
         name: String(f.properties.name ?? "KSRTC Hub"),
@@ -326,7 +332,7 @@ export function DisasterModeDrawer({
       <header className="border-b border-amber-600/30 bg-amber-500/10 px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <div className="inline-flex items-center gap-1.5 rounded-[4px] bg-amber-600 px-2 py-0.5 text-[11px] font-bold text-white">
+            <div className="inline-flex items-center gap-1.5 rounded-[4px] bg-amber-700 px-2 py-0.5 text-[11px] font-bold text-white">
               <AlertTriangle className="h-3 w-3" />
               <span>{isMl ? "ദുരന്തനിവാരണ മോഡ് സജീവം" : "DISASTER RECOVERY MODE ACTIVE"}</span>
             </div>
@@ -344,7 +350,7 @@ export function DisasterModeDrawer({
           </button>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
           <span className="text-[var(--ink-secondary)]">
             {isMl
               ? "മഴ റഡാർ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്, KSRTC & 3D സജീവം"
@@ -364,16 +370,16 @@ export function DisasterModeDrawer({
       <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
         {/* 1. Emergency Helplines */}
         <section className="bg-[var(--bg-ground)]/50 px-4 py-2.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--st-pending-fg)]">
             <PhoneCall className="h-3.5 w-3.5" />
             <span>{isMl ? "അടിയന്തര ഹെൽപ്‌ലൈനുകൾ (24×7)" : "24×7 Emergency Helplines"}</span>
           </div>
           <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] font-semibold tabular-nums">
             <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5 border border-[var(--border-hairline)]">
-              SEOC: <strong>1070</strong>
+              {isMl ? "സംസ്ഥാന കൺട്രോൾ (SEOC):" : "SEOC:"} <strong>1070</strong>
             </span>
             <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5 border border-[var(--border-hairline)]">
-              DEOC: <strong>1077</strong>
+              {isMl ? "ജില്ലാ കൺട്രോൾ (DEOC):" : "DEOC:"} <strong>1077</strong>
             </span>
             <span className="rounded bg-[var(--bg-surface)] px-2 py-0.5 border border-[var(--border-hairline)]">
               {isMl ? "പോലീസ്/അടിയന്തരം:" : "ERSS:"} <strong>112</strong>
@@ -391,7 +397,7 @@ export function DisasterModeDrawer({
         <section className="px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-              <CloudRain className="h-3.5 w-3.5 text-[#0e7490]" />
+              <CloudRain className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               <span>{isMl ? "14 ജില്ലകളിലെ തത്സമയ മഴ & കാലാവസ്ഥ" : "All 14 Districts Live Rainfall & Weather"}</span>
             </h3>
             <span className="text-[11px] text-[var(--ink-muted)]">IMD ≥64.5 mm</span>
@@ -459,7 +465,7 @@ export function DisasterModeDrawer({
         <section className="px-4 py-3 space-y-2.5">
           <div>
             <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-              <Droplets className="h-3.5 w-3.5 text-[#5b2c7a]" />
+              <Droplets className="h-3.5 w-3.5 text-[var(--st-stayed-fg)]" />
               <span>
                 {isMl
                   ? `അണക്കെട്ട് നിരീക്ഷണം (${formatCount(damsFc?.features.length ?? 0)} എണ്ണം)`
@@ -469,10 +475,20 @@ export function DisasterModeDrawer({
             <div className="mt-1.5 space-y-1.5">
               {alertDams.slice(0, 6).map((d) => {
                 const p = d.properties;
-                const [lon, lat] = d.geometry.coordinates;
+                const coords = d.geometry?.coordinates;
+                if (!coords || coords.length < 2) return null;
+                const [lon, lat] = coords;
                 const dName = String(p.name ?? "Dam");
                 const dId = String(p.id ?? dName);
                 const pct = p.storage_pct !== undefined && p.storage_pct !== null ? Number(p.storage_pct) : null;
+                const rawAlert = String(p.alert ?? "Watch");
+                const alertMl = rawAlert.toLowerCase().includes("red")
+                  ? "റെഡ് അലേർട്ട്"
+                  : rawAlert.toLowerCase().includes("orange")
+                    ? "ഓറഞ്ച് അലേർട്ട്"
+                    : rawAlert.toLowerCase().includes("blue")
+                      ? "ബ്ലൂ അലേർട്ട്"
+                      : "നിരീക്ഷണം";
                 return (
                   <button
                     key={dId}
@@ -481,7 +497,7 @@ export function DisasterModeDrawer({
                       onJumpTo({
                         id: dId,
                         title: dName,
-                        subtitle: `${String(p.district ?? "")} · ${String(p.alert ?? "Watch")}`,
+                        subtitle: `${String(p.district ?? "")} · ${rawAlert}`,
                         kind: "dam",
                         lon,
                         lat,
@@ -511,7 +527,7 @@ export function DisasterModeDrawer({
                       <div className="truncate text-[12px] font-semibold text-[var(--ink-primary)]">{dName}</div>
                       <div className="text-[11px] text-[var(--ink-secondary)]">
                         {isMl ? formatDistrictMl(String(p.district ?? "")) : String(p.district ?? "")} ·{" "}
-                        {String(p.alert ?? "Watch")}
+                        {isMl ? alertMl : rawAlert}
                       </div>
                     </div>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
@@ -524,7 +540,7 @@ export function DisasterModeDrawer({
           {topLandslideDistricts.length > 0 && (
             <div>
               <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-                <Mountain className="h-3.5 w-3.5 text-[#8a4500]" />
+                <Mountain className="h-3.5 w-3.5 text-[var(--st-pending-fg)]" />
                 <span>{isMl ? "ഉരുൾപൊട്ടൽ സാധ്യതാ മേഖലകൾ (GSI)" : "GSI Landslide Hazard Hotspots"}</span>
               </h3>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -566,7 +582,7 @@ export function DisasterModeDrawer({
         <section className="px-4 py-3 space-y-2.5">
           <div>
             <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-              <Radio className="h-3.5 w-3.5 text-[#0e7490]" />
+              <Radio className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
               <span>
                 {isMl
                   ? "ഫീൽഡ് മൊബിലൈസേഷൻ & ഓഫ്-ഗ്രിഡ് കിറ്റ് (TAK · Meshtastic)"
@@ -625,7 +641,7 @@ export function DisasterModeDrawer({
                   <div className="text-[12px] font-semibold text-[var(--ink-primary)]">
                     {isMl ? res.labelMl : res.labelEn}
                   </div>
-                  <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                  <div className="mt-0.5 text-[12px] leading-snug text-[var(--ink-secondary)]">
                     {isMl ? res.noteMl : res.noteEn}
                   </div>
                 </div>

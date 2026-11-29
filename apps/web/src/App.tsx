@@ -207,6 +207,7 @@ export function App() {
     initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
   );
   const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
+  const preDisasterTerrainRef = useRef<boolean | null>(null);
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
@@ -262,8 +263,7 @@ export function App() {
     }
   };
 
-  const exitDisasterMode = useCallback(() => {
-    setRightSheet((curr) => (curr === "disaster" ? null : curr));
+  const restorePreDisasterState = useCallback(() => {
     if (preDisasterLayersRef.current) {
       const restored = preDisasterLayersRef.current;
       preDisasterLayersRef.current = null;
@@ -273,7 +273,17 @@ export function App() {
         engineRef.current?.setLayerVisibility(lid, vis);
       }
     }
+    if (preDisasterTerrainRef.current !== null) {
+      const prevTerrain = preDisasterTerrainRef.current;
+      preDisasterTerrainRef.current = null;
+      setTerrain(prevTerrain);
+    }
   }, []);
+
+  const exitDisasterMode = useCallback(() => {
+    setRightSheet((curr) => (curr === "disaster" ? null : curr));
+    restorePreDisasterState();
+  }, [restorePreDisasterState]);
 
   const toggleDisasterMode = useCallback(() => {
     if (rightSheet === "disaster") {
@@ -283,6 +293,9 @@ export function App() {
     reverseAbortRef.current?.abort();
     if (!preDisasterLayersRef.current) {
       preDisasterLayersRef.current = { ...visibleLayersRef.current };
+    }
+    if (preDisasterTerrainRef.current === null) {
+      preDisasterTerrainRef.current = terrain;
     }
     visibleLayersRef.current = { ...DISASTER_TRIAGE_LAYERS };
     setVisibleLayers({ ...DISASTER_TRIAGE_LAYERS });
@@ -294,7 +307,7 @@ export function App() {
     engineRef.current?.clearFocusMarker();
     setRightSheet("disaster");
     collapseLayersOnCompact();
-  }, [rightSheet, exitDisasterMode]);
+  }, [rightSheet, terrain, exitDisasterMode]);
 
   const openCivicSlabTab = useCallback((tab: CivicSlabTab) => {
     reverseAbortRef.current?.abort();
@@ -410,6 +423,18 @@ export function App() {
       }
     }
   }, [selected]);
+
+  // Whenever the user leaves Disaster Mode for another drawer (SitRep, Slabs, Almanac, About)
+  // or closes both Disaster Mode and an inspected disaster feature, cleanly restore prior layers & terrain.
+  useEffect(() => {
+    if (
+      rightSheet !== "disaster" &&
+      selected === null &&
+      (preDisasterLayersRef.current !== null || preDisasterTerrainRef.current !== null)
+    ) {
+      restorePreDisasterState();
+    }
+  }, [rightSheet, selected, restorePreDisasterState]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1452,8 +1477,8 @@ export function App() {
           title={lang === "ml" ? "ദുരന്തനിവാരണ മോഡ് — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster & Flood Recovery Mode (KSDMA · Rain · Dams · Landslides · Roads)"}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             disasterOpen
-              ? "bg-amber-600 text-white"
-              : "bg-transparent text-amber-700 dark:text-amber-400 hover:bg-amber-500/15"
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
           <AlertTriangle className="h-3.5 w-3.5" />

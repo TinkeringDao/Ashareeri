@@ -942,7 +942,9 @@ export interface DisasterExportPoint {
 }
 
 function escapeXml(raw: string): string {
+  // Strip illegal XML 1.0 control characters before entity escaping so strict parsers (ATAK/QGIS) never reject the file
   return raw
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -955,7 +957,7 @@ function cotTypeForCategory(category: DisasterExportCategory): string {
     case "dam":
       return "b-m-p-s-p-loc";
     case "landslide":
-      return "a-h-G-E-V-C";
+      return "b-m-p-s-p-op";
     case "medical":
       return "a-f-G-I-H";
     case "airport":
@@ -1000,8 +1002,8 @@ export function buildDisasterKmlExport(
         .map(
           (p) =>
             `      <Placemark>\n` +
-            `        <name>${escapeXml(p.name)}</name>\n` +
-            `        <description>${escapeXml(`${p.district}${p.detail ? ` · ${p.detail}` : ""}`)}</description>\n` +
+            `        <name>${escapeXml(scrubPiiText(p.name))}</name>\n` +
+            `        <description>${escapeXml(scrubPiiText(`${p.district}${p.detail ? ` · ${p.detail}` : ""}`))}</description>\n` +
             `        <Point><coordinates>${p.lon.toFixed(5)},${p.lat.toFixed(5)},0</coordinates></Point>\n` +
             `      </Placemark>`,
         )
@@ -1041,14 +1043,18 @@ export function buildDisasterTakCotXmlExport(
   );
 
   const events = valid
-    .map((p) => {
-      const uid = `ashareeri-${p.category}-${p.id.replace(/[^A-Za-z0-9._-]/g, "_")}`;
-      const remarks = `${p.district} · ${kmlFolderLabel(p.category)}${p.detail ? ` · ${p.detail}` : ""} · Ashareeri Public Snapshot`;
+    .map((p, idx) => {
+      const safeId = p.id.replace(/[^A-Za-z0-9._-]/g, "_") || `pt${idx}`;
+      const uid = `ashareeri-${p.category}-${safeId}-${idx}`;
+      const safeName = scrubPiiText(p.name);
+      const remarks = scrubPiiText(
+        `${p.district} · ${kmlFolderLabel(p.category)}${p.detail ? ` · ${p.detail}` : ""} · Ashareeri Public Snapshot`,
+      );
       return (
         `  <event version="2.0" uid="${escapeXml(uid)}" type="${cotTypeForCategory(p.category)}" how="m-g" time="${escapeXml(timeStr)}" start="${escapeXml(timeStr)}" stale="${escapeXml(staleStr)}">\n` +
         `    <point lat="${p.lat.toFixed(5)}" lon="${p.lon.toFixed(5)}" hae="0.0" ce="50.0" le="50.0"/>\n` +
         `    <detail>\n` +
-        `      <contact callsign="${escapeXml(p.name)}"/>\n` +
+        `      <contact callsign="${escapeXml(safeName)}"/>\n` +
         `      <remarks>${escapeXml(remarks)}</remarks>\n` +
         `    </detail>\n` +
         `  </event>`
