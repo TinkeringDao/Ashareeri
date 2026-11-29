@@ -1934,83 +1934,81 @@ export function App() {
         </button>
       </nav>
 
-      {/* Mobile & Tablet (< lg) Labeled Thumb-Zone Civic Dock — keeps icon + 1-word label crystal clear without crowding top bar */}
-      {!hasRightDrawer && !selected && (
-        <nav
-          aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
-          className="atlas-float animate-dock fixed inset-x-3 bottom-3 z-30 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
+      {/* Mobile & Tablet (< lg) Persistent Labeled Thumb-Zone Civic Dock — always visible for 1-tap switching */}
+      <nav
+        aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
+        className="atlas-float animate-dock fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("finance")}
+          aria-pressed={financeOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
         >
-          <button
-            type="button"
-            onClick={() => toggleRightSheet("finance")}
-            aria-pressed={financeOpen}
-            className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-              financeOpen
-                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-            }`}
-          >
-            <Wallet className="h-4 w-4 shrink-0" />
-            <span className="max-w-full truncate">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
-          </button>
+          <Wallet className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={toggleDisasterMode}
-            aria-pressed={disasterOpen}
-            className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-              disasterOpen
-                ? "bg-amber-700 text-white"
-                : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
-            }`}
-          >
-            <Siren className="h-4 w-4 shrink-0" />
-            <span className="max-w-full truncate">{lang === "ml" ? "ദുരന്തം" : "Recon"}</span>
-          </button>
+        <button
+          type="button"
+          onClick={toggleDisasterMode}
+          aria-pressed={disasterOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            disasterOpen
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+          }`}
+        >
+          <Siren className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ദുരന്തം" : "Recon"}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => toggleRightSheet("sitrep")}
-            aria-pressed={sitrepOpen}
-            className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-              sitrepOpen
-                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            <span className="max-w-full truncate">{lang === "ml" ? "സ്ഥിതി" : "SitRep"}</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("sitrep")}
+          aria-pressed={sitrepOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "സ്ഥിതി" : "SitRep"}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
-            aria-pressed={slabsOpen}
-            className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-              slabsOpen
-                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-            }`}
-          >
-            <FileText className="h-4 w-4 shrink-0" />
-            <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
+          aria-pressed={slabsOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            slabsOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <FileText className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={() => toggleRightSheet("almanac")}
-            aria-pressed={almanacOpen}
-            className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-              almanacOpen
-                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-            }`}
-          >
-            <IndianRupee className="h-4 w-4 shrink-0" />
-            <span className="max-w-full truncate">{lang === "ml" ? "ബജറ്റ്" : "Budget"}</span>
-          </button>
-        </nav>
-      )}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac")}
+          aria-pressed={almanacOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <IndianRupee className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ബജറ്റ്" : "Budget"}</span>
+        </button>
+      </nav>
 
       {/* About Ashareeri, TinkeringDao Labs & Open Prior-Art Sheet */}
       {aboutOpen && (
@@ -2018,7 +2016,7 @@ export function App() {
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2516,7 +2514,7 @@ export function App() {
 
       {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill (hidden on Tactical >=900px where .tactical-hud-bar already integrates these links) */}
       <div
-        className={`atlas-float fixed ${!hasRightDrawer && !selected ? "bottom-[70px] lg:bottom-3" : "bottom-3"} left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 flex h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
+        className={`atlas-float fixed bottom-[70px] lg:bottom-3 left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 ${hasRightDrawer || selected ? "hidden lg:flex" : "flex"} h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
           theme === "tactical" ? "min-[900px]:hidden" : ""
         }`}
       >

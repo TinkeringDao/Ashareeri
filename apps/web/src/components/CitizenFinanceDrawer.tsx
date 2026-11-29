@@ -21,7 +21,7 @@ export function CitizenFinanceDrawer({
   return (
     <aside
       aria-label={isMl ? "പൊതുജന ധനകാര്യവും പലിശ നിരക്കുകളും" : "Citizen Finance, Deposit Safety and Public Rates"}
-      className="atlas-float animate-dock fixed bottom-[48px] min-[900px]:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">

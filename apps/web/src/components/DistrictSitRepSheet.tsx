@@ -495,7 +495,7 @@ export function DistrictSitRepSheet({
   return (
     <aside
       aria-label={isMl ? `${districtMl} ജില്ലാ സ്ഥിതിവിവരം` : `${district} District SitRep`}
-      className="atlas-float animate-dock fixed bottom-3 right-3 top-[60px] z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-3 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header with 14-District Switcher + Shareable Permalink + Printable A4 SitRep */}
       <header className="flex flex-col gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
