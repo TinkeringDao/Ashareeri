@@ -24,7 +24,21 @@ import json
 import os
 import pathlib
 import re
+import sys
 from typing import Any
+
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+from seo_extended_pages import (  # noqa: E402
+    FORM_GUIDES,
+    build_collectors_directory_page,
+    build_dams_directory_page,
+    build_form_page,
+    build_go_directory_page,
+    build_lsgi_ward_pages,
+)
 
 DEFAULT_SITE_URL = "https://ashareeri.tinkeringdao.dev"
 ZENODO_DOI_URL = "https://doi.org/10.5281/zenodo.24615300"
@@ -828,9 +842,10 @@ def render_page_shell(
         <nav class="top-links" aria-label="Primary navigation">
           <a href="/">Live Map</a>
           <a href="/ml/">മലയാളം</a>
-          <a href="/guide/pwd-roads-pothole-warranty-dlp/">PWD Roads &amp; DLP</a>
+          <a href="/forms/kerala-rti-application-form/">RTI &amp; Forms</a>
+          <a href="/directory/kerala-district-collectors/">Collectors</a>
+          <a href="/guide/pwd-roads-pothole-warranty-dlp/">PWD Roads</a>
           <a href="/guide/kerala-budget-tax-rupee/">Budget</a>
-          <a href="/guide/kerala-dams-landslides-disaster/">Dams &amp; Radar</a>
           <a href="/guide/about-ashareeri-open-data/">About</a>
         </nav>
       </div>
@@ -921,12 +936,15 @@ def build_district_page(
     dist: dict[str, Any],
     live: dict[str, Any],
     as_of_date: str,
+    collector_name: str | None = None,
+    lsgi_links: list[tuple[str, str]] | None = None,
 ) -> str:
     slug = dist["slug"]
     name = dist["name"]
     name_ml = dist["name_ml"]
     aliases = ", ".join(dist["aliases"])
     path = f"/kerala/{slug}/"
+    col_kw = f", {collector_name}" if collector_name else ""
     title = f"{name} ({name_ml}) Civic Map — Wards, PWD Roads, KIIFB, Dams & RTI | Ashareeri"
     description = (
         f"Explore {name} ({name_ml}) on Ashareeri: local wards, Panchayats & Corporations, PWD road pothole "
@@ -934,7 +952,7 @@ def build_district_page(
     )
     keywords = (
         f"Ashareeri {name}, {name} civic map, {name_ml} മാപ്പ്, {aliases}, {name} PWD roads DLP, "
-        f"{name} wards panchayat map, {name} District Collector, {name} KIIFB projects, {name} AI cameras, {name} RTI"
+        f"{name} wards panchayat map, {name} District Collector{col_kw}, {name} KIIFB projects, {name} AI cameras, {name} RTI"
     )
 
     kpis = [
@@ -954,7 +972,15 @@ def build_district_page(
     )
 
     lsgi_preview = ""
-    if live["lsgis"]:
+    if lsgi_links:
+        lsgi_pills = "".join(f'<a class="pill" href="{esc(href)}">{esc(lbl)}</a>' for lbl, href in lsgi_links)
+        lsgi_preview = f"""
+      <section class="card">
+        <h2>All Panchayats, Municipalities &amp; Corporations in {esc(name)} ({len(lsgi_links)})</h2>
+        <p>Click any local body below to view its complete delimited ward list (English &amp; Malayalam), 4-tier officer chain, and ₹10 RTI guide:</p>
+        <div class="pill-grid">{lsgi_pills}</div>
+      </section>"""
+    elif live["lsgis"]:
         sample = live["lsgis"][:40]
         more = len(live["lsgis"]) - len(sample)
         lsgi_pills = "".join(f'<span class="pill">{esc(x)}</span>' for x in sample)
@@ -1053,10 +1079,11 @@ def build_district_page(
       <section class="card">
         <h2>Official {esc(name)} District Administration &amp; RTI Routing</h2>
         <ul class="clean">
+          {f'<li><strong>District Collector ({esc(name)}):</strong> {esc(collector_name)}</li>' if collector_name else ''}
           <li><strong>District Collectorate Email (Official Institutional):</strong> <code>{esc(dist["collector_email"])}</code></li>
           <li><strong>Official District Portal:</strong> <a href="{esc(dist["collector_portal"])}" rel="noopener noreferrer">{esc(dist["collector_portal"])}</a></li>
           <li><strong>Also Known As / Key Areas:</strong> {esc(aliases)}</li>
-          <li><strong>RTI Act 2005 Sec. 6(1):</strong> File online at <a href="https://rtiportal.kerala.gov.in/" rel="noopener noreferrer">rtiportal.kerala.gov.in</a> or generate a pre-filled ₹10 RTI draft inside Ashareeri.</li>
+          <li><strong>RTI Act 2005 Sec. 6(1):</strong> <a href="/forms/kerala-rti-application-form/">Copy ₹10 RTI Form (English &amp; Malayalam)</a> or file online at <a href="https://rtiportal.kerala.gov.in/" rel="noopener noreferrer">rtiportal.kerala.gov.in</a>.</li>
         </ul>
       </section>
       {lsgi_preview}
@@ -1352,7 +1379,7 @@ Sitemap: {base}/sitemap.xml
 """
 
 
-def build_sitemap_xml(site_url: str, as_of_date: str) -> str:
+def build_core_sitemap_xml(site_url: str, as_of_date: str) -> str:
     base = site_url.rstrip("/")
     entries: list[str] = []
 
@@ -1382,6 +1409,16 @@ def build_sitemap_xml(site_url: str, as_of_date: str) -> str:
     add_url("/", "daily", "1.0", bilingual)
     add_url("/ml/", "daily", "0.95", bilingual)
 
+    for f in FORM_GUIDES:
+        add_url(f"/forms/{f['slug']}/", "weekly", "0.95")
+
+    for dir_path in (
+        "/directory/kerala-district-collectors/",
+        "/directory/kerala-government-orders/",
+        "/directory/kerala-dams-list/",
+    ):
+        add_url(dir_path, "daily", "0.95")
+
     for d in KERALA_DISTRICTS:
         add_url(f"/kerala/{d['slug']}/", "daily", "0.9")
 
@@ -1400,6 +1437,37 @@ def build_sitemap_xml(site_url: str, as_of_date: str) -> str:
     )
 
 
+def build_lsgi_sitemap_xml(site_url: str, lsgi_paths: list[str], as_of_date: str) -> str:
+    base = site_url.rstrip("/")
+    entries = [
+        f"  <url>\n    <loc>{base}{path}</loc>\n    <lastmod>{as_of_date}</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.8</priority>\n  </url>"
+        for path in lsgi_paths
+    ]
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(entries)
+        + "\n</urlset>\n"
+    )
+
+
+def build_sitemap_index_xml(site_url: str, as_of_date: str, include_lsgi: bool) -> str:
+    base = site_url.rstrip("/")
+    maps = [f"{base}/sitemap-core.xml"]
+    if include_lsgi:
+        maps.append(f"{base}/sitemap-lsgi.xml")
+    items = [
+        f"  <sitemap>\n    <loc>{m}</loc>\n    <lastmod>{as_of_date}</lastmod>\n  </sitemap>"
+        for m in maps
+    ]
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(items)
+        + "\n</sitemapindex>\n"
+    )
+
+
 def build_llms_txt(site_url: str, counts: dict[str, int], as_of_date: str) -> str:
     base = site_url.rstrip("/")
     district_lines = "\n".join(
@@ -1409,6 +1477,10 @@ def build_llms_txt(site_url: str, counts: dict[str, int], as_of_date: str) -> st
     guide_lines = "\n".join(
         f"- [{g['short_title']}]({base}/guide/{g['slug']}/): {g['description']}"
         for g in TOPIC_GUIDES
+    )
+    form_lines = "\n".join(
+        f"- [{f['short_title']}]({base}/forms/{f['slug']}/): {f['description']}"
+        for f in FORM_GUIDES
     )
     return f"""# Ashareeri (അശരീരി)
 
@@ -1430,6 +1502,13 @@ def build_llms_txt(site_url: str, counts: dict[str, int], as_of_date: str) -> st
 - Safety, Disasters & Weather: {fmt_int(counts.get("ai_cameras", 696))} Safe Kerala AI traffic cameras + MVD speed limits, {fmt_int(counts.get("dams", 38))} dams (including Mullaperiyar rule curve), {fmt_int(counts.get("landslides", 213))} GSI Bhusanket landslide risk sites, live IMD Doppler radar & ECMWF/GFS/ICON/METAR weather
 - Mobility & Household Benchmarks: Live ADS-B flights & 5 airports (TRV, COK/CIAL, CCJ, CNN, INS Garuda), {fmt_int(counts.get("maritime_nodes", 31))} ports & Kochi Water Metro jetties, {fmt_int(counts.get("lighthouses", 13))} DGLL lighthouses, {fmt_int(counts.get("ksrtc_hubs", 14))} KSRTC Swift hubs ({fmt_int(counts.get("ksrtc_live_stops", 461))} stops, {fmt_int(counts.get("ksrtc_live_routes", 24836))} routes), daily Kerala 22K gold & Supplyco subsidized grocery rates
 - Privacy & Law: Zero cookies, zero ads, zero login, DPDP Act 2023 & GDPR compliant (institutional `.gov.in` / `.nic.in` records only), printable ₹10 RTI Act 2005 Section 6(1) generator
+
+## Kerala Citizen Forms & Directories
+
+{form_lines}
+- [All 14 Kerala District Collectors (IAS) Directory]({base}/directory/kerala-district-collectors/): Official IAS Collector names, `.nic.in` emails, and NIC portals
+- [Kerala Government Orders (G.O.s) & Helplines Directory]({base}/directory/kerala-government-orders/): Indexed G.O.s, Bills, VACB 1064, Police 112, KSDMA 1070/1077
+- [Complete Directory of 38 Kerala Dams]({base}/directory/kerala-dams-list/): Mullaperiyar + 37 KSEB & Irrigation dams
 
 ## Civic Topic Guides
 
@@ -1520,6 +1599,33 @@ def generate_all(
                 counts[k] = int(v)
 
     district_stats = collect_district_live_stats(data_dir, summary if isinstance(summary, dict) else None)
+    districts_by_slug = {d["slug"]: d for d in KERALA_DISTRICTS}
+
+    collector_names: dict[str, str] = {}
+    if isinstance(summary, dict):
+        for col in (summary.get("civic_indicators") or {}).get("public_servants", {}).get("district_collectors") or []:
+            d_slug = str(col.get("district") or "").strip().lower()
+            cname = str(col.get("collector") or "").strip()
+            if d_slug in districts_by_slug and cname:
+                collector_names[d_slug] = cname
+
+    lsgi_rows = load_json_safe(data_dir / "lsgi-index.json")
+    ward_rows = load_json_safe(data_dir / "wards-index.json")
+    dams_fc = load_json_safe(data_dir / "dams.geojson")
+
+    lsgi_pages: list[tuple[str, str]] = []
+    lsgi_links_by_district: dict[str, list[tuple[str, str]]] = {}
+    if isinstance(lsgi_rows, list) and lsgi_rows:
+        lsgi_pages, lsgi_links_by_district = build_lsgi_ward_pages(
+            site_url=site_url,
+            lsgi_rows=lsgi_rows,
+            ward_rows=ward_rows if isinstance(ward_rows, list) else [],
+            districts_by_slug=districts_by_slug,
+            collector_names=collector_names,
+            as_of_date=as_of_date,
+            render_shell=render_page_shell,
+        )
+
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
 
@@ -1531,7 +1637,11 @@ def generate_all(
         written.append(rel)
 
     write_file("robots.txt", build_robots_txt(site_url))
-    write_file("sitemap.xml", build_sitemap_xml(site_url, as_of_date))
+    write_file("sitemap-core.xml", build_core_sitemap_xml(site_url, as_of_date))
+    if lsgi_pages:
+        lsgi_url_paths = ["/" + rel.replace("index.html", "") for rel, _ in lsgi_pages]
+        write_file("sitemap-lsgi.xml", build_lsgi_sitemap_xml(site_url, lsgi_url_paths, as_of_date))
+    write_file("sitemap.xml", build_sitemap_index_xml(site_url, as_of_date, include_lsgi=bool(lsgi_pages)))
     write_file("llms.txt", build_llms_txt(site_url, counts, as_of_date))
     write_file("llms-full.txt", build_llms_full_txt(site_url, counts, district_stats, civic_slabs, as_of_date))
     write_file(f"{INDEXNOW_PUBLIC_ID}.txt", f"{INDEXNOW_PUBLIC_ID}\n")
@@ -1540,7 +1650,14 @@ def generate_all(
     for dist in KERALA_DISTRICTS:
         write_file(
             f"kerala/{dist['slug']}/index.html",
-            build_district_page(site_url, dist, district_stats[dist["slug"]], as_of_date),
+            build_district_page(
+                site_url,
+                dist,
+                district_stats[dist["slug"]],
+                as_of_date,
+                collector_name=collector_names.get(dist["slug"]),
+                lsgi_links=lsgi_links_by_district.get(dist["slug"]),
+            ),
         )
 
     for guide in TOPIC_GUIDES:
@@ -1549,10 +1666,55 @@ def generate_all(
             build_guide_page(site_url, guide, as_of_date),
         )
 
+    for form in FORM_GUIDES:
+        write_file(
+            f"forms/{form['slug']}/index.html",
+            build_form_page(
+                site_url=site_url,
+                form=form,
+                as_of_date=as_of_date,
+                districts=KERALA_DISTRICTS,
+                render_shell=render_page_shell,
+            ),
+        )
+
+    write_file(
+        "directory/kerala-district-collectors/index.html",
+        build_collectors_directory_page(
+            site_url=site_url,
+            districts=KERALA_DISTRICTS,
+            collector_names=collector_names,
+            as_of_date=as_of_date,
+            render_shell=render_page_shell,
+        ),
+    )
+    write_file(
+        "directory/kerala-government-orders/index.html",
+        build_go_directory_page(
+            site_url=site_url,
+            civic_slabs=civic_slabs if isinstance(civic_slabs, dict) else None,
+            as_of_date=as_of_date,
+            render_shell=render_page_shell,
+        ),
+    )
+    write_file(
+        "directory/kerala-dams-list/index.html",
+        build_dams_directory_page(
+            site_url=site_url,
+            dams_fc=dams_fc if isinstance(dams_fc, dict) else None,
+            as_of_date=as_of_date,
+            render_shell=render_page_shell,
+        ),
+    )
+
+    for rel, html_content in lsgi_pages:
+        write_file(rel, html_content)
+
     return {
         "site_url": site_url,
         "as_of_date": as_of_date,
         "files_written": len(written),
+        "lsgi_pages": len(lsgi_pages),
         "paths": written,
     }
 

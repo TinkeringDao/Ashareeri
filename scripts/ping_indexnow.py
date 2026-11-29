@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 
 from generate_seo_pages import DEFAULT_SITE_URL, INDEXNOW_PUBLIC_ID, KERALA_DISTRICTS, TOPIC_GUIDES
+from seo_extended_pages import FORM_GUIDES
 
 
 def build_indexnow_payload(site_url: str) -> dict[str, object]:
@@ -26,6 +27,10 @@ def build_indexnow_payload(site_url: str) -> dict[str, object]:
     urls = [
         f"{base}/",
         f"{base}/ml/",
+        *[f"{base}/forms/{f['slug']}/" for f in FORM_GUIDES],
+        f"{base}/directory/kerala-district-collectors/",
+        f"{base}/directory/kerala-government-orders/",
+        f"{base}/directory/kerala-dams-list/",
         *[f"{base}/kerala/{d['slug']}/" for d in KERALA_DISTRICTS],
         *[f"{base}/guide/{g['slug']}/" for g in TOPIC_GUIDES],
         f"{base}/llms.txt",

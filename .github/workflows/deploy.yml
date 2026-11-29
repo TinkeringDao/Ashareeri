@@ -150,13 +150,24 @@ jobs:
         run: |
           set -euo pipefail
           sleep 5
-          curl -fsSL "${SITE_URL}/" | grep -q "Ashareeri"
-          curl -fsSL "${SITE_URL}/robots.txt" | grep -q "Sitemap:"
-          curl -fsSL "${SITE_URL}/sitemap.xml" | grep -q "/kerala/ernakulam/"
-          curl -fsSL "${SITE_URL}/llms.txt" | grep -q "Ashareeri"
-          curl -fsSL "${SITE_URL}/ml/" | grep -q "അശരീരി"
-          curl -fsSL "${SITE_URL}/kerala/ernakulam/" | grep -q "Ernakulam"
-          curl -fsSL "${SITE_URL}/guide/pwd-roads-pothole-warranty-dlp/" | grep -q "Defect Liability Period"
+          check_body() {
+            local url="$1"
+            local needle="$2"
+            local body
+            body="$(curl -fsSL "$url")"
+            grep -q "$needle" <<<"$body"
+          }
+          check_body "${SITE_URL}/" "Ashareeri"
+          check_body "${SITE_URL}/robots.txt" "Sitemap:"
+          check_body "${SITE_URL}/sitemap.xml" "sitemap-core.xml"
+          check_body "${SITE_URL}/sitemap-core.xml" "/forms/kerala-rti-application-form/"
+          check_body "${SITE_URL}/sitemap-lsgi.xml" "/lsgi/"
+          check_body "${SITE_URL}/llms.txt" "Ashareeri"
+          check_body "${SITE_URL}/ml/" "അശരീരി"
+          check_body "${SITE_URL}/forms/kerala-rti-application-form/" "RTI Act"
+          check_body "${SITE_URL}/directory/kerala-district-collectors/" "District Collector"
+          check_body "${SITE_URL}/kerala/ernakulam/" "Ernakulam"
+          check_body "${SITE_URL}/guide/pwd-roads-pothole-warranty-dlp/" "Defect Liability Period"
           curl -fsSL "${SITE_URL}/data/state-summary.json" | jq -e '.counts.wards_indexed >= 15000 and .counts.lsgi_polygons >= 900' >/dev/null
           curl -fsSL "${SITE_URL}/api/kerala-weather" | jq -e '.available == true and (.districts | length) == 14' >/dev/null
           python3 scripts/ping_indexnow.py --site-url "${SITE_URL}" || true
