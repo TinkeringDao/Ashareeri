@@ -4,7 +4,9 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import {
   computeDistrictWeatherConsensus,
+  handleImdRadarRequest,
   handleKeralaPwdRequest,
+  handleSkycamRequest,
   scrubNullableField,
   type OpenMeteoModelSample,
 } from "../../packages/compliance/src/index";
@@ -551,39 +553,17 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // 0d-3. Pinned Live IMD Kerala Doppler Weather Radar Image Proxy (Kochi & Thiruvananthapuram DWR)
-        if (url.startsWith("/api/imd-radar")) {
+        // 0d-3. Pinned Live IMD Doppler Radar & Satellite Skycam Proxies (shared @ashareeri/compliance deep module)
+        if (url.startsWith("/api/imd-radar") || url.startsWith("/api/skycam")) {
           const parsed = new URL(url, "http://127.0.0.1");
-          const station = parsed.searchParams.get("station") === "koc" ? "koc" : "tvm";
-          const product = parsed.searchParams.get("product") === "caz" ? "caz" : "sri";
-          const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
-          try {
-            const resp = await fetch(upstream, {
-              headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
-              redirect: "manual",
-              signal: AbortSignal.timeout(8000),
-            });
-            if (!resp.ok) {
-              res.statusCode = 502;
-              res.end();
-              return;
-            }
-            const buf = Buffer.from(await resp.arrayBuffer());
-            if (buf.byteLength > 2 * 1024 * 1024) {
-              res.statusCode = 502;
-              res.end();
-              return;
-            }
-            res.statusCode = 200;
-            res.setHeader("Content-Type", "image/gif");
-            res.setHeader("Cache-Control", "public, max-age=300");
-            res.end(buf);
-            return;
-          } catch {
-            res.statusCode = 504;
-            res.end();
-            return;
-          }
+          const proxyRes = parsed.pathname === "/api/skycam"
+            ? await handleSkycamRequest(parsed.searchParams)
+            : await handleImdRadarRequest(parsed.searchParams);
+          res.statusCode = proxyRes.status;
+          proxyRes.headers.forEach((v, k) => res.setHeader(k, v));
+          const buf = Buffer.from(await proxyRes.arrayBuffer());
+          res.end(buf);
+          return;
         }
 
         // 0e. WorldView / God's Eye Live Kerala & Arabian Sea ADS-B Aircraft Feed (adsb.lol primary + OpenSky fallback, zero API key)

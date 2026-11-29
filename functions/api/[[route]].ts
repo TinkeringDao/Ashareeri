@@ -4,7 +4,12 @@ import {
   buildEdgeCacheHeaders,
   computeDistrictWeatherConsensus,
   fetchPinnedUpstream,
+  handleImdRadarRequest,
   handleKeralaPwdRequest,
+  handleSkycamRequest,
+  normalizeImdRadarProduct,
+  normalizeImdRadarStation,
+  normalizeSkycamFeed,
   sanitizeClientTelemetryBatch,
   sanitizeCspViolationReport,
   scrubNullableField,
@@ -59,6 +64,7 @@ const KNOWN_API_ROUTES = new Set([
   "/api/radar",
   "/api/kerala-weather",
   "/api/imd-radar",
+  "/api/skycam",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",
@@ -97,8 +103,10 @@ export function buildCanonicalCacheKey(rawUrl: URL): Request {
       canon.searchParams.set("lon", lon.toFixed(3));
     }
   } else if (pathname === "/api/imd-radar") {
-    canon.searchParams.set("station", searchParams.get("station") === "koc" ? "koc" : "tvm");
-    canon.searchParams.set("product", searchParams.get("product") === "caz" ? "caz" : "sri");
+    canon.searchParams.set("station", normalizeImdRadarStation(searchParams.get("station")));
+    canon.searchParams.set("product", normalizeImdRadarProduct(searchParams.get("product")));
+  } else if (pathname === "/api/skycam") {
+    canon.searchParams.set("feed", normalizeSkycamFeed(searchParams.get("feed")));
   } else if (pathname === "/api/flight-route") {
     const cs = (searchParams.get("callsign") ?? "")
       .trim()
@@ -119,7 +127,6 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
   "marine-api.open-meteo.com",
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
-const PINNED_IMD_RADAR_HOSTS = new Set(["mausam.imd.gov.in"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
@@ -705,31 +712,11 @@ async function handleKeralaWeather(): Promise<Response> {
 }
 
 async function handleImdRadar(url: URL): Promise<Response> {
-  const station = url.searchParams.get("station") === "koc" ? "koc" : "tvm";
-  const product = url.searchParams.get("product") === "caz" ? "caz" : "sri";
-  const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
-  try {
-    const res = await fetchPinnedUpstream(upstream, {
-      allowedHosts: PINNED_IMD_RADAR_HOSTS,
-      timeoutMs: 8000,
-      forbidHtmlContentType: true,
-    });
-    if (!res.ok || res.bytes.byteLength === 0) {
-      return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
-    }
-    const copy = new Uint8Array(res.bytes.byteLength);
-    copy.set(res.bytes);
-    return new Response(copy.buffer, {
-      status: 200,
-      headers: {
-        "Content-Type": "image/gif",
-        "X-Content-Type-Options": "nosniff",
-        ...buildEdgeCacheHeaders(200, 300),
-      },
-    });
-  } catch {
-    return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
-  }
+  return handleImdRadarRequest(url.searchParams);
+}
+
+async function handleSkycam(url: URL): Promise<Response> {
+  return handleSkycamRequest(url.searchParams);
 }
 
 async function handleFlightRoute(url: URL): Promise<Response> {
@@ -1023,6 +1010,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/radar") response = await handleRadar();
   else if (pathname === "/api/kerala-weather") response = await handleKeralaWeather();
   else if (pathname === "/api/imd-radar") response = await handleImdRadar(url);
+  else if (pathname === "/api/skycam") response = await handleSkycam(url);
   else if (pathname === "/api/flights") response = await handleFlights();
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
   else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);

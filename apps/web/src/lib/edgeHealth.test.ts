@@ -25,6 +25,107 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       new URL("https://ashareeri.tinkeringdao.dev/api/geocode?q=%20Cochin%20Medical%20&utm=xyz"),
     );
     expect(g1.url).toBe("https://ashareeri.tinkeringdao.dev/api/geocode?q=cochin+medical");
+
+    expect(classifyApiRouteBucket("/api/skycam")).toBe("/api/skycam");
+    const r1 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=KOC&product=ppi&cb=1"),
+    );
+    expect(r1.url).toBe("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=koc&product=ppi");
+    const rFallback = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=tvm&product=evil"),
+    );
+    expect(rFallback.url).toBe("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=tvm&product=sri");
+
+    const s1 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_convection&cb=99"),
+    );
+    expect(s1.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_convection");
+    const sAlias = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=ctbt"),
+    );
+    expect(sAlias.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=insat_ctbt");
+    const sFallback = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=constructor"),
+    );
+    expect(sFallback.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_eview");
+  });
+
+  it("proxies all 5 IMD Doppler products and pinned EUMETSAT/INSAT Skycam feeds while rejecting HTML masquerades", async () => {
+    const requestedUrls: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      if (url.includes("eu.i.posthog.com")) {
+        return new Response(JSON.stringify({ status: 1 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("3Dasiasec_ir1.jpg")) {
+        return new Response("<svg></svg>", {
+          status: 200,
+          headers: { "Content-Type": "image/svg+xml" },
+        });
+      }
+      if (url.includes("3Dasiasec_vis.jpg")) {
+        return new Response("<html>Soft Maintenance Error</html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      }
+      const ct = url.endsWith(".gif")
+        ? "image/gif"
+        : url.endsWith(".jpg")
+          ? "image/jpeg"
+          : "image/png";
+      return new Response(new Uint8Array([137, 80, 78, 71]), {
+        status: 200,
+        headers: { "Content-Type": ct },
+      });
+    }) as typeof fetch;
+
+    try {
+      const radarRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=koc&product=vp2"),
+        env: {},
+      });
+      expect(radarRes.status).toBe(200);
+      expect(radarRes.headers.get("Content-Type")).toBe("image/gif");
+      expect(radarRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(requestedUrls).toContain("https://mausam.imd.gov.in/Radar/vp2_koc.gif");
+
+      const eumetsatRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_eview"),
+        env: {},
+      });
+      expect(eumetsatRes.status).toBe(200);
+      expect(eumetsatRes.headers.get("Content-Type")).toBe("image/png");
+      expect(eumetsatRes.headers.get("Cache-Control")).toContain("s-maxage=300");
+      expect(requestedUrls.some((u) => u.startsWith("https://view.eumetsat.int/geoserver/ows?"))).toBe(true);
+
+      const insatRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/skycam?feed=insat_ctbt"),
+        env: {},
+      });
+      expect(insatRes.status).toBe(200);
+      expect(insatRes.headers.get("Content-Type")).toBe("image/jpeg");
+      expect(requestedUrls).toContain("https://mausam.imd.gov.in/Satellite/3Dasiasec_ctbt.jpg");
+
+      const htmlMasqueradeRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/skycam?feed=insat_vis"),
+        env: { POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
+      });
+      expect(htmlMasqueradeRes.status).toBe(502);
+
+      const svgMasqueradeRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/skycam?feed=ir1"),
+        env: {},
+      });
+      expect(svgMasqueradeRes.status).toBe(502);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 
   it("serves /api/health with dataset freshness, no-store caching, Server-Timing, and zero-PII structured logs", async () => {
