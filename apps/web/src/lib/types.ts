@@ -481,6 +481,23 @@ export interface LiveMarineTelemetry {
   currentDirectionDeg?: number | null;
 }
 
+export interface PoiPhotoSeedEntry {
+  image_url: string;
+  page_url: string;
+  author: string;
+  license: string;
+  source: "wikimedia" | "panoramax";
+}
+
+export interface PoiPhotoApiResponse {
+  available: boolean;
+  source?: "wikimedia" | "panoramax";
+  imageUrl?: string;
+  pageUrl?: string;
+  author?: string;
+  license?: string;
+}
+
 export type SelectedEntity =
   | {
       kind: "weather";

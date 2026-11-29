@@ -32,6 +32,13 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
     expect(g1.url).toBe("https://ashareeri.tinkeringdao.dev/api/geocode?q=cochin+medical");
 
     expect(classifyApiRouteBucket("/api/skycam")).toBe("/api/skycam");
+    expect(classifyApiRouteBucket("/api/poi-photo")).toBe("/api/poi-photo");
+    const p1 = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/poi-photo?qid=q161360&title=%20Kochi%20&lat=9.931234&lon=76.267345&cb=99"),
+    );
+    expect(p1.url).toBe(
+      "https://ashareeri.tinkeringdao.dev/api/poi-photo?qid=Q161360&title=kochi&lat=9.9312&lon=76.2673",
+    );
     const r1 = buildCanonicalCacheKey(
       new URL("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=KOC&product=ppi&cb=1"),
     );
@@ -128,6 +135,80 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
         env: {},
       });
       expect(svgMasqueradeRes.status).toBe(502);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("resolves 30-day cached zero-storage /api/poi-photo metadata with CC license check and PII scrubbing", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith("https://panoramax.openstreetmap.fr/api/search")) {
+        return new Response(JSON.stringify({ features: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.startsWith("https://www.wikidata.org/w/api.php")) {
+        return new Response(
+          JSON.stringify({
+            entities: {
+              Q161360: {
+                claims: {
+                  P18: [{ mainsnak: { datavalue: { value: "Kochi_Marine_Drive_2025.jpg" } } }],
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.startsWith("https://commons.wikimedia.org/w/api.php")) {
+        return new Response(
+          JSON.stringify({
+            query: {
+              pages: {
+                "101": {
+                  imageinfo: [
+                    {
+                      thumburl:
+                        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Kochi_Marine_Drive_2025.jpg/640px-Kochi_Marine_Drive_2025.jpg?utm_source=commons",
+                      descriptionurl: "https://commons.wikimedia.org/wiki/File:Kochi_Marine_Drive_2025.jpg",
+                      extmetadata: {
+                        Artist: { value: '<a href="https://commons.wikimedia.org">Anil (+91 9847012345)</a>' },
+                        LicenseShortName: { value: "CC BY-SA 4.0" },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const res = await onRequest({
+        request: new Request(
+          "https://ashareeri.tinkeringdao.dev/api/poi-photo?qid=Q161360&title=Kochi&lat=9.9816&lon=76.2999",
+        ),
+        env: {},
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toContain("s-maxage=2592000");
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.available).toBe(true);
+      expect(body.source).toBe("wikimedia");
+      expect(body.license).toBe("CC BY-SA 4.0");
+      expect(String(body.imageUrl)).toBe(
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Kochi_Marine_Drive_2025.jpg/640px-Kochi_Marine_Drive_2025.jpg",
+      );
+      expect(String(body.author)).not.toContain("9847012345");
+      expect(String(body.author)).not.toContain("<a");
     } finally {
       globalThis.fetch = origFetch;
     }

@@ -36,6 +36,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AccountabilityTree } from "./AccountabilityTree";
+import { fetchCivicJson } from "../lib/civicCache";
 import { diagnostics } from "../lib/telemetry";
 import {
   buildRtiRoute,
@@ -63,6 +64,8 @@ import type {
   Language,
   LiveMarineTelemetry,
   LiveTelemetry,
+  PoiPhotoApiResponse,
+  PoiPhotoSeedEntry,
   PwdDlpDetails,
   SelectedEntity,
   StateSummary,
@@ -188,6 +191,160 @@ const SATELLITE_SKYCAM_FEEDS: ReadonlyArray<{
     sourceUrl: "https://mausam.imd.gov.in/imd_latest/contents/satellite.php",
   },
 ];
+
+function computeEsriAerialTileUrl(lat: number, lon: number, zoom = 17): string {
+  const n = 2 ** zoom;
+  const clampedLat = Math.max(-85.0511, Math.min(85.0511, lat));
+  const latRad = (clampedLat * Math.PI) / 180;
+  const x = Math.min(n - 1, Math.max(0, Math.floor(((lon + 180) / 360) * n)));
+  const y = Math.min(
+    n - 1,
+    Math.max(0, Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n)),
+  );
+  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`;
+}
+
+interface ResolvedPoiPhoto {
+  imageUrl: string;
+  pageUrl: string;
+  author: string;
+  license: string;
+  source: "wikimedia" | "panoramax" | "aerial";
+}
+
+function PoiPhotoBanner({
+  entity,
+  title,
+  isMl,
+}: {
+  entity: SelectedEntity;
+  title: string;
+  isMl: boolean;
+}) {
+  const [photo, setPhoto] = useState<ResolvedPoiPhoto | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const entityId = entity.kind === "pwd-road" ? entity.sectionId : entity.id;
+  const qid = entity.kind === "lsgi" ? entity.wikidata : "";
+  const lat = entity.lat;
+  const lon = entity.lon;
+
+  useEffect(() => {
+    const ac = new AbortController();
+    setImgFailed(false);
+    setPhoto(null);
+
+    const aerialFallback: ResolvedPoiPhoto = {
+      imageUrl: computeEsriAerialTileUrl(lat, lon, 17),
+      pageUrl: `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=17/${lat.toFixed(5)}/${lon.toFixed(5)}`,
+      author: "Esri World Imagery",
+      license: "z17 Aerial",
+      source: "aerial",
+    };
+
+    fetchCivicJson<Record<string, PoiPhotoSeedEntry>>("/data/poi-photos.json", {})
+      .then((seedMap) => {
+        if (ac.signal.aborted) return;
+        const seeded = seedMap[entityId];
+        if (seeded?.image_url) {
+          setPhoto({
+            imageUrl: seeded.image_url,
+            pageUrl: seeded.page_url,
+            author: seeded.author,
+            license: seeded.license,
+            source: seeded.source,
+          });
+          return;
+        }
+        const qs = new URLSearchParams({
+          lat: lat.toFixed(4),
+          lon: lon.toFixed(4),
+        });
+        if (qid) qs.set("qid", qid);
+        if (title) qs.set("title", title.slice(0, 90));
+        return fetch(`/api/poi-photo?${qs.toString()}`, { signal: ac.signal })
+          .then((r): Promise<PoiPhotoApiResponse> =>
+            r.ok ? (r.json() as Promise<PoiPhotoApiResponse>) : Promise.resolve({ available: false }),
+          )
+          .then((res) => {
+            if (ac.signal.aborted) return;
+            if (res.available && res.imageUrl && res.source) {
+              setPhoto({
+                imageUrl: res.imageUrl,
+                pageUrl: res.pageUrl ?? "https://commons.wikimedia.org/",
+                author: res.author ?? "Open Contributor",
+                license: res.license ?? "CC BY-SA",
+                source: res.source,
+              });
+            } else {
+              setPhoto(aerialFallback);
+            }
+          });
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) {
+          setPhoto(aerialFallback);
+        }
+      });
+
+    return () => ac.abort();
+  }, [entityId, qid, title, lat, lon]);
+
+  if (!photo || imgFailed) return null;
+
+  return (
+    <section className="px-4 py-3">
+      <div className="overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60">
+        <div className="relative h-[148px] w-full overflow-hidden bg-[var(--bg-surface)]">
+          <img
+            key={photo.imageUrl}
+            src={photo.imageUrl}
+            alt={title}
+            loading="lazy"
+            onError={() => {
+              if (photo.source !== "aerial") {
+                setPhoto({
+                  imageUrl: computeEsriAerialTileUrl(lat, lon, 17),
+                  pageUrl: `https://www.openstreetmap.org/?mlat=${lat.toFixed(5)}&mlon=${lon.toFixed(5)}#map=17/${lat.toFixed(5)}/${lon.toFixed(5)}`,
+                  author: "Esri World Imagery",
+                  license: "z17 Aerial",
+                  source: "aerial",
+                });
+              } else {
+                setImgFailed(true);
+              }
+            }}
+            className="h-full w-full object-cover"
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] px-2.5 py-1.5 text-[11px] text-[var(--ink-muted)]">
+          <span className="truncate">
+            {photo.source === "aerial"
+              ? isMl
+                ? "ഉപഗ്രഹ ദൃശ്യം (z17) · Esri World Imagery"
+                : "Overhead Satellite Context (z17) · Esri"
+              : `${photo.author} · ${photo.license}`}
+          </span>
+          <a
+            href={photo.pageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>
+              {photo.source === "panoramax"
+                ? "Panoramax"
+                : photo.source === "aerial"
+                  ? "OSM"
+                  : "Commons"}
+            </span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function WeatherSkycamDeck({ lat, isMl }: { lat: number; isMl: boolean }) {
   const [skycamMode, setSkycamMode] = useState<"radar" | "satellite">("radar");
@@ -858,6 +1015,11 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
 
       {/* Scrollable Editorial Body */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)]">
+        {/* 0. ZERO-STORAGE ATTRIBUTED POI PHOTO OR AERIAL CONTEXT (Wikimedia / Panoramax / z17 Satellite) */}
+        {entity.kind !== "weather" && entity.kind !== "aircraft" && (
+          <PoiPhotoBanner entity={entity} title={title} isMl={isMl} />
+        )}
+
         {/* 1. PLAIN-LANGUAGE EDITORIAL LEAD */}
         <section className="px-4 py-3.5">
           <div className="border-l-2 border-[var(--accent-primary)] pl-3 space-y-2">
