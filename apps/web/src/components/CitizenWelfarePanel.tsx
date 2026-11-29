@@ -3,6 +3,7 @@ import type { Language } from "../lib/types";
 
 interface CitizenWelfarePanelProps {
   lang: Language;
+  asOfDate?: string;
 }
 
 const HEALTH_LINKS = [
@@ -56,11 +57,17 @@ const WELFARE_LINKS = [
   },
 ];
 
-export function CitizenWelfarePanel({ lang }: CitizenWelfarePanelProps) {
+export function CitizenWelfarePanel({ lang, asOfDate }: CitizenWelfarePanelProps) {
   const isMl = lang === "ml";
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-1.5 text-[11px] font-mono text-[var(--ink-muted)]">
+        <span>
+          {isMl ? "സ്രോതസ്സ്: SHA കേരള · eHealth · LSGD സേവന · തൊഴിൽ വകുപ്പ്" : "Sources: SHA Kerala · eHealth · LSGD Sevana · Labour Dept"}
+        </span>
+        <span>{asOfDate ? (isMl ? `പരിശോധിച്ചത്: ${asOfDate}` : `Verified: ${asOfDate}`) : "FY 2026–27"}</span>
+      </div>
       {/* 1. Public Healthcare, KASP (Karunya ₹5L) & eHealth OP Booking */}
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">

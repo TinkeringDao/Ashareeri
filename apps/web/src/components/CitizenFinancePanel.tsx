@@ -3,6 +3,7 @@ import type { Language } from "../lib/types";
 
 interface CitizenFinancePanelProps {
   lang: Language;
+  asOfDate?: string;
 }
 
 interface SafeRateBar {
@@ -122,11 +123,17 @@ const OFFICIAL_FINANCE_LINKS = [
   },
 ];
 
-export function CitizenFinancePanel({ lang }: CitizenFinancePanelProps) {
+export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps) {
   const isMl = lang === "ml";
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-1.5 text-[11px] font-mono text-[var(--ink-muted)]">
+        <span>
+          {isMl ? "സ്രോതസ്സ്: RBI · GoI DEA · കേരള ട്രഷറി · KSFE · IGR" : "Sources: RBI · GoI DEA · Kerala Treasury · KSFE · IGR"}
+        </span>
+        <span>{asOfDate ? (isMl ? `പരിശോധിച്ചത്: ${asOfDate}` : `Verified: ${asOfDate}`) : "FY 2026–27"}</span>
+      </div>
       {/* 1. Layman 3-Colour Deposit Safety Ladder */}
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">

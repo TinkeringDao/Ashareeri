@@ -283,7 +283,7 @@ export function CivicAlmanac({
 
             {budgetView === "citizen" && (
               <div className="px-4 py-3.5">
-                <CitizenFinancePanel lang={lang} />
+                <CitizenFinancePanel lang={lang} asOfDate={summary?.as_of_date} />
               </div>
             )}
 
@@ -454,6 +454,7 @@ export function CivicAlmanac({
           <>
             {(() => {
               const pipe = summary?.pipeline_status;
+              const portals = summary?.portal_uptime ?? [];
               const freshness = evaluatePipelineFreshness(
                 summary?.retrieved_at,
                 pipe?.max_healthy_age_hours ?? 9,
@@ -579,6 +580,60 @@ export function CivicAlmanac({
                         })}
                       </div>
                     </details>
+                  )}
+
+                  {portals.length > 0 && (
+                    <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
+                          {isMl ? "കേരള സർക്കാർ പോർട്ടൽ പ്രവർത്തനനില" : "Live Kerala Citizen Portal Uptime"}
+                        </span>
+                        <span className="text-[11px] font-mono text-[var(--ink-muted)]">
+                          {portals.filter((p) => p.status !== "down").length}/{portals.length} {isMl ? "സജീവം" : "reachable"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {portals.map((p) => {
+                          const dotCls =
+                            p.status === "up"
+                              ? "bg-[#16a34a]"
+                              : p.status === "slow"
+                                ? "bg-[#d97706]"
+                                : "bg-[#dc2626]";
+                          const statusTxt =
+                            p.status === "up"
+                              ? isMl
+                                ? "സജീവം"
+                                : "Up"
+                              : p.status === "slow"
+                                ? isMl
+                                  ? "മന്ദഗതി"
+                                  : "Slow"
+                                : isMl
+                                  ? "ലഭ്യമല്ല"
+                                  : "Down";
+                          return (
+                            <a
+                              key={p.id}
+                              href={p.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex items-center justify-between gap-1.5 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2 py-1.5 text-[11.5px] no-underline hover:border-[var(--accent-primary)]"
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <span className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`} aria-hidden="true" />
+                                <span className="truncate font-medium text-[var(--ink-primary)]">
+                                  {isMl ? p.label_ml : p.label}
+                                </span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                                {statusTxt}
+                              </span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -893,7 +948,7 @@ export function CivicAlmanac({
 
             {civicView === "welfare" && (
               <div className="px-4 py-3.5">
-                <CitizenWelfarePanel lang={lang} />
+                <CitizenWelfarePanel lang={lang} asOfDate={summary?.as_of_date} />
               </div>
             )}
 

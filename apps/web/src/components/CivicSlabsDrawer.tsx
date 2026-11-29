@@ -1,4 +1,5 @@
 import { ArrowUpRight, FileText, Globe2, Scale, Shield, X } from "lucide-react";
+import { formatLastRefreshed } from "../lib/keralaCalendar";
 import type { CivicBarMetric, CivicSlabTab, CivicSlabsPayload, Language } from "../lib/types";
 
 interface CivicSlabsDrawerProps {
@@ -45,6 +46,7 @@ export function CivicSlabsDrawer({
 }: CivicSlabsDrawerProps) {
   if (!open || !data) return null;
   const isMl = lang === "ml";
+  const syncedLabel = formatLastRefreshed(data.updated_at, lang);
 
   const tabs: Array<{ id: CivicSlabTab; labelEn: string; labelMl: string; icon: typeof FileText }> = [
     { id: "policies", labelEn: "Policies & G.O.s", labelMl: "ഉത്തരവുകൾ", icon: FileText },
@@ -67,6 +69,9 @@ export function CivicSlabsDrawer({
             <h2 className="mt-0.5 mb-0 text-[16px] font-semibold text-[var(--ink-primary)]">
               {isMl ? "കേരള പൊതുനയ & കണക്ക് പട്ടികകൾ" : "Kerala Policy, Safety & Audit Slabs"}
             </h2>
+            <div className="mt-0.5 text-[11px] font-mono text-[var(--ink-muted)]">
+              {isMl ? `പുതുക്കിയത്: ${syncedLabel}` : `Auto-synced: ${syncedLabel}`}
+            </div>
           </div>
           <button
             type="button"
@@ -150,8 +155,13 @@ export function CivicSlabsDrawer({
         {tab === "migration" && (
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="text-[11px] font-semibold text-[var(--accent-primary)]">
-                {isMl && data.migration_kms.authority_ml ? data.migration_kms.authority_ml : data.migration_kms.authority}
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                <span className="font-semibold text-[var(--accent-primary)]">
+                  {isMl && data.migration_kms.authority_ml ? data.migration_kms.authority_ml : data.migration_kms.authority}
+                </span>
+                <span className="font-mono text-[var(--ink-muted)]">
+                  {isMl ? `രേഖ: KMS 2023 · ${syncedLabel}` : `Edition: KMS 2023 · Synced ${syncedLabel}`}
+                </span>
               </div>
               <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--ink-primary)]">
                 {isMl ? data.migration_kms.summary_ml : data.migration_kms.summary_en}
@@ -177,11 +187,14 @@ export function CivicSlabsDrawer({
         {tab === "police" && (
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
-                <span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--accent-primary)]">
                   {isMl && data.police_safety_scrb.authority_ml
                     ? data.police_safety_scrb.authority_ml
                     : data.police_safety_scrb.authority}
+                </span>
+                <span className="font-mono text-[var(--ink-muted)]">
+                  {isMl ? `പുതുക്കിയത്: ${syncedLabel}` : `Synced: ${syncedLabel}`}
                 </span>
               </div>
               <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
@@ -213,11 +226,20 @@ export function CivicSlabsDrawer({
         {tab === "vigilance" && (
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
-                <span>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--accent-primary)]">
                   {isMl && data.vigilance_audit_cag.authority_ml
                     ? data.vigilance_audit_cag.authority_ml
                     : data.vigilance_audit_cag.authority}
+                </span>
+                <span className="font-mono text-[var(--ink-muted)]">
+                  {data.vigilance_audit_cag.vacb_live
+                    ? isMl
+                      ? `VACB ലൈവ് · ${syncedLabel}`
+                      : `VACB Live · ${syncedLabel}`
+                    : isMl
+                      ? `പുതുക്കിയത്: ${syncedLabel}`
+                      : `Synced: ${syncedLabel}`}
                 </span>
               </div>
               <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
