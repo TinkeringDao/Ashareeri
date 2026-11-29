@@ -447,7 +447,7 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
         ],
         "sources": [
             ("Kerala Official RTI Portal", "https://rtiportal.kerala.gov.in/"),
-            ("Kerala State Information Commission", "https://keralasic.gov.in/"),
+            ("K-SMART RTI Online Portal", "https://ksmart.lsgkerala.gov.in/ui/web-portal/services/service-details/rti"),
             ("Akshaya e-Centres Kerala", "https://akshaya.kerala.gov.in/"),
             ("VACB Kerala Vigilance", "https://vigilance.kerala.gov.in/"),
         ],
