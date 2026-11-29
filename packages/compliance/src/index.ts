@@ -1668,7 +1668,7 @@ const SAFE_COUNTRY_CODE_RE = /^[A-Z]{2}$/;
 const SAFE_EDGE_COLO_RE = /^[A-Z]{3,4}$/;
 const SAFE_RELEASE_VERSION_RE = /^[A-Za-z0-9._-]{1,40}$/;
 const CLOSED_RESOURCE_BUCKET_PATTERN =
-  "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
+  "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|skycam|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
 const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`);
 const SAFE_BREADCRUMB_STEP_RE = new RegExp(
   `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
@@ -1685,6 +1685,7 @@ const ALLOWED_EDGE_API_BUCKETS = new Set([
   "/api/radar",
   "/api/kerala-weather",
   "/api/imd-radar",
+  "/api/skycam",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",

@@ -551,11 +551,12 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // 0d-3. Pinned Live IMD Kerala Doppler Weather Radar Image Proxy (Kochi & Thiruvananthapuram DWR)
+        // 0d-3. Pinned Live IMD Kerala Doppler Weather Radar Image Proxy (Kochi & Thiruvananthapuram DWR, all 5 products)
         if (url.startsWith("/api/imd-radar")) {
           const parsed = new URL(url, "http://127.0.0.1");
           const station = parsed.searchParams.get("station") === "koc" ? "koc" : "tvm";
-          const product = parsed.searchParams.get("product") === "caz" ? "caz" : "sri";
+          const rawProduct = (parsed.searchParams.get("product") ?? "").trim().toLowerCase();
+          const product = ["sri", "caz", "ppi", "pac", "vp2"].includes(rawProduct) ? rawProduct : "sri";
           const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
           try {
             const resp = await fetch(upstream, {
@@ -563,19 +564,79 @@ function keralaPwdProxyPlugin(): Plugin {
               redirect: "manual",
               signal: AbortSignal.timeout(8000),
             });
-            if (!resp.ok) {
+            const ct = resp.headers.get("content-type") ?? "";
+            if (!resp.ok || (ct && !ct.toLowerCase().startsWith("image/"))) {
               res.statusCode = 502;
               res.end();
               return;
             }
             const buf = Buffer.from(await resp.arrayBuffer());
-            if (buf.byteLength > 2 * 1024 * 1024) {
+            if (buf.byteLength === 0 || buf.byteLength > 2 * 1024 * 1024) {
               res.statusCode = 502;
               res.end();
               return;
             }
             res.statusCode = 200;
             res.setHeader("Content-Type", "image/gif");
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Cache-Control", "public, max-age=300");
+            res.end(buf);
+            return;
+          } catch {
+            res.statusCode = 504;
+            res.end();
+            return;
+          }
+        }
+
+        // 0d-4. Pinned Live Satellite Skycam Proxy (EUMETSAT Meteosat-9 IODC + IMD INSAT-3DR)
+        if (url.startsWith("/api/skycam")) {
+          const parsed = new URL(url, "http://127.0.0.1");
+          const skycamFeeds: Record<string, { url: string; contentType: string }> = {
+            eumetsat_eview: {
+              url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_eview&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+              contentType: "image/png",
+            },
+            eumetsat_convection: {
+              url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_convection&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+              contentType: "image/png",
+            },
+            insat_ctbt: {
+              url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ctbt.jpg",
+              contentType: "image/jpeg",
+            },
+            insat_ir1: {
+              url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ir1.jpg",
+              contentType: "image/jpeg",
+            },
+            insat_vis: {
+              url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_vis.jpg",
+              contentType: "image/jpeg",
+            },
+          };
+          const rawFeed = (parsed.searchParams.get("feed") ?? "").trim().toLowerCase();
+          const spec = skycamFeeds[rawFeed] ?? skycamFeeds.eumetsat_eview!;
+          try {
+            const resp = await fetch(spec.url, {
+              headers: { "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)" },
+              redirect: "manual",
+              signal: AbortSignal.timeout(8500),
+            });
+            const ct = resp.headers.get("content-type") ?? "";
+            if (!resp.ok || (ct && !ct.toLowerCase().startsWith("image/"))) {
+              res.statusCode = 502;
+              res.end();
+              return;
+            }
+            const buf = Buffer.from(await resp.arrayBuffer());
+            if (buf.byteLength === 0 || buf.byteLength > 2 * 1024 * 1024) {
+              res.statusCode = 502;
+              res.end();
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader("Content-Type", spec.contentType);
+            res.setHeader("X-Content-Type-Options", "nosniff");
             res.setHeader("Cache-Control", "public, max-age=300");
             res.end(buf);
             return;

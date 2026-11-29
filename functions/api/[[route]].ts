@@ -59,11 +59,47 @@ const KNOWN_API_ROUTES = new Set([
   "/api/radar",
   "/api/kerala-weather",
   "/api/imd-radar",
+  "/api/skycam",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",
   "/api/marine",
 ]);
+
+const ALLOWED_IMD_RADAR_PRODUCTS = new Set(["sri", "caz", "ppi", "pac", "vp2"]);
+
+const SKYCAM_FEED_SPECS: Record<string, { url: string; contentType: string }> = {
+  eumetsat_eview: {
+    url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_eview&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+    contentType: "image/png",
+  },
+  eumetsat_convection: {
+    url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_convection&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+    contentType: "image/png",
+  },
+  insat_ctbt: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ctbt.jpg",
+    contentType: "image/jpeg",
+  },
+  insat_ir1: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ir1.jpg",
+    contentType: "image/jpeg",
+  },
+  insat_vis: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_vis.jpg",
+    contentType: "image/jpeg",
+  },
+};
+
+function normalizeImdRadarProduct(raw: string | null): string {
+  const clean = (raw ?? "").trim().toLowerCase();
+  return ALLOWED_IMD_RADAR_PRODUCTS.has(clean) ? clean : "sri";
+}
+
+function normalizeSkycamFeed(raw: string | null): string {
+  const clean = (raw ?? "").trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(SKYCAM_FEED_SPECS, clean) ? clean : "eumetsat_eview";
+}
 
 export function classifyApiRouteBucket(pathname: string): string {
   if (KNOWN_API_ROUTES.has(pathname)) return pathname;
@@ -98,7 +134,9 @@ export function buildCanonicalCacheKey(rawUrl: URL): Request {
     }
   } else if (pathname === "/api/imd-radar") {
     canon.searchParams.set("station", searchParams.get("station") === "koc" ? "koc" : "tvm");
-    canon.searchParams.set("product", searchParams.get("product") === "caz" ? "caz" : "sri");
+    canon.searchParams.set("product", normalizeImdRadarProduct(searchParams.get("product")));
+  } else if (pathname === "/api/skycam") {
+    canon.searchParams.set("feed", normalizeSkycamFeed(searchParams.get("feed")));
   } else if (pathname === "/api/flight-route") {
     const cs = (searchParams.get("callsign") ?? "")
       .trim()
@@ -120,6 +158,7 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
 const PINNED_IMD_RADAR_HOSTS = new Set(["mausam.imd.gov.in"]);
+const PINNED_SKYCAM_HOSTS = new Set(["mausam.imd.gov.in", "view.eumetsat.int"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
@@ -706,7 +745,7 @@ async function handleKeralaWeather(): Promise<Response> {
 
 async function handleImdRadar(url: URL): Promise<Response> {
   const station = url.searchParams.get("station") === "koc" ? "koc" : "tvm";
-  const product = url.searchParams.get("product") === "caz" ? "caz" : "sri";
+  const product = normalizeImdRadarProduct(url.searchParams.get("product"));
   const upstream = `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`;
   try {
     const res = await fetchPinnedUpstream(upstream, {
@@ -714,7 +753,7 @@ async function handleImdRadar(url: URL): Promise<Response> {
       timeoutMs: 8000,
       forbidHtmlContentType: true,
     });
-    if (!res.ok || res.bytes.byteLength === 0) {
+    if (!res.ok || res.bytes.byteLength === 0 || (res.contentType && !res.contentType.toLowerCase().startsWith("image/"))) {
       return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
     }
     const copy = new Uint8Array(res.bytes.byteLength);
@@ -723,6 +762,33 @@ async function handleImdRadar(url: URL): Promise<Response> {
       status: 200,
       headers: {
         "Content-Type": "image/gif",
+        "X-Content-Type-Options": "nosniff",
+        ...buildEdgeCacheHeaders(200, 300),
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+  }
+}
+
+async function handleSkycam(url: URL): Promise<Response> {
+  const feedKey = normalizeSkycamFeed(url.searchParams.get("feed"));
+  const spec = SKYCAM_FEED_SPECS[feedKey]!;
+  try {
+    const res = await fetchPinnedUpstream(spec.url, {
+      allowedHosts: PINNED_SKYCAM_HOSTS,
+      timeoutMs: 8500,
+      forbidHtmlContentType: true,
+    });
+    if (!res.ok || res.bytes.byteLength === 0 || (res.contentType && !res.contentType.toLowerCase().startsWith("image/"))) {
+      return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+    }
+    const copy = new Uint8Array(res.bytes.byteLength);
+    copy.set(res.bytes);
+    return new Response(copy.buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": spec.contentType,
         "X-Content-Type-Options": "nosniff",
         ...buildEdgeCacheHeaders(200, 300),
       },
@@ -1023,6 +1089,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/radar") response = await handleRadar();
   else if (pathname === "/api/kerala-weather") response = await handleKeralaWeather();
   else if (pathname === "/api/imd-radar") response = await handleImdRadar(url);
+  else if (pathname === "/api/skycam") response = await handleSkycam(url);
   else if (pathname === "/api/flights") response = await handleFlights();
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
   else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);
