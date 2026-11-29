@@ -5,6 +5,7 @@ import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import {
   buildAtlasPermalink,
+  buildCivicIntelligenceSearchHits,
   buildIssueTelemetry,
   buildLayerPreset,
   buildTacticalRainfallAlert,
@@ -1334,6 +1335,11 @@ export function App() {
   }, [summary]);
 
   useEffect(() => {
+    if (!summary && !civicSlabs) return;
+    mergeSearchHits(buildCivicIntelligenceSearchHits(summary, civicSlabs));
+  }, [summary, civicSlabs, mergeSearchHits]);
+
+  useEffect(() => {
     engineRef.current?.setAllLayersVisibility(visibleLayers);
   }, [visibleLayers]);
 
@@ -1382,6 +1388,33 @@ export function App() {
   const handleSelectHit = useCallback(
     (hit: SearchHit) => {
       reverseAbortRef.current?.abort();
+
+      if (hit.action) {
+        if (hit.action.type === "sitrep") {
+          if (engineRef.current) {
+            engineRef.current.flyTo(hit.lon, hit.lat, hit.zoom);
+          }
+          openDistrictSitRep(hit.action.district);
+          return;
+        }
+        if (hit.action.type === "slabs") {
+          openCivicSlabTab(hit.action.tab);
+          return;
+        }
+        if (hit.action.type === "disaster") {
+          if (rightSheet !== "disaster") {
+            toggleDisasterMode();
+          }
+          return;
+        }
+        if (hit.action.type === "almanac") {
+          setSelected(null);
+          engineRef.current?.clearFocusMarker();
+          setRightSheet("almanac");
+          return;
+        }
+      }
+
       setRightSheet(null);
       // If clicking the Mullaperiyar quick-jump preset, resolve its full dam dossier & ensure target layer is ON
       const resolvedHit =
@@ -1437,7 +1470,7 @@ export function App() {
       }
       setSelected(resolvedHit.payload ?? null);
     },
-    [damHits],
+    [damHits, openDistrictSitRep, openCivicSlabTab, rightSheet, toggleDisasterMode],
   );
 
   const handleResetView = useCallback(() => {

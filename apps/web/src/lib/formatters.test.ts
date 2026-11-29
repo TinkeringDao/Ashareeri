@@ -13,6 +13,7 @@ import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
   buildAtlasPermalink,
+  buildCivicIntelligenceSearchHits,
   buildIssueTelemetry,
   buildLayerPreset,
   buildPrintableRtiHtml,
@@ -910,5 +911,44 @@ describe("formatters & layman civic public seam", () => {
     expect(DISASTER_TRIAGE_LAYERS.landslides).toBe(true);
     expect(engineSrc).toContain('id: "pwd-roads-casing"');
     expect(engineSrc).toContain("firstBasemapSymbolId");
+  });
+
+  it("indexes District Collectors, SPV executing agencies, G.O.s, and helplines for instant civic search", () => {
+    const fakeSummary = {
+      districts: [
+        { lsgd_id: "06", name: "Idukki", name_ml: "ഇടുക്കി", lgd_code: 596, census_code: 596, lat: 9.8494, lon: 76.971, nilaavu_done: 10, nilaavu_demand: 100, nilaavu_pct: 10 },
+      ],
+      civic_indicators: {
+        public_servants: {
+          district_collectors: [
+            { district: "Idukki", collector: "V Vigneshwari IAS", portal: "https://idukki.nic.in/" },
+          ],
+        },
+      },
+    } as unknown as Parameters<typeof buildCivicIntelligenceSearchHits>[0];
+
+    const fakeSlabs = {
+      statutory_orders: [
+        {
+          id: "go-ksmart",
+          citation: "G.O.(Ms) No. 12/2025/LSGD",
+          date: "2025-04-10",
+          dept: "LSGD",
+          title_en: "K-SMART Statewide LSGD Digital Governance Rollout",
+          title_ml: "കെ-സ്മാർട്ട് തദ്ദേശ ഡിജിറ്റൽ സേവനങ്ങൾ",
+          layman_en: "Online building permits and certificates.",
+          layman_ml: "ഓൺലൈൻ കെട്ടിട പെർമിറ്റുകൾ.",
+          source_url: "https://lsgkerala.gov.in/",
+        },
+      ],
+    } as unknown as Parameters<typeof buildCivicIntelligenceSearchHits>[1];
+
+    const hits = buildCivicIntelligenceSearchHits(fakeSummary, fakeSlabs);
+    expect(searchKeralaCorpus(hits, "Idukki Collector")[0]?.action).toEqual({ type: "sitrep", district: "Idukki" });
+    expect(searchKeralaCorpus(hits, "Vigneshwari")[0]?.action).toEqual({ type: "sitrep", district: "Idukki" });
+    expect(searchKeralaCorpus(hits, "KRFB")[0]?.kind).toBe("spv");
+    expect(searchKeralaCorpus(hits, "K-SMART")[0]?.action).toEqual({ type: "slabs", tab: "policies" });
+    expect(searchKeralaCorpus(hits, "1077")[0]?.action).toEqual({ type: "disaster" });
+    expect(searchKeralaCorpus(hits, "Chief Secretary")[0]?.kind).toBe("office");
   });
 });
