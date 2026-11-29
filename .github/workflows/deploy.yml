@@ -107,6 +107,10 @@ jobs:
             bun run test
             bun run build
           )
+          python3 scripts/generate_seo_pages.py \
+            --data-dir apps/web/public/data \
+            --out-dir apps/web/dist \
+            --site-url "${{ vars.PUBLIC_SITE_URL || 'https://ashareeri.tinkeringdao.dev' }}"
           cp config/cloudflare/_headers apps/web/dist/_headers
 
       - name: Check optional Cloudflare deploy credentials (fork-safe)
@@ -147,6 +151,13 @@ jobs:
           set -euo pipefail
           sleep 5
           curl -fsSL "${SITE_URL}/" | grep -q "Ashareeri"
+          curl -fsSL "${SITE_URL}/robots.txt" | grep -q "Sitemap:"
+          curl -fsSL "${SITE_URL}/sitemap.xml" | grep -q "/kerala/ernakulam/"
+          curl -fsSL "${SITE_URL}/llms.txt" | grep -q "Ashareeri"
+          curl -fsSL "${SITE_URL}/ml/" | grep -q "അശരീരി"
+          curl -fsSL "${SITE_URL}/kerala/ernakulam/" | grep -q "Ernakulam"
+          curl -fsSL "${SITE_URL}/guide/pwd-roads-pothole-warranty-dlp/" | grep -q "Defect Liability Period"
           curl -fsSL "${SITE_URL}/data/state-summary.json" | jq -e '.counts.wards_indexed >= 15000 and .counts.lsgi_polygons >= 900' >/dev/null
           curl -fsSL "${SITE_URL}/api/kerala-weather" | jq -e '.available == true and (.districts | length) == 14' >/dev/null
+          python3 scripts/ping_indexnow.py --site-url "${SITE_URL}" || true
           echo "Live production smoke tests passed on ${SITE_URL}"

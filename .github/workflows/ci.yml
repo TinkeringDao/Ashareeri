@@ -47,14 +47,17 @@ jobs:
       - name: Typecheck, test, and build @ashareeri/web
         run: |
           set -euo pipefail
-          cd apps/web
-          bun install --frozen-lockfile
-          bun run typecheck
-          bun run test
-          bun run build
+          (
+            cd apps/web
+            bun install --frozen-lockfile
+            bun run typecheck
+            bun run test
+            bun run build
+          )
+          python3 scripts/generate_seo_pages.py --data-dir apps/web/public/data --out-dir apps/web/dist
 
       - name: Syntax-check public civic feed connector and run anti-fraud review tests
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/sync_phase1_data.py scripts/triage_public_report.py
+          python3 -m py_compile scripts/sync_phase1_data.py scripts/triage_public_report.py scripts/generate_seo_pages.py scripts/ping_indexnow.py
           python3 -m unittest discover -s scripts -p "test_*.py" -v
