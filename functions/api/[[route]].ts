@@ -494,7 +494,7 @@ async function handleFlights(): Promise<Response> {
   const adsb = await fetchJsonPinned<{ ac?: Array<Record<string, unknown>> }>(
     "https://api.adsb.lol/v2/point/10.35/76.35/250",
     PINNED_FLIGHT_HOSTS,
-    6500,
+    3200,
   );
   if (adsb?.ac) {
     for (const a of adsb.ac) {
@@ -529,7 +529,7 @@ async function handleFlights(): Promise<Response> {
     const osky = await fetchJsonPinned<{ states?: Array<unknown[]> }>(
       "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
       PINNED_FLIGHT_HOSTS,
-      6500,
+      2800,
     );
     if (osky?.states) {
       for (const st of osky.states) {
@@ -567,7 +567,7 @@ async function handleFlights(): Promise<Response> {
       aircraft,
     },
     200,
-    source !== "offline" ? 30 : 0,
+    source !== "offline" ? 60 : 0,
   );
 }
 
@@ -675,22 +675,22 @@ async function handleKeralaWeather(): Promise<Response> {
     fetchJsonPinned<OpenMeteoModelSample[]>(
       `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=ecmwf_ifs025&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
-      7000,
+      3800,
     ),
     fetchJsonPinned<OpenMeteoModelSample[]>(
       `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,cloud_cover,precipitation,rain,showers,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=gfs_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
-      7000,
+      3800,
     ),
     fetchJsonPinned<OpenMeteoModelSample[]>(
       `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=cloud_cover,precipitation,rain,showers,weather_code&hourly=precipitation,precipitation_probability&daily=precipitation_sum,precipitation_probability_max&forecast_days=1&models=icon_seamless&timezone=Asia%2FKolkata`,
       PINNED_OPEN_METEO_HOSTS,
-      7000,
+      3800,
     ),
     fetchJsonPinned<Array<{ icaoId?: string; rawOb?: string }>>(
       "https://aviationweather.gov/api/data/metar?ids=VOTV,VOCI,VOCL,VOKN&format=json",
       PINNED_METAR_HOSTS,
-      5000,
+      2800,
     ),
   ]);
 
