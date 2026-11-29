@@ -293,7 +293,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "finance">("budget");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "finance" | "welfare">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );

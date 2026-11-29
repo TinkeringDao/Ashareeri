@@ -1145,6 +1145,30 @@ export function buildCivicIntelligenceSearchHits(
       zoom: 7.2,
       action: { type: "almanac", tab: "finance" },
     },
+    {
+      id: "policy-health-kasp-ehealth",
+      title: "KASP (Karunya ₹5L) Hospitals, eHealth OP Token & Disha 1056 Helpline",
+      titleMl: "കാരുണ്യ (KASP ₹5 ലക്ഷം) ആശുപത്രികൾ, eHealth OP ടോക്കൺ & ദിശ 1056",
+      subtitle: "Govt Hospitals, PHCs, Dialysis, KASP Empanelment & Ambulance 108",
+      subtitleMl: "സർക്കാർ ആശുപത്രികൾ, PHC, കാരുണ്യ പട്ടിക & ആംബുലൻസ് 108",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac", tab: "welfare" },
+    },
+    {
+      id: "policy-welfare-pension-aawaz",
+      title: "Widow & Old-Age Pension (Sevana DBT), Ration Card, Aawaz Guest Worker & e-Grantz",
+      titleMl: "വിധവ / വാർദ്ധക്യ പെൻഷൻ (സേവന), റേഷൻ കാർഡ്, ആവാസ് തൊഴിൽ ഇൻഷുറൻസ് & ഇ-ഗ്രാന്റ്സ്",
+      subtitle: "5 Social Security Pensions, BPL ₹0 RTI, Labour 1800-425-5521 & NORKA",
+      subtitleMl: "സാമൂഹിക സുരക്ഷാ പെൻഷൻ, BPL സൗജന്യ RTI, അതിഥി തൊഴിലാളി & നോർക്ക",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac", tab: "welfare" },
+    },
   );
 
   return hits;

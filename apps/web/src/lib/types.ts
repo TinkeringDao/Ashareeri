@@ -871,7 +871,7 @@ export type SearchHitAction =
   | { type: "sitrep"; district: string }
   | { type: "slabs"; tab: CivicSlabTab }
   | { type: "disaster" }
-  | { type: "almanac"; tab?: "budget" | "changes" | "finance" };
+  | { type: "almanac"; tab?: "budget" | "changes" | "finance" | "welfare" };
 
 export interface SearchHit {
   id: string;
