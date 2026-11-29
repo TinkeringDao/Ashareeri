@@ -274,6 +274,7 @@ export function App() {
     }
   }, [selected]);
   const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
+  const [hoverDistrict, setHoverDistrict] = useState<{ name: string; x: number; y: number } | null>(null);
   const [liveStats, setLiveStats] = useState<LiveOsintStats | null>(null);
   const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
 
@@ -1139,6 +1140,7 @@ export function App() {
               });
           },
           onCursorMove: (coords) => setCursor(coords),
+          onHoverDistrict: (hover) => setHoverDistrict(hover),
           onLiveStats: (stats) => setLiveStats(stats),
         },
       });
@@ -1320,6 +1322,25 @@ export function App() {
       {/* 100% Edge-to-Edge Full-Bleed MapLibre GL JS v5 Canvas */}
       <main className="relative h-full w-full">
         <div ref={mapHostRef} className="h-full w-full" />
+
+        {/* Laptop/Desktop Hover-Pop Bilingual District Pill (14 Kerala Districts) */}
+        {hoverDistrict && !hasRightDrawer && (
+          <div
+            aria-hidden="true"
+            style={{
+              left: `${Math.min(typeof window !== "undefined" ? window.innerWidth - 220 : hoverDistrict.x + 16, hoverDistrict.x + 16)}px`,
+              top: `${Math.max(64, hoverDistrict.y - 36)}px`,
+            }}
+            className="atlas-float pointer-events-none fixed z-20 hidden min-[900px]:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--ink-primary)] shadow-md"
+          >
+            <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
+            <span>
+              {lang === "ml"
+                ? `${formatDistrictMl(hoverDistrict.name)} · ${hoverDistrict.name}`
+                : `${hoverDistrict.name} · ${formatDistrictMl(hoverDistrict.name)}`}
+            </span>
+          </div>
+        )}
 
         {theme === "tactical" && (
           <div className="tactical-reticle" aria-hidden="true">
