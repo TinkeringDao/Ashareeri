@@ -25,11 +25,28 @@
 /ml/*
   Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
 
+/forms/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
+/directory/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
+/lsgi/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
 /robots.txt
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=3600
 
 /sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/sitemap-core.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/sitemap-lsgi.xml
   Content-Type: application/xml; charset=utf-8
   Cache-Control: public, max-age=3600, s-maxage=3600
 

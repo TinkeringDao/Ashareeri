@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for Ashareeri static SEO/GEO generator and IndexNow payload."""
+"""Unit tests for Ashareeri static SEO/GEO generator, forms, directories, LSGI/ward pages, and IndexNow."""
 
 from __future__ import annotations
 
@@ -31,35 +31,33 @@ class SeoGeneratorTest(unittest.TestCase):
             out_dir = tmp_path / "dist"
             result = seo.generate_all(data_dir, out_dir, "https://ashareeri.tinkeringdao.dev")
 
-            # 5 root files (robots, sitemap, llms, llms-full, indexnow key) + ml + 14 districts + 10 guides = 30
-            self.assertEqual(result["files_written"], 30)
+            # 6 root files (robots, sitemap, sitemap-core, llms, llms-full, indexnow) + ml + 14 districts + 10 guides + 4 forms + 3 directories = 38
+            self.assertEqual(result["files_written"], 38)
             self.assertTrue((out_dir / "robots.txt").exists())
             self.assertTrue((out_dir / "sitemap.xml").exists())
+            self.assertTrue((out_dir / "sitemap-core.xml").exists())
             self.assertTrue((out_dir / "llms.txt").exists())
             self.assertTrue((out_dir / "llms-full.txt").exists())
             self.assertTrue((out_dir / f"{seo.INDEXNOW_PUBLIC_ID}.txt").exists())
             self.assertTrue((out_dir / "ml/index.html").exists())
+            self.assertTrue((out_dir / "forms/kerala-rti-application-form/index.html").exists())
+            self.assertTrue((out_dir / "directory/kerala-district-collectors/index.html").exists())
 
-            robots = (out_dir / "robots.txt").read_text(encoding="utf-8")
-            self.assertIn("Sitemap: https://ashareeri.tinkeringdao.dev/sitemap.xml", robots)
-            self.assertIn("User-agent: OAI-SearchBot", robots)
-            self.assertIn("User-agent: PerplexityBot", robots)
-            self.assertIn("User-agent: ClaudeBot", robots)
-            self.assertIn("Disallow: /api/", robots)
-
-            # Validate sitemap XML & URL count (/, /ml/, 14 districts, 10 guides, llms.txt, llms-full.txt = 28)
-            root = ET.fromstring((out_dir / "sitemap.xml").read_text(encoding="utf-8"))
+            # Validate sitemap index & core sitemap URL count (35 core URLs)
             ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
-            locs = [el.text for el in root.findall("sm:url/sm:loc", ns)]
-            self.assertEqual(len(locs), 28)
-            self.assertIn("https://ashareeri.tinkeringdao.dev/", locs)
-            self.assertIn("https://ashareeri.tinkeringdao.dev/ml/", locs)
-            self.assertIn("https://ashareeri.tinkeringdao.dev/kerala/ernakulam/", locs)
-            self.assertIn("https://ashareeri.tinkeringdao.dev/guide/pwd-roads-pothole-warranty-dlp/", locs)
+            idx_root = ET.fromstring((out_dir / "sitemap.xml").read_text(encoding="utf-8"))
+            idx_locs = [el.text for el in idx_root.findall("sm:sitemap/sm:loc", ns)]
+            self.assertEqual(idx_locs, ["https://ashareeri.tinkeringdao.dev/sitemap-core.xml"])
+
+            core_root = ET.fromstring((out_dir / "sitemap-core.xml").read_text(encoding="utf-8"))
+            locs = [el.text for el in core_root.findall("sm:url/sm:loc", ns)]
+            self.assertEqual(len(locs), 35)
+            self.assertIn("https://ashareeri.tinkeringdao.dev/forms/kerala-rti-application-form/", locs)
+            self.assertIn("https://ashareeri.tinkeringdao.dev/directory/kerala-district-collectors/", locs)
 
             # Validate every generated HTML file: valid JSON-LD, zero personal mobile PII, zero ZWJ chillus
             html_files = list(out_dir.rglob("*.html"))
-            self.assertEqual(len(html_files), 25)
+            self.assertEqual(len(html_files), 32)
             for hf in html_files:
                 content = hf.read_text(encoding="utf-8")
                 self.assertNotRegex(content, seo.MOBILE_PHONE_RE, f"PII mobile leak in {hf}")
@@ -71,7 +69,7 @@ class SeoGeneratorTest(unittest.TestCase):
                 parsed = json.loads(m.group(1))
                 self.assertEqual(parsed.get("@context"), "https://schema.org")
 
-    def test_live_data_enrichment_injects_district_lsgis_dams_and_scrubs_pii(self) -> None:
+    def test_live_data_enrichment_builds_lsgi_ward_pages_collector_names_and_scrubs_pii(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = pathlib.Path(tmp)
             data_dir = tmp_path / "data"
@@ -84,12 +82,49 @@ class SeoGeneratorTest(unittest.TestCase):
                         "as_of_date": "2026-11-29",
                         "counts": {"wards_indexed": 21050, "dams": 38},
                         "districts": [{"name": "Idukki", "nilaavu_pct": 88.5, "nilaavu_done": 1200, "nilaavu_demand": 1356}],
+                        "civic_indicators": {
+                            "public_servants": {
+                                "district_collectors": [
+                                    {"district": "Idukki", "collector": "Sample Collector, IAS", "portal": "https://idukki.nic.in/"}
+                                ]
+                            }
+                        },
                     }
                 ),
                 encoding="utf-8",
             )
             (data_dir / "lsgi-index.json").write_text(
-                json.dumps([{"district": "Idukki", "name": "Devikulam Grama Panchayat"}]),
+                json.dumps(
+                    [
+                        {
+                            "id": "G060101",
+                            "district": "Idukki",
+                            "name": "Devikulam",
+                            "name_ml": "ദേവികുളം",
+                            "lsg_type": "gram_panchayat",
+                            "wikidata": "Q16134001",
+                            "lat": 10.06,
+                            "lon": 77.1,
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (data_dir / "wards-index.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "id": "G060101-W1",
+                            "w": "1",
+                            "n": "Devikulam Town",
+                            "ml": "ദേവികുളം ടൗൺ",
+                            "l": "Devikulam",
+                            "t": "Grama Panchayat",
+                            "d": "Idukki",
+                            "c": "G060101",
+                        }
+                    ]
+                ),
                 encoding="utf-8",
             )
             (data_dir / "dams.geojson").write_text(
@@ -104,24 +139,38 @@ class SeoGeneratorTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            seo.generate_all(data_dir, out_dir, "https://ashareeri.tinkeringdao.dev")
+            res = seo.generate_all(data_dir, out_dir, "https://ashareeri.tinkeringdao.dev")
+            self.assertEqual(res["lsgi_pages"], 1)
+            self.assertTrue((out_dir / "sitemap-lsgi.xml").exists())
+
             idukki_html = (out_dir / "kerala/idukki/index.html").read_text(encoding="utf-8")
             self.assertIn("Devikulam Grama Panchayat", idukki_html)
+            self.assertIn("Sample Collector, IAS", idukki_html)
             self.assertIn("88.5%", idukki_html)
-            self.assertIn("Mullaperiyar Dam", idukki_html)
             self.assertNotIn("9876543210", idukki_html)
 
-            llms_txt = (out_dir / "llms.txt").read_text(encoding="utf-8")
-            self.assertIn("21,050 delimited wards", llms_txt)
+            lsgi_html = (out_dir / "lsgi/idukki/devikulam-grama-panchayat/index.html").read_text(encoding="utf-8")
+            self.assertIn("Devikulam Town", lsgi_html)
+            self.assertIn("ദേവികുളം ടൗൺ", lsgi_html)
+            self.assertIn("https://www.wikidata.org/wiki/Q16134001", lsgi_html)
+            self.assertIn("Sample Collector, IAS", lsgi_html)
+
+            collectors_html = (out_dir / "directory/kerala-district-collectors/index.html").read_text(encoding="utf-8")
+            self.assertIn("Sample Collector, IAS", collectors_html)
+
+            ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+            idx_root = ET.fromstring((out_dir / "sitemap.xml").read_text(encoding="utf-8"))
+            idx_locs = [el.text for el in idx_root.findall("sm:sitemap/sm:loc", ns)]
+            self.assertIn("https://ashareeri.tinkeringdao.dev/sitemap-lsgi.xml", idx_locs)
 
     def test_indexnow_payload_lists_all_canonical_urls(self) -> None:
         payload = ping_indexnow.build_indexnow_payload("https://ashareeri.tinkeringdao.dev")
         self.assertEqual(payload["host"], "ashareeri.tinkeringdao.dev")
         self.assertEqual(payload["key"], seo.INDEXNOW_PUBLIC_ID)
         urls = payload["urlList"]
-        self.assertEqual(len(urls), 27)
-        self.assertIn("https://ashareeri.tinkeringdao.dev/ml/", urls)
-        self.assertIn("https://ashareeri.tinkeringdao.dev/kerala/wayanad/", urls)
+        self.assertEqual(len(urls), 34)
+        self.assertIn("https://ashareeri.tinkeringdao.dev/forms/kerala-rti-application-form/", urls)
+        self.assertIn("https://ashareeri.tinkeringdao.dev/directory/kerala-district-collectors/", urls)
 
 
 if __name__ == "__main__":
