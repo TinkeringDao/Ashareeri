@@ -24,7 +24,7 @@
 | `ashareeri-mark-tactical.svg` | Reversed standalone `Humanist a` symbol (`Tactical OSINT`, optically thinned `4%`) |
 | `ashareeri-mark-small.svg` | Optical small-size cut (`16–32 px`, weighted `+14%` for browser favicons) |
 | `ashareeri-mark-mono-black.svg` / `white.svg` | Single-color print, watermark, and high-contrast monochrome uses |
-| `ashareeri-motion-daylight.gif` / `-tactical.gif` | Sequential calligraphic write-on hero GIFs (20fps, exact Final Frame Contract) |
+| `ashareeri-pop-wordmark-light.svg` / `-dark.svg` | Animated pop-art comic-cloud hero wordmarks (`#FFE600` puff, `#FF1E8E` origin dot, `#00B8FF` live beacon) |
 | `ashareeri-motion.html` | Interactive standalone browser motion study |
 | `../icons/` | Production `favicon.ico`, `favicon.svg`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `maskable-512.png`, `site.webmanifest` |
 

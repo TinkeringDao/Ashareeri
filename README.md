@@ -1,9 +1,11 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ashareeri-motion-tactical.gif" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/brand/ashareeri-motion-daylight.gif" />
-    <img src="assets/brand/ashareeri-motion-daylight.gif" alt="Ashareeri — Kerala Public Civic, Infrastructure and Tax Rupee Map" width="600" />
-  </picture>
+  <a href="https://ashareeri.tinkeringdao.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/brand/ashareeri-pop-wordmark-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="assets/brand/ashareeri-pop-wordmark-light.svg" />
+      <img src="assets/brand/ashareeri-pop-wordmark-light.svg" alt="Ashareeri — Kerala Public Civic, Infrastructure and Tax Rupee Map" width="520" />
+    </picture>
+  </a>
 </p>
 
 <h1 align="center">Ashareeri (അശരീരി)</h1>
