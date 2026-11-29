@@ -1925,7 +1925,7 @@ export function App() {
                 {lang === "ml" ? "സ്വതന്ത്ര പൊതുവിവര ഗവേഷണ സംരംഭം" : "Independent Open-Source Civic Lab"}
               </div>
               <h2 className="mt-0.5 mb-0 text-[16.5px] font-bold leading-snug text-[var(--ink-primary)]">
-                {lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
+                {lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri"}
               </h2>
             </div>
             <button
@@ -1977,7 +1977,7 @@ export function App() {
 
             <section className="px-4 py-4 space-y-3.5 text-[var(--ink-secondary)]">
               <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                {lang === "ml" ? "എന്നെക്കുറിച്ച്" : "About Me"}
+                {lang === "ml" ? "TinkeringDao Labs-നെക്കുറിച്ച്" : "About TinkeringDao Labs"}
               </div>
               <blockquote className="m-0 rounded-r-[6px] border-l-2 border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] px-3.5 py-2 text-[12px] italic leading-[1.6] text-[var(--ink-primary)]">
                 {lang === "ml"
@@ -1985,7 +1985,7 @@ export function App() {
                   : "“Slowly arriving at the conclusion that consciousness shipped us all into a sandbox environment, and the docs are intentionally sparse.”"}
               </blockquote>
               {lang === "ml" ? (
-                <div className="space-y-3 text-[12.5px] leading-[1.72]">
+                <div className="flex flex-col gap-3 text-[12.5px] leading-[1.72]">
                   <p className="m-0">
                     ഒരു കമ്മിറ്റിലെ പേരല്ല ഞാൻ —
                     <br />
@@ -2022,7 +2022,7 @@ export function App() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-3 text-[12.5px] leading-[1.7]">
+                <div className="flex flex-col gap-3 text-[12.5px] leading-[1.7]">
                   <p className="m-0">
                     I am not the name on a commit —
                     <br />
