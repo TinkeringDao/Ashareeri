@@ -6,9 +6,11 @@ import { INITIAL_LAYERS, loadInitialVisibleLayers, persistVisibleLayers, VISIBLE
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
+  buildAtlasPermalink,
   buildIssueTelemetry,
   buildLayerPreset,
   buildPrintableRtiHtml,
+  buildPrintableSitRepHtml,
   buildRtiRoute,
   buildTacticalRainfallAlert,
   estimateFlightProgress,
@@ -18,6 +20,7 @@ import {
   formatLsgTypeMl,
   isRtiApplicable,
   normalizeProjectStatus,
+  parseAtlasPermalink,
   scrubPiiText,
   STATUS_EXPLAINERS,
 } from "./formatters";
@@ -825,5 +828,72 @@ describe("formatters & layman civic public seam", () => {
     expect(iconsSrc).toContain('id: "icon-ai-camera"');
     expect(iconsSrc).toContain('shape: "pill"');
     expect(iconsSrc).not.toContain("M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6");
+  });
+
+  it("parses and builds stateless URL permalinks and CSP-safe printable A4 District SitRep HTML (#44)", () => {
+    const parsedSitRep = parseAtlasPermalink("?district=Idukki&view=sitrep&lang=ml");
+    expect(parsedSitRep).toEqual({
+      district: "Idukki",
+      view: "sitrep",
+      lang: "ml",
+      entityKind: null,
+      entityId: null,
+    });
+
+    const parsedEntity = parseAtlasPermalink("?entity=kiifb-project:POW002-02-3&lang=en");
+    expect(parsedEntity.entityKind).toBe("kiifb-project");
+    expect(parsedEntity.entityId).toBe("POW002-02-3");
+
+    // Rejects unknown districts, invalid entity kinds, and XSS injection attempts
+    const bad = parseAtlasPermalink("?district=<script>alert(1)</script>&entity=evil:123&view=hack");
+    expect(bad.district).toBeNull();
+    expect(bad.entityKind).toBeNull();
+    expect(bad.entityId).toBeNull();
+    expect(bad.view).toBeNull();
+
+    const url = buildAtlasPermalink(
+      { district: "Idukki", view: "sitrep", lang: "en" },
+      "https://ashareeri.tinkeringdao.dev",
+    );
+    expect(url).toBe("https://ashareeri.tinkeringdao.dev/?district=Idukki&view=sitrep");
+
+    const html = buildPrintableSitRepHtml({
+      district: "Idukki",
+      districtMl: "ഇടുക്കി",
+      asOfDate: "2026-11-29",
+      lang: "en",
+      collectorEmail: "dcidk.ker@nic.in",
+      collectorPortal: "https://idukki.nic.in/",
+      permalinkUrl: url,
+      kpis: {
+        kiifbProjects: 72,
+        returnedToSpv: 3,
+        corridors: 19,
+        corridorsOverdue: 4,
+        corridorReachCr: 412.5,
+        dams: 11,
+        damAlerts: 1,
+        landslides: 132,
+        aiCameras: 38,
+        nilaavuPct: 8.0,
+        taluks: 4,
+        lsgis: 53,
+      },
+      blockers: { la: 5, utility_shift: 2, clearance: 3, retender: 1, court_stay: 0 },
+      priorityWorks: [
+        {
+          id: "PWD001-01",
+          name: "Painavu <script>alert(1)</script> Hill Road",
+          spv: "KRFB",
+          status: "Work in Progress",
+          note: "LARR 11(1) notification published",
+        },
+      ],
+    });
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("Painavu &lt;script&gt;alert(1)&lt;/script&gt; Hill Road");
+    expect(html).toContain("DEOC 1077");
+    expect(html).toContain("dcidk.ker@nic.in");
+    expect(() => assertFactualCopy(html)).not.toThrow();
   });
 });

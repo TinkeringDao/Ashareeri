@@ -45,6 +45,7 @@ interface LayerRailProps {
   onSelectHit: (hit: SearchHit) => void;
   onResetView: () => void;
   onSearchIntent?: () => void;
+  onOpenDistrictSitRep?: (district: string) => void;
 }
 
 const REGION_PRESETS = [
@@ -185,6 +186,7 @@ export const LayerRail = memo(function LayerRail({
   onSelectHit,
   onResetView,
   onSearchIntent,
+  onOpenDistrictSitRep,
 }: LayerRailProps) {
   const [query, setQuery] = useState("");
   const [geoHits, setGeoHits] = useState<SearchHit[]>([]);
@@ -714,8 +716,26 @@ export const LayerRail = memo(function LayerRail({
             ))}
           </div>
 
-          {/* Compact 14-District + Mullaperiyar Quick Jump (horizontal swipeable single strip on mobile; wrapped grid on desktop) */}
-          <div className="shrink-0 flex flex-nowrap md:flex-wrap items-center gap-x-1 gap-y-0.5 overflow-x-auto border-t border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2.5 py-1.5">
+          {/* Compact 14-District + Mullaperiyar Quick Jump + SitRep Launcher */}
+          <div className="shrink-0 border-t border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2.5 py-1.5">
+            {onOpenDistrictSitRep && (
+              <div className="mb-1 flex items-center justify-between gap-2 px-1">
+                <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                  {isMl ? "14 ജില്ലകൾ" : "14 Districts"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenDistrictSitRep("Idukki");
+                    collapseMobileRail();
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[5px] border-0 bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] hover:opacity-90 cursor-pointer"
+                >
+                  <span>{isMl ? "ജില്ലാ SitRep തുറക്കുക →" : "Open District SitRep →"}</span>
+                </button>
+              </div>
+            )}
+            <div className="flex flex-nowrap md:flex-wrap items-center gap-x-1 gap-y-0.5 overflow-x-auto">
             {REGION_PRESETS.map((p) => (
               <button
                 key={p.label}
@@ -745,6 +765,7 @@ export const LayerRail = memo(function LayerRail({
                 {isMl ? p.labelMl : p.label}
               </button>
             ))}
+            </div>
           </div>
         </aside>
       )}

@@ -3,6 +3,7 @@ import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import {
+  buildAtlasPermalink,
   buildIssueTelemetry,
   buildLayerPreset,
   buildTacticalRainfallAlert,
@@ -11,6 +12,7 @@ import {
   formatDistrictMl,
   formatLsgTypeMl,
   normalizeProjectStatus,
+  parseAtlasPermalink,
 } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
@@ -42,6 +44,10 @@ const LazyCivicAlmanac = lazy(() =>
 
 const LazyCivicInspector = lazy(() =>
   import("./components/CivicInspector").then((m) => ({ default: m.CivicInspector })),
+);
+
+const LazyDistrictSitRepSheet = lazy(() =>
+  import("./components/DistrictSitRepSheet").then((m) => ({ default: m.DistrictSitRepSheet })),
 );
 
 // Prefetch mapEngine + maplibre chunks immediately in parallel with initial UI paint (saves 1 RTT on LCP)
@@ -143,15 +149,28 @@ export function App() {
   const engineRef = useRef<AshareeriMapEngine | null>(null);
   const reverseAbortRef = useRef<AbortController | null>(null);
 
+  const initialPermalink = useMemo(
+    () => (typeof window !== "undefined" ? parseAtlasPermalink(window.location.search) : parseAtlasPermalink("")),
+    [],
+  );
+  const pendingPermalinkEntityRef = useRef<{ kind: string; id: string } | null>(
+    initialPermalink.entityKind && initialPermalink.entityId
+      ? { kind: initialPermalink.entityKind, id: initialPermalink.entityId }
+      : null,
+  );
+
   const [theme, setTheme] = useState<ThemeMode>("daylight");
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
   const [terrain, setTerrain] = useState(false);
-  const [lang, setLang] = useState<Language>("en");
+  const [lang, setLang] = useState<Language>(() => initialPermalink.lang ?? "en");
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | null>(null);
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | null>(() =>
+    initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
+  );
+  const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
@@ -167,6 +186,7 @@ export function App() {
   const almanacOpen = rightSheet === "almanac";
   const aboutOpen = rightSheet === "about";
   const narangamittayiOpen = rightSheet === "narangamittayi";
+  const sitrepOpen = rightSheet === "sitrep";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -185,7 +205,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi", initialTab?: "budget" | "changes") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep", initialTab?: "budget" | "changes") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -200,6 +220,22 @@ export function App() {
       collapseLayersOnCompact();
     }
   };
+
+  const openDistrictSitRep = useCallback((districtName: string) => {
+    reverseAbortRef.current?.abort();
+    setSitrepDistrict(districtName);
+    setRightSheet("sitrep");
+    setSelected(null);
+    engineRef.current?.clearFocusMarker();
+    collapseLayersOnCompact();
+    diagnostics.captureDistrictExplored(districtName, "district");
+    const distMeta = summaryRef.current?.districts.find(
+      (d) => d.name.toLowerCase() === districtName.toLowerCase(),
+    );
+    if (distMeta && engineRef.current) {
+      engineRef.current.flyTo(distMeta.lon, distMeta.lat, 10.4);
+    }
+  }, []);
 
   const [summary, setSummary] = useState<StateSummary | null>(null);
   const summaryRef = useRef<StateSummary | null>(null);
@@ -807,11 +843,19 @@ export function App() {
               id: String(corr.id ?? ""),
               name: String(corr.name ?? "KIIFB Road Corridor"),
               district: String(corr.district ?? ""),
+              lac: String(corr.lac ?? ""),
+              spv: String(corr.spv ?? ""),
               contractor: String(corr.contractor ?? ""),
               asCr: corr.as_cr !== undefined && corr.as_cr !== null ? Number(corr.as_cr) : null,
+              pkgCr: corr.pkg_cr !== undefined && corr.pkg_cr !== null ? Number(corr.pkg_cr) : null,
+              contrCr: corr.contr_cr !== undefined && corr.contr_cr !== null ? Number(corr.contr_cr) : null,
               paidCr: corr.paid_cr !== undefined && corr.paid_cr !== null ? Number(corr.paid_cr) : null,
               achievedPct:
                 corr.achieved_pct !== undefined && corr.achieved_pct !== null ? Number(corr.achieved_pct) : null,
+              finishDt: String(corr.finish_dt ?? ""),
+              isOverdue: Boolean(corr.is_overdue),
+              blocker: corr.blocker ?? "none",
+              progressNote: String(corr.progress_note ?? ""),
               statusRaw,
               statusKey: normalizeProjectStatus(statusRaw),
               sourceUrl: String(corr.source_url ?? "https://gis.kiifb.org/"),
@@ -1212,6 +1256,39 @@ export function App() {
     setSelected(null);
   }, []);
 
+  // Hydrate stateless ?entity=<kind>:<id> permalink once searchCorpus loads
+  useEffect(() => {
+    const pending = pendingPermalinkEntityRef.current;
+    if (!pending) return;
+    startCoreSearchHydration();
+    if (pending.kind === "ward") ensureWardsHydrated();
+    const match = searchCorpus.find(
+      (h) =>
+        h.kind === pending.kind &&
+        ((h.payload && "id" in h.payload && h.payload.id === pending.id) ||
+          h.id === pending.id ||
+          h.id === `kcorr-${pending.id}`),
+    );
+    if (match) {
+      pendingPermalinkEntityRef.current = null;
+      handleSelectHit(match);
+    }
+  }, [searchCorpus, startCoreSearchHydration, ensureWardsHydrated, handleSelectHit]);
+
+  // Sync stateless URL permalink cleanly without polluting browser history or telemetry
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const nextUrl =
+      rightSheet === "sitrep"
+        ? buildAtlasPermalink({ district: sitrepDistrict, view: "sitrep", lang })
+        : selected && "id" in selected && selected.id
+          ? buildAtlasPermalink({ entityKind: selected.kind, entityId: selected.id, lang })
+          : buildAtlasPermalink({ lang });
+    if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+      window.history.replaceState(null, "", nextUrl);
+    }
+  }, [rightSheet, sitrepDistrict, selected, lang]);
+
   return (
     <div className="relative h-full w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       {/* 100% Edge-to-Edge Full-Bleed MapLibre GL JS v5 Canvas */}
@@ -1247,13 +1324,30 @@ export function App() {
         onSelectHit={handleSelectHit}
         onResetView={handleResetView}
         onSearchIntent={handleSearchIntent}
+        onOpenDistrictSitRep={openDistrictSitRep}
       />
 
-      {/* Top-Right Single Unified Instrument Dock (Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
+      {/* Top-Right Single Unified Instrument Dock (SitRep + Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
       <nav
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
+        {/* Per-District SitRep Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("sitrep")}
+          aria-pressed={sitrepOpen}
+          aria-label={lang === "ml" ? "ജില്ലാ SitRep (DDC · DDMA)" : "District SitRep (DDC · DDMA)"}
+          title={lang === "ml" ? "ജില്ലാ SitRep — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            sitrepOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">SitRep</span>
+        </button>
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
         <button
           type="button"
@@ -1612,6 +1706,22 @@ export function App() {
         </Suspense>
       )}
 
+      {/* Per-District SitRep & DDC Alignment Sheet */}
+      {sitrepOpen && (
+        <Suspense fallback={null}>
+          <LazyDistrictSitRepSheet
+            open={sitrepOpen}
+            district={sitrepDistrict}
+            lang={lang}
+            summary={summary}
+            weatherSnapshots={liveStats?.activeRainDistricts ?? []}
+            onChangeDistrict={openDistrictSitRep}
+            onJumpTo={handleSelectHit}
+            onClose={() => setRightSheet(null)}
+          />
+        </Suspense>
+      )}
+
       {/* Right Contextual Editorial Dossier */}
       {rightSheet === null && selected !== null && (
         <Suspense fallback={null}>
@@ -1620,6 +1730,7 @@ export function App() {
             summary={summary}
             lang={lang}
             issueTelemetry={issueTelemetry}
+            onOpenDistrictSitRep={openDistrictSitRep}
             onClose={() => {
               setSelected(null);
               engineRef.current?.clearFocusMarker();
