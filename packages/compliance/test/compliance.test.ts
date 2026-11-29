@@ -1002,5 +1002,57 @@ describe("@ashareeri/compliance public seam", () => {
         expect(JSON.stringify(extRes.event)).not.toContain("7f8a9b0c");
       }
     });
+
+    it("enriches state subdivision (IN-KL), validates closed 14-district Kerala exploration & dataset hydration summaries, and flags upstream_degraded edge APIs", () => {
+      const batch = JSON.stringify({
+        events: [
+          {
+            event: "ashareeri_district_explored",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            kerala_district: "kozhikode",
+            entity_kind: "ward",
+            wardId: "G11042",
+            lat: 11.2588,
+          },
+          {
+            event: "ashareeri_data_fetch_summary",
+            distinct_id: "550e8400-e29b-41d4-a716-446655440000",
+            datasets_ok: 14,
+            datasets_failed: 1,
+            total_fetch_ms: 680,
+            max_fetch_ms: 210,
+            slowest_resource: "/data/kiifb-projects.geojson",
+          },
+        ],
+      });
+
+      const res = sanitizeClientTelemetryBatch(batch, {
+        publicOrigin: "https://ashareeri.tinkeringdao.dev",
+        countryCode: "IN",
+        regionCode: "KL",
+        regionName: "Kerala",
+        edgeColo: "CNN",
+      });
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      const distEv = res.events[0]!;
+      expect(distEv.properties.country_code).toBe("IN");
+      expect(distEv.properties.region_code).toBe("IN-KL");
+      expect(distEv.properties.$geoip_subdivision_1_code).toBe("KL");
+      expect(distEv.properties.$geoip_subdivision_1_name).toBe("Kerala");
+      expect(distEv.properties.edge_colo).toBe("CNN");
+      expect(distEv.properties.kerala_district).toBe("kozhikode");
+      expect(distEv.properties.entity_kind).toBe("ward");
+      expect("wardId" in distEv.properties).toBe(false);
+      expect("lat" in distEv.properties).toBe(false);
+
+      const dfEv = res.events[1]!;
+      expect(dfEv.properties.datasets_ok).toBe(14);
+      expect(dfEv.properties.datasets_failed).toBe(1);
+      expect(dfEv.properties.total_fetch_ms).toBe(680);
+      expect(dfEv.properties.max_fetch_ms).toBe(210);
+      expect(dfEv.properties.slowest_resource).toBe("/data/kiifb-projects.geojson");
+    });
   });
 });

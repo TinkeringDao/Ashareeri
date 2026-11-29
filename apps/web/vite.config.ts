@@ -960,7 +960,7 @@ function keralaPwdProxyPlugin(): Plugin {
           res.statusCode = 202;
           res.setHeader("Content-Type", "application/json");
           res.setHeader("Cache-Control", "no-store");
-          res.end(JSON.stringify({ accepted: true, queued: 0 }));
+          res.end(JSON.stringify({ accepted: true, queued: 0, telemetry_enabled: false }));
           return;
         }
 

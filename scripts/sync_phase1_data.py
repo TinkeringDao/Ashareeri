@@ -17,6 +17,8 @@ import math
 import pathlib
 import re
 import ssl
+import time
+from typing import Callable, TypeVar
 import urllib.parse
 import urllib.request
 
@@ -96,10 +98,117 @@ def scrub_text(val: object) -> str:
     return s
 
 
+_T = TypeVar("_T")
+
+
+class SyncPipelineRecorder:
+    """Zero-PII observability recorder for scheduled civic feed synchronization."""
+
+    def __init__(self) -> None:
+        self._started_at = time.monotonic()
+        self.upstream_requests = 0
+        self.upstream_failures = 0
+        self.upstream_hosts: dict[str, dict[str, int | float]] = {}
+        self.stages: list[dict[str, object]] = []
+        self._active_stage_reqs = 0
+        self._active_stage_fails = 0
+
+    def record_http_fetch(self, url: str, *, ok: bool, duration_ms: float, nbytes: int = 0) -> None:
+        try:
+            host = (urllib.parse.urlparse(url).hostname or "unknown").lower()[:80]
+        except ValueError:
+            host = "unknown"
+        self.upstream_requests += 1
+        self._active_stage_reqs += 1
+        if not ok:
+            self.upstream_failures += 1
+            self._active_stage_fails += 1
+        h = self.upstream_hosts.setdefault(
+            host,
+            {"requests": 0, "failures": 0, "bytes": 0, "max_ms": 0.0},
+        )
+        h["requests"] = int(h["requests"]) + 1
+        if not ok:
+            h["failures"] = int(h["failures"]) + 1
+        h["bytes"] = int(h["bytes"]) + max(0, int(nbytes))
+        h["max_ms"] = round(max(float(h["max_ms"]), float(duration_ms)), 1)
+
+    @staticmethod
+    def _extract_record_count(result: object) -> int:
+        if isinstance(result, int):
+            return result
+        if isinstance(result, tuple) and result:
+            ints = [x for x in result if isinstance(x, int)]
+            if len(result) == 2 and not isinstance(result[1], int) and isinstance(result[0], int):
+                return result[0]
+            return sum(ints)
+        return 0
+
+    def run_stage(self, stage_name: str, fn: Callable[[], _T]) -> _T:
+        global SYNC_TELEMETRY
+        prev_recorder = SYNC_TELEMETRY
+        SYNC_TELEMETRY = self
+        self._active_stage_reqs = 0
+        self._active_stage_fails = 0
+        t0 = time.monotonic()
+        try:
+            res = fn()
+        finally:
+            SYNC_TELEMETRY = prev_recorder
+        dur_ms = round((time.monotonic() - t0) * 1000.0, 1)
+        rec_count = self._extract_record_count(res)
+        degraded = self._active_stage_fails > 0
+        self.stages.append(
+            {
+                "stage": stage_name,
+                "duration_ms": dur_ms,
+                "records": rec_count,
+                "upstream_requests": self._active_stage_reqs,
+                "upstream_failures": self._active_stage_fails,
+                "status": "degraded" if degraded else "ok",
+            }
+        )
+        return res
+
+    def build_manifest(self) -> dict[str, object]:
+        total_ms = round((time.monotonic() - self._started_at) * 1000.0, 1)
+        degraded_feeds = [
+            str(s["stage"]) for s in self.stages if s.get("status") == "degraded"
+        ]
+        return {
+            "synced_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "total_duration_ms": total_ms,
+            "upstream_requests": self.upstream_requests,
+            "upstream_failures": self.upstream_failures,
+            "degraded_feeds": degraded_feeds,
+            "upstream_hosts": self.upstream_hosts,
+            "stages": self.stages,
+        }
+
+    def write_manifest(self, out_path: pathlib.Path) -> dict[str, object]:
+        manifest = self.build_manifest()
+        out_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        return manifest
+
+
+SYNC_TELEMETRY = SyncPipelineRecorder()
+
+
 def http_get(url: str, timeout: int = 20, data: bytes | None = None, headers: dict | None = None) -> bytes:
+    t0 = time.monotonic()
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, **(headers or {})})
-    with urllib.request.urlopen(req, timeout=timeout, context=CTX) as resp:
-        return resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=CTX) as resp:
+            body = resp.read()
+        SYNC_TELEMETRY.record_http_fetch(
+            url, ok=True, duration_ms=(time.monotonic() - t0) * 1000.0, nbytes=len(body)
+        )
+        return body
+    except Exception:
+        SYNC_TELEMETRY.record_http_fetch(
+            url, ok=False, duration_ms=(time.monotonic() - t0) * 1000.0, nbytes=0
+        )
+        raise
 
 
 LIVE_SNAPSHOT_BASE = "https://ashareeri.tinkeringdao.dev/data"
@@ -2713,30 +2822,33 @@ def assert_geospatial_integrity(geo_idx: KeralaGeospatialIndex, data_dir: pathli
 
 
 def main():
-    _holes_cnt, state_rings = sync_kerala_mask()
-    c_lsgi, lsgi_feats = sync_lsgi_boundaries()
-    c_taluks, taluk_rows = sync_taluks()
-    c_wards, ward_rows = sync_wards_index()
+    global SYNC_TELEMETRY
+    SYNC_TELEMETRY = SyncPipelineRecorder()
+    rec = SYNC_TELEMETRY
+    _holes_cnt, state_rings = rec.run_stage("kerala_mask", sync_kerala_mask)
+    c_lsgi, lsgi_feats = rec.run_stage("lsgi_boundaries", sync_lsgi_boundaries)
+    c_taluks, taluk_rows = rec.run_stage("taluks", sync_taluks)
+    c_wards, ward_rows = rec.run_stage("wards_index", sync_wards_index)
     geo_idx = KeralaGeospatialIndex.from_records(
         state_rings=state_rings,
         lsgi_feats=lsgi_feats,
         ward_rows=ward_rows,
         taluk_rows=taluk_rows,
     )
-    c_univs = sync_universities()
-    c_eco = sync_ecology()
-    c_fests = sync_festivals()
-    c_air, c_mar = sync_airports_and_maritime()
-    c_ind = sync_public_industry_and_waste()
-    c_nhai = sync_nhai_highways()
-    c_ksrtc_hubs, c_ksrtc_stops, c_ksrtc_routes = sync_ksrtc_network()
-    c_cam = sync_ai_cameras(geo_idx)
-    c_kp, c_kc = sync_kiifb(geo_idx)
-    c_dams = sync_dams(geo_idx)
-    c_aqi = sync_kspcb_aqi()
-    c_ls = sync_gsi_landslides(geo_idx)
-    c_lh = sync_seamarks_lighthouses()
-    c_for = sync_forests_st_conflicts(geo_idx)
+    c_univs = rec.run_stage("universities", sync_universities)
+    c_eco = rec.run_stage("ecology", sync_ecology)
+    c_fests = rec.run_stage("festivals", sync_festivals)
+    c_air, c_mar = rec.run_stage("airports_and_maritime", sync_airports_and_maritime)
+    c_ind = rec.run_stage("public_industry", sync_public_industry_and_waste)
+    c_nhai = rec.run_stage("nhai_highways", sync_nhai_highways)
+    c_ksrtc_hubs, c_ksrtc_stops, c_ksrtc_routes = rec.run_stage("ksrtc_network", sync_ksrtc_network)
+    c_cam = rec.run_stage("ai_cameras", lambda: sync_ai_cameras(geo_idx))
+    c_kp, c_kc = rec.run_stage("kiifb", lambda: sync_kiifb(geo_idx))
+    c_dams = rec.run_stage("dams", lambda: sync_dams(geo_idx))
+    c_aqi = rec.run_stage("kspcb_aqi", sync_kspcb_aqi)
+    c_ls = rec.run_stage("gsi_landslides", lambda: sync_gsi_landslides(geo_idx))
+    c_lh = rec.run_stage("seamarks_lighthouses", sync_seamarks_lighthouses)
+    c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
     assert_geospatial_integrity(geo_idx)
     sync_nilaavu_and_summary({
         "lsgi_polygons": c_lsgi,
@@ -2761,6 +2873,12 @@ def main():
         "lighthouses": c_lh,
         "forest_sites": c_for,
     })
+    manifest = rec.write_manifest(OUT / "sync-telemetry.json")
+    print(
+        f"Sync telemetry recorded: {manifest['total_duration_ms']}ms across "
+        f"{len(rec.stages)} stages ({manifest['upstream_requests']} reqs, "
+        f"{manifest['upstream_failures']} upstream fallbacks)"
+    )
 
 
 if __name__ == "__main__":

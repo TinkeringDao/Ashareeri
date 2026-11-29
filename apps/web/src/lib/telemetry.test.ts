@@ -180,4 +180,62 @@ describe("Zero-cookie browser diagnostics reporter public seam", () => {
     expect(steps.map((s) => s.$message)).toContain("layer:pwd-roads:on");
     expect(steps.map((s) => s.$message)).toContain("fetch_err:tile:pwd-mvt:502");
   });
+
+  it("tracks 14-district Kerala exploration, aggregates dataset fetch timings, and auto-silences in zero-PostHog fork mode", async () => {
+    const sentPayloads: string[] = [];
+    let serverTelemetryEnabled = true;
+    const reporter = createDiagnosticsReporter({
+      distinctId: "550e8400-e29b-41d4-a716-446655440000",
+      flushIntervalMs: 60_000,
+      sendImpl: async (_url, body) => {
+        sentPayloads.push(body);
+        return { telemetryEnabled: serverTelemetryEnabled };
+      },
+    });
+
+    reporter.captureDistrictExplored("എറണാകുളം", "ward");
+    reporter.captureDistrictExplored("Ernakulam District", "dam"); // deduplicated within session
+    reporter.captureDistrictExplored("Kozhikode", "kiifb-project");
+    reporter.recordDatasetFetch("/data/state-summary.json", 45, true);
+    reporter.recordDatasetFetch("/data/kiifb-projects.geojson", 210, true);
+    reporter.recordDatasetFetch("/data/dams.geojson", 120, false);
+    reporter.flushDatasetFetchSummary();
+
+    await reporter.flush();
+    expect(sentPayloads.length).toBe(1);
+
+    const check = sanitizeClientTelemetryBatch(sentPayloads[0]!, {
+      countryCode: "IN",
+      regionCode: "KL",
+      regionName: "Kerala",
+      edgeColo: "CNN",
+    });
+    expect(check.ok).toBe(true);
+    if (!check.ok) return;
+
+    const districts = check.events.filter((e) => e.event === "ashareeri_district_explored");
+    expect(districts).toHaveLength(2);
+    expect(districts[0]!.properties.kerala_district).toBe("ernakulam");
+    expect(districts[0]!.properties.entity_kind).toBe("ward");
+    expect(districts[1]!.properties.kerala_district).toBe("kozhikode");
+    expect(districts[1]!.properties.entity_kind).toBe("kiifb");
+
+    const fetchSum = check.events.find((e) => e.event === "ashareeri_data_fetch_summary")!;
+    expect(fetchSum.properties.datasets_ok).toBe(2);
+    expect(fetchSum.properties.datasets_failed).toBe(1);
+    expect(fetchSum.properties.total_fetch_ms).toBe(375);
+    expect(fetchSum.properties.max_fetch_ms).toBe(210);
+    expect(fetchSum.properties.slowest_resource).toBe("/data/kiifb-projects.geojson");
+
+    // Flip into fork mode (telemetryEnabled: false) -> subsequent events auto-silence
+    serverTelemetryEnabled = false;
+    reporter.captureLocaleChange("ml");
+    await reporter.flush();
+    expect(sentPayloads.length).toBe(2);
+
+    reporter.captureLocaleChange("en");
+    reporter.captureRtiPrinted("ml");
+    await reporter.flush();
+    expect(sentPayloads.length).toBe(2); // zero further beacons sent!
+  });
 });

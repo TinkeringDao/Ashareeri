@@ -40,10 +40,15 @@ export interface BootWaterfallMetrics {
   map_load_ms?: number;
 }
 
+export interface SendBatchOutcome {
+  telemetryEnabled?: boolean;
+}
+
 export interface DiagnosticsReporterOptions {
   endpoint?: string;
   distinctId?: string;
   releaseVersion?: string;
+  disabled?: boolean;
   flushIntervalMs?: number;
   maxBatchSize?: number;
   maxExceptionsPerSession?: number;
@@ -51,7 +56,7 @@ export interface DiagnosticsReporterOptions {
   getPathname?: () => string;
   getViewportClass?: () => ViewportClass;
   getDeviceContext?: () => CoarseDeviceContext;
-  sendImpl?: (url: string, body: string) => Promise<void> | void;
+  sendImpl?: (url: string, body: string) => Promise<SendBatchOutcome | void> | SendBatchOutcome | void;
 }
 
 export interface DiagnosticsReporter {
@@ -83,15 +88,108 @@ export interface DiagnosticsReporter {
   ) => void;
   captureJankSummary: (longTaskCount: number, maxLongTaskMs: number) => void;
   captureSearchHealth: (totalResultCount: number, durationMs: number) => void;
+  captureDistrictExplored: (rawDistrict: string | null | undefined, rawEntityKind?: string) => void;
+  recordDatasetFetch: (resourceBucket: string, durationMs: number, ok: boolean) => void;
+  flushDatasetFetchSummary: () => void;
   flush: () => Promise<void>;
 }
 
 const CLOSED_RESOURCE_BUCKET_PATTERN =
   "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|skycam|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
 const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`);
+const CLOSED_KERALA_DISTRICT_PATTERN =
+  "(?:thiruvananthapuram|kollam|pathanamthitta|alappuzha|kottayam|idukki|ernakulam|thrissur|palakkad|malappuram|kozhikode|wayanad|kannur|kasaragod)";
 const SAFE_BREADCRUMB_RE = new RegExp(
-  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
+  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
 );
+
+const KERALA_DISTRICT_ALIASES: Readonly<Record<string, string>> = {
+  thiruvananthapuram: "thiruvananthapuram",
+  trivandrum: "thiruvananthapuram",
+  "തിരുവനന്തപുരം": "thiruvananthapuram",
+  kollam: "kollam",
+  quilon: "kollam",
+  "കൊല്ലം": "kollam",
+  pathanamthitta: "pathanamthitta",
+  "പത്തനംതിട്ട": "pathanamthitta",
+  alappuzha: "alappuzha",
+  alleppey: "alappuzha",
+  "ആലപ്പുഴ": "alappuzha",
+  kottayam: "kottayam",
+  "കോട്ടയം": "kottayam",
+  idukki: "idukki",
+  "ഇടുക്കി": "idukki",
+  ernakulam: "ernakulam",
+  kochi: "ernakulam",
+  cochin: "ernakulam",
+  "എറണാകുളം": "ernakulam",
+  thrissur: "thrissur",
+  trichur: "thrissur",
+  "തൃശ്ശൂർ": "thrissur",
+  "തൃശൂർ": "thrissur",
+  palakkad: "palakkad",
+  palghat: "palakkad",
+  "പാലക്കാട്": "palakkad",
+  malappuram: "malappuram",
+  "മലപ്പുറം": "malappuram",
+  kozhikode: "kozhikode",
+  calicut: "kozhikode",
+  "കോഴിക്കോട്": "kozhikode",
+  wayanad: "wayanad",
+  "വയനാട്": "wayanad",
+  kannur: "kannur",
+  cannanore: "kannur",
+  "കണ്ണൂർ": "kannur",
+  kasaragod: "kasaragod",
+  kasargod: "kasaragod",
+  "കാസർഗോഡ്": "kasaragod",
+  "കാസർകോട്": "kasaragod",
+};
+
+function normalizeKeralaDistrictSlug(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\bdistrict\b/g, "")
+    .replace(/ജില്ല/g, "")
+    .replace(/[.,()/-]/g, " ")
+    .trim();
+  if (!cleaned) return null;
+  if (KERALA_DISTRICT_ALIASES[cleaned]) return KERALA_DISTRICT_ALIASES[cleaned]!;
+  for (const token of cleaned.split(/\s+/)) {
+    if (KERALA_DISTRICT_ALIASES[token]) return KERALA_DISTRICT_ALIASES[token]!;
+  }
+  return null;
+}
+
+function normalizeCoarseEntityKind(rawKind: string | undefined): string | undefined {
+  if (!rawKind) return undefined;
+  const k = rawKind.trim().toLowerCase();
+  if (k === "kiifb-project" || k === "kiifb-corridor" || k === "kiifb") return "kiifb";
+  if (k === "pwd-road" || k === "nhai-highway" || k === "road") return "road";
+  if (k === "public-industry" || k === "industry") return "industry";
+  if (k === "ai-camera" || k === "camera") return "camera";
+  const direct = new Set([
+    "ward",
+    "lsgi",
+    "taluk",
+    "dam",
+    "airport",
+    "maritime",
+    "ksrtc",
+    "university",
+    "ecology",
+    "forest",
+    "festival",
+    "landslide",
+    "weather",
+    "aircraft",
+    "place",
+    "district",
+  ]);
+  return direct.has(k) ? k : undefined;
+}
 
 function cleanFrameFilename(rawUrl: string): string {
   const trimmed = rawUrl.trim();
@@ -276,36 +374,63 @@ function defaultReleaseVersion(): string | undefined {
     : undefined;
 }
 
-function defaultSendBatch(url: string, body: string): Promise<void> {
-  if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+function isEnvTelemetryDisabled(): boolean {
+  try {
+    const metaEnv = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+    const flag = String(metaEnv?.VITE_DISABLE_TELEMETRY ?? "").trim().toLowerCase();
+    return flag === "true" || flag === "1";
+  } catch {
+    return false;
+  }
+}
+
+async function defaultSendBatch(url: string, body: string): Promise<SendBatchOutcome | void> {
+  const isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+  if (isHidden && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
     try {
       const blob = new Blob([body], { type: "application/json" });
       if (navigator.sendBeacon(url, blob)) {
-        return Promise.resolve();
+        return;
       }
     } catch {
       // Fall back to keepalive fetch
     }
   }
   if (typeof fetch === "function") {
-    return fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-      credentials: "omit",
-    })
-      .then(() => undefined)
-      .catch(() => undefined);
+    try {
+      const resp = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive: true,
+        credentials: "omit",
+      });
+      if (resp.status === 404 || resp.status === 405) {
+        return { telemetryEnabled: false };
+      }
+      if (resp.ok) {
+        const ct = (resp.headers.get("content-type") ?? "").toLowerCase();
+        if (!ct.includes("application/json")) {
+          // Static SPA fallback host returning 200 text/html /index.html -> mute beacons
+          return { telemetryEnabled: false };
+        }
+        const data = (await resp.json().catch(() => null)) as { telemetry_enabled?: unknown } | null;
+        if (!data || data.telemetry_enabled === false) {
+          return { telemetryEnabled: false };
+        }
+      }
+    } catch {
+      // Never throw on background telemetry flush
+    }
   }
-  return Promise.resolve();
 }
 
 /**
  * Ephemeral, zero-cookie, zero-localStorage browser diagnostics reporter.
  * Scrubs PII client-side (`scrubPiiText`) before serialization and posts strictly allowlisted
  * crash, Core Web Vitals, boot waterfall, fetch/tile failure, jank, and coarse layer/locale events
- * to same-origin `/api/telemetry-ingest`.
+ * to same-origin `/api/telemetry-ingest`. Automatically silences itself on forks where
+ * `POSTHOG_PROJECT_KEY` is unconfigured or `VITE_DISABLE_TELEMETRY=true`.
  */
 export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): DiagnosticsReporter {
   const endpoint = opts?.endpoint ?? "/api/telemetry-ingest";
@@ -325,14 +450,23 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
   const getDeviceContext = opts?.getDeviceContext ?? detectCoarseDeviceContext;
   const sendImpl = opts?.sendImpl ?? defaultSendBatch;
 
+  let muted = Boolean(opts?.disabled ?? isEnvTelemetryDisabled());
   let queue: Array<Record<string, unknown>> = [];
   let breadcrumbs: Array<{ step: string; ts: string }> = [];
+  const exploredDistricts = new Set<string>();
+  let datasetsOk = 0;
+  let datasetsFailed = 0;
+  let totalDatasetFetchMs = 0;
+  let maxDatasetFetchMs = 0;
+  let slowestDatasetBucket = "";
+  let datasetSummaryEmitted = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let exceptionCount = 0;
   let fetchIssueCount = 0;
   let searchHealthCount = 0;
 
   const pushBreadcrumb = (rawStep: string) => {
+    if (muted) return;
     const candidate = rawStep.trim().toLowerCase().slice(0, 64);
     if (!SAFE_BREADCRUMB_RE.test(candidate)) return;
     breadcrumbs.push({ step: candidate, ts: new Date().toISOString() });
@@ -346,11 +480,20 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
       clearTimeout(timer);
       timer = null;
     }
-    while (queue.length > 0) {
+    if (muted) {
+      queue = [];
+      return;
+    }
+    while (queue.length > 0 && !muted) {
       const chunk = queue.slice(0, maxBatchSize);
       queue = queue.slice(maxBatchSize);
       try {
-        await sendImpl(endpoint, JSON.stringify({ events: chunk }));
+        const outcome = await sendImpl(endpoint, JSON.stringify({ events: chunk }));
+        if (outcome && outcome.telemetryEnabled === false) {
+          muted = true;
+          queue = [];
+          break;
+        }
       } catch {
         // Never throw from background diagnostics flush
       }
@@ -358,6 +501,7 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
   };
 
   const scheduleFlush = () => {
+    if (muted) return;
     if (queue.length >= maxBatchSize) {
       void flush();
       return;
@@ -371,6 +515,7 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
   };
 
   const enqueue = (item: Record<string, unknown>) => {
+    if (muted) return;
     const devCtx = getDeviceContext();
     queue.push({
       ...devCtx,
@@ -490,6 +635,44 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
         event: "ashareeri_search_health",
         result_bucket: bucket,
         duration_ms: Math.max(0, Math.round(durationMs || 0)),
+      });
+    },
+    captureDistrictExplored: (rawDistrict, rawEntityKind) => {
+      if (muted || exploredDistricts.size >= 14) return;
+      const slug = normalizeKeralaDistrictSlug(rawDistrict);
+      if (!slug || exploredDistricts.has(slug)) return;
+      exploredDistricts.add(slug);
+      pushBreadcrumb(`district:${slug}`);
+      const kind = normalizeCoarseEntityKind(rawEntityKind);
+      enqueue({
+        event: "ashareeri_district_explored",
+        kerala_district: slug,
+        ...(kind ? { entity_kind: kind } : {}),
+      });
+    },
+    recordDatasetFetch: (resourceBucket, durationMs, ok) => {
+      if (muted) return;
+      const cleanBucket = resourceBucket.trim().toLowerCase();
+      if (!SAFE_RESOURCE_BUCKET_RE.test(cleanBucket)) return;
+      const dur = Math.max(0, Math.round(durationMs || 0));
+      if (ok) datasetsOk += 1;
+      else datasetsFailed += 1;
+      totalDatasetFetchMs += dur;
+      if (dur >= maxDatasetFetchMs) {
+        maxDatasetFetchMs = dur;
+        slowestDatasetBucket = cleanBucket;
+      }
+    },
+    flushDatasetFetchSummary: () => {
+      if (muted || datasetSummaryEmitted || datasetsOk + datasetsFailed === 0) return;
+      datasetSummaryEmitted = true;
+      enqueue({
+        event: "ashareeri_data_fetch_summary",
+        datasets_ok: Math.min(64, datasetsOk),
+        datasets_failed: Math.min(64, datasetsFailed),
+        total_fetch_ms: Math.min(600_000, totalDatasetFetchMs),
+        max_fetch_ms: Math.min(600_000, maxDatasetFetchMs),
+        ...(slowestDatasetBucket ? { slowest_resource: slowestDatasetBucket } : {}),
       });
     },
     flush,
@@ -659,6 +842,7 @@ export function initBrowserTelemetry(): void {
       diagnostics.captureJankSummary(longTaskCount, maxLongTaskMs);
       longTaskObs?.disconnect();
     }
+    diagnostics.flushDatasetFetchSummary();
     void diagnostics.flush();
   };
 

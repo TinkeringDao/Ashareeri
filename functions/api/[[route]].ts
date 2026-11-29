@@ -22,7 +22,9 @@ interface PagesAssetsBinding {
 }
 
 export interface PagesContext {
-  request: Request & { cf?: { colo?: string; country?: string } };
+  request: Request & {
+    cf?: { colo?: string; country?: string; region?: string; regionCode?: string };
+  };
   env?: {
     ASSETS?: PagesAssetsBinding;
     POSTHOG_PROJECT_KEY?: string;
@@ -131,11 +133,24 @@ const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
 
+function isDegradedUpstreamPayload(payload: unknown, statusCode: number, maxAgeSec: number): boolean {
+  if (statusCode !== 200 || maxAgeSec !== 0 || !payload || typeof payload !== "object") {
+    return false;
+  }
+  if (Array.isArray(payload)) {
+    return payload.length === 0;
+  }
+  const rec = payload as Record<string, unknown>;
+  return rec.available === false || rec.host === "";
+}
+
 function jsonResponse(payload: unknown, statusCode: number, maxAgeSec: number): Response {
+  const degraded = isDegradedUpstreamPayload(payload, statusCode, maxAgeSec);
   return Response.json(payload, {
     status: statusCode,
     headers: {
       "X-Content-Type-Options": "nosniff",
+      ...(degraded ? { "X-Ashareeri-Upstream": "degraded" } : {}),
       ...buildEdgeCacheHeaders(statusCode, maxAgeSec),
     },
   });
@@ -840,6 +855,36 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
     // Degrade gracefully without throwing
   }
 
+  let syncPipeline: Record<string, unknown> | null = null;
+  try {
+    const syncReq = new Request(new URL("/data/sync-telemetry.json", url.origin).toString(), {
+      method: "GET",
+      headers: { Accept: "application/json" },
+    });
+    const syncRes = context.env?.ASSETS ? await context.env.ASSETS.fetch(syncReq) : await fetch(syncReq);
+    if (syncRes.ok) {
+      const syncDoc = (await syncRes.json()) as {
+        synced_at?: string;
+        total_duration_ms?: number;
+        upstream_requests?: number;
+        upstream_failures?: number;
+        degraded_feeds?: string[];
+      };
+      syncPipeline = {
+        synced_at: typeof syncDoc.synced_at === "string" ? syncDoc.synced_at : null,
+        total_duration_ms: numOrNull(syncDoc.total_duration_ms),
+        upstream_requests: numOrNull(syncDoc.upstream_requests),
+        upstream_failures: numOrNull(syncDoc.upstream_failures),
+        degraded_feeds: Array.isArray(syncDoc.degraded_feeds)
+          ? syncDoc.degraded_feeds.filter((x): x is string => typeof x === "string").slice(0, 25)
+          : [],
+      };
+    }
+  } catch {
+    // Optional sync-telemetry.json may not exist prior to first sync
+  }
+
+  const telemetryEnabled = Boolean((context.env?.POSTHOG_PROJECT_KEY ?? "").trim());
   const stale = dataAgeHours === null || dataAgeHours > 24;
   return Response.json(
     {
@@ -847,11 +892,13 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
       service: "ashareeri-edge",
       colo: context.request.cf?.colo ?? "edge",
       checked_at: new Date().toISOString(),
+      telemetry_enabled: telemetryEnabled,
       data_as_of: dataAsOf,
       data_retrieved_at: retrievedAt,
       data_age_hours: dataAgeHours,
       stale,
       counts,
+      ...(syncPipeline ? { sync_pipeline: syncPipeline } : {}),
       privacy: "zero-cookies,ip-stripped-same-origin-telemetry,zero-pii-logs",
     },
     {
@@ -947,19 +994,31 @@ async function handleTelemetryIngest(context: PagesContext, url: URL): Promise<R
     return jsonResponse({ accepted: false, reason: "unreadable_body" }, 400, 0);
   }
 
-  const colo = context.request.cf?.colo;
-  const country = context.request.cf?.country;
+  const cf = context.request.cf;
   const sanitized = sanitizeClientTelemetryBatch(rawBody, {
     publicOrigin: url.origin,
-    countryCode: country,
-    edgeColo: colo,
+    countryCode: cf?.country,
+    regionCode: cf?.regionCode,
+    regionName: cf?.region,
+    edgeColo: cf?.colo,
   });
   if (!sanitized.ok) {
     return jsonResponse({ accepted: false, reason: sanitized.reason }, 400, 0);
   }
 
-  await enqueuePostHogBatch(context, sanitized.events);
-  return jsonResponse({ accepted: true, queued: sanitized.summary.total }, 202, 0);
+  const phEnabled = Boolean((context.env?.POSTHOG_PROJECT_KEY ?? "").trim());
+  if (phEnabled) {
+    await enqueuePostHogBatch(context, sanitized.events);
+  }
+  return jsonResponse(
+    {
+      accepted: true,
+      queued: phEnabled ? sanitized.summary.total : 0,
+      telemetry_enabled: phEnabled,
+    },
+    202,
+    0,
+  );
 }
 
 async function handleCspReport(context: PagesContext, url: URL): Promise<Response> {
@@ -976,10 +1035,13 @@ async function handleCspReport(context: PagesContext, url: URL): Promise<Respons
   } catch {
     return new Response(null, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
+  const cf = context.request.cf;
   const sanitized = sanitizeCspViolationReport(rawBody, {
     publicOrigin: url.origin,
-    countryCode: context.request.cf?.country,
-    edgeColo: context.request.cf?.colo,
+    countryCode: cf?.country,
+    regionCode: cf?.regionCode,
+    regionName: cf?.region,
+    edgeColo: cf?.colo,
   });
   if (sanitized.ok) {
     await enqueuePostHogBatch(context, [sanitized.event]);
@@ -1066,10 +1128,12 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   const rawRes = await dispatchApiRoute(context, url);
   const { response: timedRes, durationMs } = withServerTiming(rawRes, t0);
 
-  const colo = context.request.cf?.colo ?? "edge";
+  const cf = context.request.cf;
+  const colo = cf?.colo ?? "edge";
   const cacheHeader = timedRes.headers.get("X-Ashareeri-Cache") ?? "BYPASS";
+  const upstreamDegraded = timedRes.headers.get("X-Ashareeri-Upstream") === "degraded";
 
-  if (timedRes.status >= 500 || durationMs >= 1500) {
+  if (timedRes.status >= 500 || durationMs >= 1500 || upstreamDegraded) {
     await enqueuePostHogBatch(context, [
       buildEdgeApiIssueEvent({
         publicOrigin: url.origin,
@@ -1077,8 +1141,16 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         httpStatus: timedRes.status,
         durationMs,
         cacheStatus: cacheHeader,
-        countryCode: context.request.cf?.country,
-        edgeColo: context.request.cf?.colo,
+        failureKindOverride:
+          timedRes.status >= 500
+            ? "upstream_5xx"
+            : upstreamDegraded
+              ? "upstream_degraded"
+              : "slow_edge_response",
+        countryCode: cf?.country,
+        regionCode: cf?.regionCode,
+        regionName: cf?.region,
+        edgeColo: cf?.colo,
       }),
     ]);
   }
