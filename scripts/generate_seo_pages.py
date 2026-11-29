@@ -37,6 +37,7 @@ from seo_extended_pages import (  # noqa: E402
     build_dams_directory_page,
     build_form_page,
     build_go_directory_page,
+    build_holidays_directory_page,
     build_lsgi_ward_pages,
 )
 
@@ -258,10 +259,10 @@ BASELINE_COUNTS: dict[str, int] = {
 TOPIC_GUIDES: list[dict[str, Any]] = [
     {
         "slug": "pwd-roads-pothole-warranty-dlp",
-        "title": "Kerala PWD Roads, NH-66 / NH-544 & Free Pothole Warranty (DLP) Map",
-        "short_title": "PWD Roads & Pothole Warranty (DLP)",
-        "description": "Check if a damaged Kerala road belongs to PWD, NHAI (NH-66 / NH-544), KIIFB, or your Panchayat, verify active Defect Liability Period (DLP) contractor warranty, and report via PWD4U.",
-        "keywords": "Kerala PWD road map, pothole warranty DLP Kerala, PWD4U complaint, NH-66 6-lane Kerala, NH-544 old NH-47, KIIFB road corridors, iROADS Kerala, contractor defect liability period",
+        "title": "NH-66 Kerala Route Map, PWD Roads & Pothole DLP Warranty",
+        "short_title": "PWD Roads, NH-66 & Pothole DLP",
+        "description": "NH-66 Kerala route map & completion status, NH-544, 8,921 PWD roads with free pothole DLP contractor warranty, KIIFB corridors & PWD4U complaints.",
+        "keywords": "nh 66 kerala route map, nh 66 kerala completion status, kerala pwd road map, pothole warranty DLP Kerala, pwd4u app kerala, NH-544 old NH-47, KIIFB road corridors, iROADS Kerala",
         "map_link": "/",
         "lead": "Before paying twice for the same broken road, check who owns it and whether the contractor is legally required to repair potholes for free under the Defect Liability Period (DLP).",
         "sections": [
@@ -324,10 +325,10 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
     },
     {
         "slug": "kerala-wards-panchayats-lsgi",
-        "title": "Kerala Wards (20,999), Panchayats, Municipalities, Corporations & Revenue Taluks",
-        "short_title": "Wards, Panchayats, Taluks & Streetlights",
-        "description": "Search all 20,999 delimited Kerala wards, 1,034 LSGI Grama Panchayats, Municipalities & Corporations, 61 Revenue Taluks (Ente Bhoomi resurvey), K-SMART services, and Nilaavu LED streetlights.",
-        "keywords": "Kerala ward map, Kerala panchayat boundaries, LSGI Kerala map, 20999 wards Kerala, Ente Bhoomi digital resurvey, K-SMART Kerala, Sulekha LSGD, Nilaavu LED streetlights Kerala, revenue taluks Kerala",
+        "title": "Kerala Ward Delimitation Map, K-SMART & Ente Bhoomi",
+        "short_title": "Wards, Panchayats, K-SMART & Ente Bhoomi",
+        "description": "Search 20,999 Kerala ward numbers & delimitation map, 1,034 Panchayats/Corporations, K-SMART birth/marriage portal, Ente Bhoomi map & Nilaavu LED.",
+        "keywords": "kerala ward delimitation map, kerala ward number, kerala ward map, ksmart kerala birth certificate, ksmart kerala marriage certificate, ente bhoomi map, ente bhoomi land search, Nilaavu LED streetlights",
         "map_link": "/",
         "lead": "Find your exact Kerala ward, Grama Panchayat, Municipality, Corporation, and Revenue Taluk in English, Malayalam, or Manglish — and see which local office handles your street.",
         "sections": [
@@ -357,10 +358,10 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
     },
     {
         "slug": "safe-kerala-ai-cameras-speed-limits",
-        "title": "Safe Kerala AI Traffic Cameras Map (696 Locations) & MVD Speed Limits",
-        "short_title": "Safe Kerala AI Cameras & Speed Limits",
-        "description": "Interactive map of all 696 Safe Kerala AI traffic camera locations across 14 districts paired with official Kerala MVD statutory speed limits (G.O. TRAN 15/2023) and e-Challan verification.",
-        "keywords": "Safe Kerala AI camera locations map, Kerala AI camera list, Kerala MVD speed limits, G.O. TRAN 15 2023 speed limit Kerala, Kerala traffic camera map, Parivahan e-Challan Kerala",
+        "title": "Kerala AI Camera Map (696) & Speed Limit for Bike / Car",
+        "short_title": "Kerala AI Camera Map & Speed Limits",
+        "description": "Kerala AI camera map (696 Safe Kerala locations), Kerala speed limit for bike (60 km/h) & cars on NH-544/NH-66 (G.O. TRAN 15/2023) & fine details.",
+        "keywords": "kerala ai camera map, kerala ai camera fine details, kerala speed limit for bike, nh 544 kerala speed limit, kerala road speed limit malayalam, safe kerala project, Parivahan e-Challan Kerala",
         "map_link": "/",
         "lead": "Inspect all 696 official Safe Kerala AI traffic camera locations alongside Kerala Motor Vehicles Department (MVD) statutory speed limits — public location metadata only, zero video feeds.",
         "sections": [
@@ -384,10 +385,10 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
     },
     {
         "slug": "kerala-dams-landslides-disaster",
-        "title": "Mullaperiyar Dam, 38 Kerala Dams, 213 GSI Landslide Sites & Live Rain Radar",
-        "short_title": "Dams, Landslides & Live Weather Radar",
-        "description": "Monitor Mullaperiyar Dam rule curve, 38 KSEB & Irrigation dams, 213 GSI Bhusanket & KSDMA landslide risk sites, live IMD Doppler radar, and 14-district ECMWF/GFS/METAR weather.",
-        "keywords": "Mullaperiyar dam water level rule curve, Kerala dams map, Idukki dam water level, Kerala landslide prone areas GSI Bhusanket, Wayanad landslide map, IMD Doppler radar Kochi Thiruvananthapuram, KSDMA disaster helpline",
+        "title": "Kerala Dam Water Level Today, Rain Forecast & Landslides",
+        "short_title": "Kerala Dam Water Levels & Rain Radar",
+        "description": "Kerala dam water level today (Mullaperiyar, Idukki & 36 dams), live Kerala rain forecast & IMD Doppler radar, and 213 GSI landslide risk zones.",
+        "keywords": "kerala dam water level today live, kerala idukki dam water level today, kerala mullaperiyar dam water level, മുല്ലപ്പെരിയാർ അണക്കെട്ട് ജലനിരപ്പ്, kerala rain forecast, kerala rain alert, kerala mazha alert, kerala landslide map",
         "map_link": "/",
         "lead": "Real-time monsoon and Western Ghats situational awareness for Kerala: 38 dams, 213 GSI landslide-prone sites, live IMD Doppler radar, and multi-model 14-district rainfall consensus.",
         "sections": [
@@ -416,10 +417,10 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
     },
     {
         "slug": "kerala-gold-rate-supplyco-prices",
-        "title": "Daily Kerala 22K Gold Rate (Pavan / Gram) & Supplyco Ration Grocery Prices",
-        "short_title": "22K Gold Rates & Supplyco Prices",
-        "description": "Check daily Kerala 22K (916) Gold rate per 8g Sovereign (Pavan) and gram alongside Supplyco subsidized ration-shop grocery prices (Matta rice, coconut oil, sugar, toor dal) and EcoStat benchmarks.",
-        "keywords": "Kerala gold rate today 22K pavan, Kerala 916 gold price per gram, Supplyco subsidized price list Kerala, Kerala ration shop prices, Sabari coconut oil price, Matta rice Supplyco rate, Kerala EcoStat prices",
+        "title": "Kerala Gold Rate Today (22K) & Supplyco Price List Today",
+        "short_title": "Kerala 22K Gold & Supplyco Price List",
+        "description": "Kerala gold rate today 22 carat per gram & 8g Pavan alongside Supplyco subsidized price list today (സപ്ലൈകോ വില നിലവാരം) — Matta rice, coconut oil & dal.",
+        "keywords": "kerala gold rate today 22 carat, kerala gold rate per gram, kerala swarnavila, supplyco price list today, സപ്ലൈകോ വില നിലവാരം, സപ്ലൈകോ സബ്സിഡി സാധനങ്ങൾ, Matta rice Supplyco rate, Kerala EcoStat prices",
         "map_link": "/?view=almanac",
         "lead": "Everyday household price benchmarks for Kerala in one ad-free view: 22K (916) Gold per 8g Pavan and gram alongside official Supplyco subsidized ration-card grocery prices.",
         "sections": [
@@ -472,10 +473,10 @@ TOPIC_GUIDES: list[dict[str, Any]] = [
     },
     {
         "slug": "kerala-airports-flights-water-metro-ksrtc",
-        "title": "Live Flights Over Kerala, Airports (TRV/COK/CCJ/CNN), Water Metro & KSRTC Swift",
-        "short_title": "Live Flights, Airports, Water Metro & KSRTC",
-        "description": "Track live ADS-B flights over Kerala, 24-hour arrival/departure boards for TRV, COK (CIAL), CCJ & CNN airports, 31 ports & Kochi Water Metro jetties, 13 lighthouses, and KSRTC Swift 24,836 routes.",
-        "keywords": "live flights over Kerala ADS-B, Cochin airport COK live flights, Trivandrum TRV Calicut CCJ Kannur CNN flights, Kochi Water Metro map jetties, Vizhinjam port map, KSRTC Swift stops routes Kerala, Kerala lighthouses DGLL",
+        "title": "Kochi Water Metro Map, KSRTC Swift & Live Kerala Flights",
+        "short_title": "Water Metro, KSRTC Swift & Flights",
+        "description": "Kochi Water Metro route map & stations, KSRTC Swift 14 hubs & 24,836 bus routes, live ADS-B flights over Kerala, TRV/COK/CCJ/CNN airports & 31 ports.",
+        "keywords": "kochi water metro route, kochi water metro map, kochi water metro stations, ksrtc swift online booking, ksrtc swift bus routes, live flights over Kerala ADS-B, Cochin airport COK, Vizhinjam port map",
         "map_link": "/",
         "lead": "Real-time sky, sea, and public transit mobility across Kerala — from live ADS-B aircraft and 4 international airports to Kochi Water Metro terminals, Vizhinjam Seaport, and KSRTC Swift hubs.",
         "sections": [
@@ -1200,7 +1201,12 @@ def build_district_page(
     )
 
 
-def build_guide_page(site_url: str, guide: dict[str, Any], as_of_date: str) -> str:
+def build_guide_page(
+    site_url: str,
+    guide: dict[str, Any],
+    as_of_date: str,
+    extra_html: str = "",
+) -> str:
     slug = guide["slug"]
     path = f"/guide/{slug}/"
     title = f"{guide['title']} | Ashareeri"
@@ -1263,6 +1269,7 @@ def build_guide_page(site_url: str, guide: dict[str, Any], as_of_date: str) -> s
         <a class="btn-primary" href="{esc(guide["map_link"])}">Open Live Interactive Map &rarr;</a>
         <a class="btn-secondary" href="/ml/">മലയാളത്തിൽ വായിക്കുക</a>
       </div>
+      {extra_html}
       {sections_html}
       <section class="card">
         <h2>Primary Government &amp; Authoritative Sources</h2>
@@ -1487,6 +1494,7 @@ def build_core_sitemap_xml(site_url: str, as_of_date: str) -> str:
         "/directory/kerala-district-collectors/",
         "/directory/kerala-government-orders/",
         "/directory/kerala-dams-list/",
+        "/directory/kerala-public-holidays-2026-2027/",
     ):
         add_url(dir_path, "daily", "0.95")
 
@@ -1580,6 +1588,7 @@ def build_llms_txt(site_url: str, counts: dict[str, int], as_of_date: str) -> st
 - [All 14 Kerala District Collectors (IAS) Directory]({base}/directory/kerala-district-collectors/): Official IAS Collector names, `.nic.in` emails, and NIC portals
 - [Kerala Government Orders (G.O.s) & Helplines Directory]({base}/directory/kerala-government-orders/): Indexed G.O.s, Bills, VACB 1064, Police 112, KSDMA 1070/1077
 - [Complete Directory of 38 Kerala Dams]({base}/directory/kerala-dams-list/): Mullaperiyar + 37 KSEB & Irrigation dams
+- [Kerala Public Holidays 2026 & 2027 List]({base}/directory/kerala-public-holidays-2026-2027/): Official Kerala Government holidays in English & Malayalam
 
 ## Civic Topic Guides
 
@@ -1731,10 +1740,39 @@ def generate_all(
             ),
         )
 
+    ci = (summary.get("civic_indicators") or {}) if isinstance(summary, dict) else {}
+    gold_rates = ci.get("gold_rates") or {}
+    grocery_rates = ci.get("grocery_rates") or {}
+    price_table_html = ""
+    if isinstance(gold_rates, dict) and gold_rates.get("rate_22k_gram_inr"):
+        price_table_html += (
+            '<div class="kpi-grid">'
+            f'<div class="kpi-card"><div class="kpi-val">₹{fmt_int(gold_rates.get("rate_22k_sovereign_8g_inr"))}</div><div class="kpi-lbl">22K Gold / 8g Pavan</div></div>'
+            f'<div class="kpi-card"><div class="kpi-val">₹{fmt_int(gold_rates.get("rate_22k_gram_inr"))}</div><div class="kpi-lbl">22K Gold / 1 Gram</div></div>'
+            f'<div class="kpi-card"><div class="kpi-val">{esc(gold_rates.get("as_of") or as_of_date)}</div><div class="kpi-lbl">Reference Date</div></div>'
+            "</div>"
+        )
+    if isinstance(grocery_rates, dict) and isinstance(grocery_rates.get("items"), list) and grocery_rates["items"]:
+        g_rows = "".join(
+            f'<tr><td style="padding:8px;border-bottom:1px solid var(--border-hairline);"><strong>{esc(it.get("item"))}</strong></td>'
+            f'<td style="padding:8px;border-bottom:1px solid var(--border-hairline);">{esc(it.get("item_ml"))}</td>'
+            f'<td style="padding:8px;border-bottom:1px solid var(--border-hairline);">{esc(it.get("unit"))}</td>'
+            f'<td style="padding:8px;border-bottom:1px solid var(--border-hairline);font-family:var(--font-mono);font-weight:700;">{esc(it.get("price_inr"))}</td></tr>'
+            for it in grocery_rates["items"]
+        )
+        price_table_html += (
+            '<section class="card" style="overflow-x:auto;">'
+            "<h2>Supplyco Subsidized Price List Today (സപ്ലൈകോ വില നിലവാരം)</h2>"
+            '<table><thead><tr style="text-align:left;border-bottom:2px solid var(--border-hairline);">'
+            '<th style="padding:8px;">Item</th><th style="padding:8px;">മലയാളം</th><th style="padding:8px;">Unit</th><th style="padding:8px;">Subsidized Price</th>'
+            f"</tr></thead><tbody>{g_rows}</tbody></table></section>"
+        )
+
     for guide in TOPIC_GUIDES:
+        extra = price_table_html if guide["slug"] == "kerala-gold-rate-supplyco-prices" else ""
         write_file(
             f"guide/{guide['slug']}/index.html",
-            build_guide_page(site_url, guide, as_of_date),
+            build_guide_page(site_url, guide, as_of_date, extra_html=extra),
         )
 
     for form in FORM_GUIDES:
@@ -1773,6 +1811,15 @@ def generate_all(
         build_dams_directory_page(
             site_url=site_url,
             dams_fc=dams_fc if isinstance(dams_fc, dict) else None,
+            as_of_date=as_of_date,
+            render_shell=render_page_shell,
+        ),
+    )
+    write_file(
+        "directory/kerala-public-holidays-2026-2027/index.html",
+        build_holidays_directory_page(
+            site_url=site_url,
+            holidays=ci.get("holidays_2026_2027") if isinstance(ci.get("holidays_2026_2027"), list) else None,
             as_of_date=as_of_date,
             render_shell=render_page_shell,
         ),
