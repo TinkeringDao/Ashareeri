@@ -3,7 +3,6 @@ import {
   Anchor,
   Building2,
   Bus,
-  Camera,
   CloudRain,
   Compass,
   Droplets,
@@ -98,7 +97,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
       { id: "kiifb-corridors", swatch: "#b84a27", icon: Route },
       { id: "kiifb-projects", swatch: "#154c8a", icon: Building2 },
       { id: "public-industry", swatch: "#8a4500", icon: Factory },
-      { id: "ai-cameras", swatch: "#0b5d63", icon: Camera },
+      { id: "ai-cameras", swatch: "#0b5d63", icon: Radar },
     ],
   },
   {
@@ -668,12 +667,22 @@ export const LayerRail = memo(function LayerRail({
                         className="flex min-h-[42px] min-[900px]:min-h-0 w-full items-center justify-between gap-2.5 px-3 py-2 min-[900px]:py-1.5 text-left transition-colors hover:bg-[var(--bg-hover)] active:bg-[var(--bg-hover)] cursor-pointer touch-manipulation select-none bg-transparent border-0"
                       >
                         <div className="flex min-w-0 items-center gap-2">
-                          <span
-                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white transition-opacity"
-                            style={{ backgroundColor: swatch, opacity: active ? 1 : 0.38 }}
-                          >
-                            <Icon className="h-3 w-3" />
-                          </span>
+                          {id === "ai-cameras" ? (
+                            <span
+                              className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-white transition-opacity"
+                              style={{ backgroundColor: swatch, opacity: active ? 1 : 0.38 }}
+                            >
+                              <Radar className="h-3 w-3 shrink-0" />
+                              <span className="font-mono text-[11px] font-extrabold leading-none tracking-tight">AI</span>
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white transition-opacity"
+                              style={{ backgroundColor: swatch, opacity: active ? 1 : 0.38 }}
+                            >
+                              <Icon className="h-3 w-3" />
+                            </span>
+                          )}
                           <span
                             className={`truncate text-[12.5px] md:text-[12px] font-semibold leading-snug transition-colors ${
                               active ? "text-[var(--ink-primary)]" : "text-[var(--ink-muted)]"

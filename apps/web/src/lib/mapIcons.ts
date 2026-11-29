@@ -61,7 +61,7 @@ interface IconSpec {
   bg: string;
   ring: string;
   fg: string;
-  shape: "circle" | "shield" | "triangle" | "pin" | "hex";
+  shape: "circle" | "shield" | "triangle" | "pin" | "hex" | "pill";
   draw: (ctx: CanvasRenderingContext2D, fg: string) => void;
 }
 
@@ -93,9 +93,12 @@ function fillCircle(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: nu
  * Safari/WebKit HTMLImageElement WebGL texture blanking during `style.load`.
  */
 function renderStaticIconData(spec: IconSpec): ImageData | null {
+  const isPill = spec.shape === "pill";
+  const wPx = isPill ? 104 : 72;
+  const hPx = isPill ? 60 : 72;
   const canvas = document.createElement("canvas");
-  canvas.width = 72;
-  canvas.height = 72;
+  canvas.width = wPx;
+  canvas.height = hPx;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
@@ -106,6 +109,24 @@ function renderStaticIconData(spec: IconSpec): ImageData | null {
   ctx.lineWidth = 2.4;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+
+  if (isPill) {
+    ctx.beginPath();
+    ctx.arc(14.5, 15, 12.5, Math.PI / 2, -Math.PI / 2);
+    ctx.arc(37.5, 15, 12.5, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = spec.fg;
+    ctx.strokeStyle = spec.fg;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    spec.draw(ctx, spec.fg);
+    ctx.restore();
+    return ctx.getImageData(0, 0, wPx, hPx);
+  }
 
   if (spec.shape === "triangle") {
     const p = new Path2D("M18 3 L33 30 Q34 32 32 32 L4 32 Q2 32 3 30 Z");
@@ -140,7 +161,7 @@ function renderStaticIconData(spec: IconSpec): ImageData | null {
   spec.draw(ctx, spec.fg);
   ctx.restore();
 
-  return ctx.getImageData(0, 0, 72, 72);
+  return ctx.getImageData(0, 0, wPx, hPx);
 }
 
 function getStaticSpecs(theme: ThemeMode): IconSpec[] {
@@ -260,13 +281,22 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
       bg: isDark ? "#38D4DE" : "#0B5D63",
       ring,
       fg,
-      shape: "circle",
+      shape: "pill",
       draw: (ctx) => {
-        strokePath(
-          ctx,
-          "M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2",
-        );
-        strokeCircle(ctx, 12, 13, 3);
+        // Left: Concentric Radar Sweep + Sweep Beam & Blip (cx=15, cy=15)
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.arc(15, 15, 7.2, 0.15, Math.PI * 1.65);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(15, 15, 4.0, 0.2, Math.PI * 1.58);
+        ctx.stroke();
+        strokePath(ctx, "M15 15 L20.3 9.7", 2.1);
+        fillCircle(ctx, 15, 15, 1.3);
+        fillCircle(ctx, 20.3, 9.7, 1.3);
+        // Right: Crisp Geometric "AI" next to the Radar symbol
+        strokePath(ctx, "M27.4 20.0 L31.2 10.0 L35.0 20.0 M28.6 17.0 H33.8", 2.3);
+        strokePath(ctx, "M39.4 10.0 V20.0 M37.6 10.0 H41.2 M37.6 20.0 H41.2", 2.3);
       },
     },
     {

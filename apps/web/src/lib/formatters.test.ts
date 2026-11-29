@@ -820,5 +820,10 @@ describe("formatters & layman civic public seam", () => {
       "/data/kiifb-projects.geojson?v=0.1.0-c21c569",
     );
     expect(withCivicDataRelease("/api/flights", "0.1.0-c21c569")).toBe("/api/flights");
+
+    // AI camera badge uses wide pill Radar + AI geometry (never legacy DSLR camera path)
+    expect(iconsSrc).toContain('id: "icon-ai-camera"');
+    expect(iconsSrc).toContain('shape: "pill"');
+    expect(iconsSrc).not.toContain("M5 7h1a2 2 0 0 0 2-2a1 1 0 0 1 1-1h6");
   });
 });
