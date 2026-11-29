@@ -1107,15 +1107,15 @@ def classify_kiifb_blocker(
 
     if is_completed:
         return "none", False
-    if any(k in note_low for k in ("wp(c)", "high court", "court stay", "stay order", "litigation", "writ petition")):
+    if re.search(r"wp\s*\(\s*c\s*\)|\b(?:high\s+court|court\s+stay|stay\s+order|litigation|writ\s+petition)\b", note_low):
         return "court_stay", is_overdue
-    if any(k in f"{stat_low} {note_low}" for k in ("terminated", "retender", "re-tender", "foreclosed", "package disposed", "deferred")):
+    if re.search(r"\b(?:terminated|retender|re-tender|foreclosed|package\s+disposed|deferred)\b", f"{stat_low} {note_low}"):
         return "retender", is_overdue
-    if any(k in note_low for k in ("kwa", "kseb", "utility", "pipeline", "pole shift", "cable shift", "water line", "electric")):
+    if re.search(r"\b(?:kwa|kseb|utility|pipeline|pole\s+shift|cable\s+shift|water\s+line|electric)\b", note_low):
         return "utility_shift", is_overdue
-    if any(k in note_low for k in ("forest", "wildlife", "crz", "railway", "gad", "rob clearance", "nbwl", "moef")):
+    if re.search(r"\b(?:forest|wildlife|crz|railway|gad|rob\s+clearance|nbwl|moef)\b", note_low):
         return "clearance", is_overdue
-    if any(k in note_low for k in ("11 (1)", "11(1)", "19 (1)", "19(1)", "larr", "land acquisition", "sia ", "alignment", "valuation", "award", "la ", "survey")):
+    if re.search(r"11\s*\(\s*1\s*\)|19\s*\(\s*1\s*\)|\b(?:larr|land\s+acquisition|sia|la|alignment|valuation|award\s+enquiry|compensation\s+award)\b", note_low):
         return "la", is_overdue
     return "none", is_overdue
 
@@ -1313,8 +1313,9 @@ def sync_kiifb(geo_idx: KeralaGeospatialIndex | None = None):
             status_val = scrub_text(p.get("Status") or p.get("Work_Statu") or "Approved")
             start_dt = scrub_text(p.get("Start_Dt") or "")
             finish_dt = scrub_text(p.get("Finish_Dt") or "")
-            progress_note = scrub_text(p.get("Curnt_Pgrs") or "")[:240]
-            blocker, is_overdue = classify_kiifb_blocker(progress_note, status_val, finish_dt)
+            raw_progress = scrub_text(p.get("Curnt_Pgrs") or "")
+            blocker, is_overdue = classify_kiifb_blocker(raw_progress, status_val, finish_dt)
+            progress_note = raw_progress[:240]
             corr_feats.append({
                 "type": "Feature",
                 "properties": {

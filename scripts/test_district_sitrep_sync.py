@@ -91,6 +91,15 @@ class TestDistrictSitRepSync(unittest.TestCase):
         self.assertEqual(b_done, "none")
         self.assertFalse(overdue_done)
 
+        # Ensure "Kerala" ("la ") and "Work awarded" ("award") do not false-positive as LA blockers
+        b_false, _ = sync_phase1_data.classify_kiifb_blocker(
+            "Work awarded in Kerala under standard contract.",
+            "Work in Progress",
+            "30-12-2027",
+            today=today,
+        )
+        self.assertEqual(b_false, "none")
+
     def test_corridors_index_retains_reach_budget_and_blocker_fields_without_pii(self) -> None:
         rows = sync_phase1_data.build_kiifb_corridors_index([
             {

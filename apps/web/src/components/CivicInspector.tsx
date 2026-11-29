@@ -1047,10 +1047,13 @@ export function CivicInspector({
                   origin,
                 );
                 if (typeof navigator !== "undefined" && navigator.clipboard) {
-                  navigator.clipboard.writeText(link).then(() => {
-                    setCopiedEntityLink(true);
-                    window.setTimeout(() => setCopiedEntityLink(false), 1800);
-                  });
+                  navigator.clipboard
+                    .writeText(link)
+                    .then(() => {
+                      setCopiedEntityLink(true);
+                      window.setTimeout(() => setCopiedEntityLink(false), 1800);
+                    })
+                    .catch(() => {});
                 }
               }}
               title={isMl ? "പങ്കുവെക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}

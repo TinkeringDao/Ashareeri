@@ -706,24 +706,30 @@ export function openPrintableRtiForm(rti: RtiRouteInfo): void {
   openPrintableHtmlDocument(buildPrintableRtiHtml(rti), "ashareeri-print-rti-btn");
 }
 
+export const KERALA_DISTRICTS: readonly string[] = [
+  "Thiruvananthapuram",
+  "Kollam",
+  "Pathanamthitta",
+  "Alappuzha",
+  "Kottayam",
+  "Idukki",
+  "Ernakulam",
+  "Thrissur",
+  "Palakkad",
+  "Malappuram",
+  "Kozhikode",
+  "Wayanad",
+  "Kannur",
+  "Kasaragod",
+];
+
 const CANONICAL_KERALA_DISTRICTS: ReadonlyMap<string, string> = new Map(
-  [
-    "Thiruvananthapuram",
-    "Kollam",
-    "Pathanamthitta",
-    "Alappuzha",
-    "Kottayam",
-    "Idukki",
-    "Ernakulam",
-    "Thrissur",
-    "Palakkad",
-    "Malappuram",
-    "Kozhikode",
-    "Wayanad",
-    "Kannur",
-    "Kasaragod",
-  ].map((d) => [d.toLowerCase(), d]),
+  KERALA_DISTRICTS.map((d) => [d.toLowerCase(), d]),
 );
+
+export function canonicalDistrictName(raw: string): string | null {
+  return CANONICAL_KERALA_DISTRICTS.get(raw.trim().toLowerCase()) ?? null;
+}
 
 const ALLOWED_PERMALINK_ENTITY_KINDS: ReadonlySet<string> = new Set([
   "lsgi",
@@ -772,7 +778,7 @@ export function parseAtlasPermalink(search: string): Required<AtlasPermalinkStat
   if (colonIdx > 0) {
     const kind = rawEntity.slice(0, colonIdx).toLowerCase();
     const id = rawEntity.slice(colonIdx + 1).trim();
-    if (ALLOWED_PERMALINK_ENTITY_KINDS.has(kind) && /^[A-Za-z0-9._-]{1,80}$/.test(id)) {
+    if (ALLOWED_PERMALINK_ENTITY_KINDS.has(kind) && /^[A-Za-z0-9._/-]{1,80}$/.test(id)) {
       entityKind = kind;
       entityId = id;
     }
@@ -793,7 +799,7 @@ export function buildAtlasPermalink(state: AtlasPermalinkState, origin = ""): st
     state.entityKind &&
     state.entityId &&
     ALLOWED_PERMALINK_ENTITY_KINDS.has(state.entityKind) &&
-    /^[A-Za-z0-9._-]{1,80}$/.test(state.entityId)
+    /^[A-Za-z0-9._/-]{1,80}$/.test(state.entityId)
   ) {
     qs.set("entity", `${state.entityKind}:${state.entityId}`);
   }
@@ -867,13 +873,13 @@ export function buildPrintableSitRepHtml(data: PrintableSitRepData): string {
     .hdr small { color: #444; font-size: 11px; }
     .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
     .kpi { border: 1px solid #ccc; border-radius: 5px; padding: 8px; }
-    .kpi .lbl { font-size: 10px; text-transform: uppercase; color: #555; }
+    .kpi .lbl { font-size: 11px; text-transform: uppercase; color: #555; }
     .kpi .val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
     h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #0b5d63; margin: 14px 0 6px; border-bottom: 1px solid #ddd; padding-bottom: 3px; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
     th, td { border: 1px solid #d4d4d4; padding: 5px 6px; text-align: left; vertical-align: top; }
     th { background: #f3f6f6; font-weight: 600; }
-    .foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid #bbb; font-size: 10.5px; color: #444; }
+    .foot { margin-top: 14px; padding-top: 8px; border-top: 1px solid #bbb; font-size: 11px; color: #444; }
     .no-print { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
     button { background: #0b5d63; color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
     @media print { .no-print { display: none; } body { margin: 0; padding: 0; } }

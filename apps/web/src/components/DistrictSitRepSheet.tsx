@@ -19,11 +19,14 @@ import {
   formatCount,
   formatDistrictMl,
   formatInrFromCrores,
+  KERALA_DISTRICTS,
+  normalizeProjectStatus,
   openPrintableSitRep,
 } from "../lib/formatters";
 import type {
   KiifbBlockerKey,
   KiifbCorridorIndexRow,
+  KiifbSector,
   Language,
   LiveWeatherSnapshot,
   LsgiIndexItem,
@@ -86,22 +89,15 @@ const BLOCKER_ORDER: Array<Exclude<KiifbBlockerKey, "none">> = [
   "court_stay",
 ];
 
-const ALL_DISTRICTS = [
-  "Thiruvananthapuram",
-  "Kollam",
-  "Pathanamthitta",
-  "Alappuzha",
-  "Kottayam",
-  "Idukki",
-  "Ernakulam",
-  "Thrissur",
-  "Palakkad",
-  "Malappuram",
-  "Kozhikode",
-  "Wayanad",
-  "Kannur",
-  "Kasaragod",
-];
+function matchesDistrict(raw: unknown, targetKey: string): boolean {
+  const s = normDist(raw);
+  if (!s) return false;
+  if (s === targetKey) return true;
+  if (s.includes(",")) {
+    return s.split(",").some((part) => part.trim() === targetKey);
+  }
+  return false;
+}
 
 const COLLECTORATE_EMAILS: Record<string, string> = {
   thiruvananthapuram: "dctvm.ker@nic.in",
@@ -199,7 +195,7 @@ export function DistrictSitRepSheet({
     [projectsFc, distKey],
   );
   const distCorridors = useMemo(
-    () => corridors.filter((c) => normDist(c.district) === distKey),
+    () => corridors.filter((c) => matchesDistrict(c.district, distKey)),
     [corridors, distKey],
   );
   const distDams = useMemo(
@@ -309,29 +305,53 @@ export function DistrictSitRepSheet({
 
     for (const c of filteredCorridors) {
       const b = c.blocker ?? "none";
-      if (c.is_overdue || b !== "none") {
+      const hasKnownBlocker = b !== "none" && b in BLOCKER_LABELS;
+      if (c.is_overdue || hasKnownBlocker) {
+        const statusRaw = c.status_raw || "Approved";
         priorityWorks.push({
           id: c.id,
           name: c.name,
           spv: c.spv || "KRFB / PWD",
-          status: c.status_raw || "Approved",
+          status: statusRaw,
           note: c.progress_note || (c.finish_dt ? `Target finish: ${c.finish_dt}` : ""),
-          badge:
-            b !== "none"
-              ? isMl
-                ? BLOCKER_LABELS[b as Exclude<KiifbBlockerKey, "none">].ml
-                : BLOCKER_LABELS[b as Exclude<KiifbBlockerKey, "none">].en
-              : isMl
-                ? "കാലാവധി കഴിഞ്ഞത്"
-                : "Past Finish Date",
+          badge: hasKnownBlocker
+            ? isMl
+              ? BLOCKER_LABELS[b as Exclude<KiifbBlockerKey, "none">].ml
+              : BLOCKER_LABELS[b as Exclude<KiifbBlockerKey, "none">].en
+            : isMl
+              ? "കാലാവധി കഴിഞ്ഞത്"
+              : "Past Finish Date",
           hit: {
-            id: `kc-${c.id}`,
+            id: `kcorr-${c.id}`,
             title: c.name,
             subtitle: `${c.district} · KIIFB Corridor`,
             kind: "kiifb-corridor",
             lon: c.lon,
             lat: c.lat,
             zoom: 13.2,
+            payload: {
+              kind: "kiifb-corridor",
+              id: c.id,
+              name: c.name,
+              district: c.district,
+              lac: c.lac ?? "",
+              spv: c.spv ?? "",
+              contractor: c.contractor ?? "",
+              asCr: c.as_cr ?? null,
+              pkgCr: c.pkg_cr ?? null,
+              contrCr: c.contr_cr ?? null,
+              paidCr: c.paid_cr ?? null,
+              achievedPct: c.achieved_pct ?? null,
+              finishDt: c.finish_dt ?? "",
+              isOverdue: Boolean(c.is_overdue),
+              blocker: c.blocker ?? "none",
+              progressNote: c.progress_note ?? "",
+              statusRaw,
+              statusKey: normalizeProjectStatus(statusRaw),
+              sourceUrl: c.source_url || "https://gis.kiifb.org/",
+              lon: c.lon,
+              lat: c.lat,
+            },
           },
         });
       }
@@ -342,21 +362,39 @@ export function DistrictSitRepSheet({
       const [lon, lat] = f.geometry.coordinates;
       const pid = String(p.id ?? "");
       const pname = String(p.name ?? "KIIFB Work");
+      const statusRaw = String(p.status_raw ?? "Return to SPV");
       priorityWorks.push({
         id: pid,
         name: pname,
         spv: String(p.spv ?? ""),
-        status: String(p.status_raw ?? "Return to SPV"),
+        status: statusRaw,
         note: String(p.lac ?? ""),
         badge: isMl ? "SPV-ലേക്ക് മടക്കി" : "Returned to SPV",
         hit: {
-          id: `kp-${pid}`,
+          id: pid,
           title: pname,
           subtitle: `${district} · KIIFB`,
           kind: "kiifb-project",
           lon,
           lat,
           zoom: 13.8,
+          payload: {
+            kind: "kiifb-project",
+            id: pid,
+            name: pname,
+            department: String(p.department ?? ""),
+            sector: (p.sector as KiifbSector) ?? "infra",
+            district: String(p.district ?? district),
+            lac: String(p.lac ?? ""),
+            spv: String(p.spv ?? ""),
+            amountCr: p.amount_cr !== undefined && p.amount_cr !== null ? Number(p.amount_cr) : null,
+            expenditureCr: p.expenditure_cr !== undefined && p.expenditure_cr !== null ? Number(p.expenditure_cr) : null,
+            statusRaw,
+            statusKey: normalizeProjectStatus(statusRaw),
+            sourceUrl: String(p.source_url ?? "https://gis.kiifb.org/"),
+            lon,
+            lat,
+          },
         },
       });
     }
@@ -383,10 +421,13 @@ export function DistrictSitRepSheet({
 
   const handleCopyPermalink = () => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(permalinkUrl).then(() => {
-        setCopiedLink(true);
-        window.setTimeout(() => setCopiedLink(false), 1800);
-      });
+      navigator.clipboard
+        .writeText(permalinkUrl)
+        .then(() => {
+          setCopiedLink(true);
+          window.setTimeout(() => setCopiedLink(false), 1800);
+        })
+        .catch(() => {});
     }
   };
 
@@ -463,7 +504,7 @@ export function DistrictSitRepSheet({
             onChange={(e) => onChangeDistrict(e.target.value)}
             className="h-[30px] flex-1 min-w-[140px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)]"
           >
-            {ALL_DISTRICTS.map((d) => (
+            {KERALA_DISTRICTS.map((d) => (
               <option key={d} value={d}>
                 {isMl ? `${formatDistrictMl(d)} (${d})` : d}
               </option>
@@ -716,19 +757,38 @@ export function DistrictSitRepSheet({
               const p = d.properties;
               const [lon, lat] = d.geometry.coordinates;
               const dName = String(p.name ?? "Dam");
+              const dId = String(p.id ?? dName);
+              const pct = p.storage_pct !== undefined && p.storage_pct !== null ? Number(p.storage_pct) : null;
               return (
                 <button
-                  key={String(p.id ?? dName)}
+                  key={dId}
                   type="button"
                   onClick={() =>
                     onJumpTo({
-                      id: String(p.id ?? dName),
+                      id: dId,
                       title: dName,
                       subtitle: `${district} · ${String(p.alert ?? "Watch")}`,
                       kind: "dam",
                       lon,
                       lat,
                       zoom: 12.4,
+                      payload: {
+                        kind: "dam",
+                        id: dId,
+                        name: dName,
+                        district: String(p.district ?? district),
+                        source: String(p.source ?? "KSDMA"),
+                        isMullaperiyar: Boolean(p.is_mullaperiyar),
+                        storagePct: pct,
+                        waterLevel: p.water_level !== undefined && p.water_level !== null ? Number(p.water_level) : null,
+                        frl: p.frl !== undefined && p.frl !== null ? Number(p.frl) : null,
+                        alert: String(p.alert ?? "Normal"),
+                        date: String(p.date ?? ""),
+                        remarks: String(p.remarks ?? ""),
+                        sourceUrl: String(p.source_url ?? "https://sdma.kerala.gov.in/dam-water-level/"),
+                        lon,
+                        lat,
+                      },
                     })
                   }
                   className="flex w-full items-start justify-between gap-2 rounded-[7px] border border-amber-500/40 bg-amber-500/10 p-2.5 text-left hover:bg-amber-500/15 cursor-pointer"
@@ -738,7 +798,7 @@ export function DistrictSitRepSheet({
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                       <span className="truncate">{dName}</span>
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                    <div className="mt-0.5 text-[12px] text-[var(--ink-secondary)]">
                       {String(p.alert ?? "Rule-Curve Watch")}
                     </div>
                   </div>
@@ -773,7 +833,7 @@ export function DistrictSitRepSheet({
                       {w.spv && <span className="text-[var(--ink-secondary)]">· {w.spv}</span>}
                     </div>
                     {w.note && (
-                      <div className="mt-1 line-clamp-2 text-[11px] text-[var(--ink-muted)]">
+                      <div className="mt-1 line-clamp-2 text-[12px] text-[var(--ink-muted)]">
                         {w.note}
                       </div>
                     )}

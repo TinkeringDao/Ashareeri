@@ -7,6 +7,7 @@ import {
   buildIssueTelemetry,
   buildLayerPreset,
   buildTacticalRainfallAlert,
+  canonicalDistrictName,
   findNearestKeralaDistrict,
   formatCount,
   formatDistrictMl,
@@ -222,15 +223,16 @@ export function App() {
   };
 
   const openDistrictSitRep = useCallback((districtName: string) => {
+    const canonical = canonicalDistrictName(districtName) ?? "Idukki";
     reverseAbortRef.current?.abort();
-    setSitrepDistrict(districtName);
+    setSitrepDistrict(canonical);
     setRightSheet("sitrep");
     setSelected(null);
     engineRef.current?.clearFocusMarker();
     collapseLayersOnCompact();
-    diagnostics.captureDistrictExplored(districtName, "district");
+    diagnostics.captureDistrictExplored(canonical, "district");
     const distMeta = summaryRef.current?.districts.find(
-      (d) => d.name.toLowerCase() === districtName.toLowerCase(),
+      (d) => d.name.toLowerCase() === canonical.toLowerCase(),
     );
     if (distMeta && engineRef.current) {
       engineRef.current.flyTo(distMeta.lon, distMeta.lat, 10.4);
@@ -1278,12 +1280,15 @@ export function App() {
   // Sync stateless URL permalink cleanly without polluting browser history or telemetry
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (pendingPermalinkEntityRef.current !== null) return;
     const nextUrl =
       rightSheet === "sitrep"
         ? buildAtlasPermalink({ district: sitrepDistrict, view: "sitrep", lang })
-        : selected && "id" in selected && selected.id
-          ? buildAtlasPermalink({ entityKind: selected.kind, entityId: selected.id, lang })
-          : buildAtlasPermalink({ lang });
+        : rightSheet === "almanac"
+          ? buildAtlasPermalink({ view: "almanac", lang })
+          : selected && "id" in selected && selected.id
+            ? buildAtlasPermalink({ entityKind: selected.kind, entityId: selected.id, lang })
+            : buildAtlasPermalink({ lang });
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
