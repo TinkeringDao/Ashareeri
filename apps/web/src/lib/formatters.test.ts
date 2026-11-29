@@ -5,8 +5,10 @@ import iconsSrc from "./mapIcons.ts?raw";
 import {
   DISASTER_TRIAGE_LAYERS,
   INITIAL_LAYERS,
+  isChunkLoadError,
   loadInitialVisibleLayers,
   persistVisibleLayers,
+  reloadOnceForStaleChunk,
   VISIBLE_LAYERS_STORAGE_KEY,
 } from "../App";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
@@ -729,6 +731,60 @@ describe("formatters & layman civic public seam", () => {
     persistVisibleLayers({ ...INITIAL_LAYERS }, fakeStorage, false);
     expect(mem.has(VISIBLE_LAYERS_STORAGE_KEY)).toBe(false);
     expect(loadInitialVisibleLayers(fakeStorage)).toEqual(INITIAL_LAYERS);
+  });
+
+  it("never throws when window.localStorage getter throws SecurityError (Safari Block All Cookies) and detects Safari module MIME errors without infinite reload loops", () => {
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const lockedWindow = {};
+    Object.defineProperty(lockedWindow, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException(
+          "Failed to read the 'localStorage' property from 'Window': Access is denied for this document.",
+          "SecurityError",
+        );
+      },
+    });
+    Object.defineProperty(lockedWindow, "sessionStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+    });
+    (globalThis as { window?: unknown }).window = lockedWindow;
+    try {
+      expect(loadInitialVisibleLayers()).toEqual(INITIAL_LAYERS);
+      expect(() => persistVisibleLayers({ ...INITIAL_LAYERS, dams: false })).not.toThrow();
+    } finally {
+      if (prevWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = prevWindow;
+      }
+    }
+
+    // Exact Apple Safari / WebKit stale-chunk MIME error captured in production
+    expect(
+      isChunkLoadError(
+        new TypeError(
+          "'text/html' is not a valid JavaScript MIME type for module script 'https://ashareeri.tinkeringdao.dev/assets/CivicInspector-CYRhmuYy.js'.",
+        ),
+      ),
+    ).toBe(true);
+
+    // When sessionStorage is blocked, reloadOnceForStaleChunk must NOT loop if already reloaded
+    let reloads = 0;
+    const didFirst = reloadOnceForStaleChunk({
+      getSessionStorage: () => {
+        throw new DOMException("The operation is insecure.", "SecurityError");
+      },
+      getSearch: () => "",
+      reload: () => {
+        reloads += 1;
+      },
+    });
+    expect(didFirst).toBe(false);
+    expect(reloads).toBe(0);
   });
 
   it("routes DGLL lighthouses and CSIR/SCTIMST Central research institutes to CPIO rtionline.gov.in and translates multi-district strings", () => {
