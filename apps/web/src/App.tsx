@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
+import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Sun, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -1467,7 +1467,7 @@ export function App() {
           <span className="hidden xl:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
         </button>
 
-        {/* Western Ghats 3D Terrain (hidden on narrow phones to preserve wordmark clearance) */}
+        {/* Clear 3D / 2D Map Terrain Toggle (hidden on narrow phones to preserve wordmark clearance) */}
         <button
           type="button"
           onClick={() =>
@@ -1478,16 +1478,15 @@ export function App() {
             })
           }
           aria-pressed={terrain}
-          aria-label={t.terrain}
-          title={t.terrain}
-          className={`hidden sm:inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          aria-label={terrain ? (lang === "ml" ? "3D ഭൂപടം (2D ആക്കാൻ ക്ലിക്ക് ചെയ്യുക)" : "3D Terrain active (click for 2D)") : (lang === "ml" ? "2D ഭൂപടം (3D ആക്കാൻ ക്ലിക്ക് ചെയ്യുക)" : "2D flat map (click for 3D)")}
+          title={terrain ? (lang === "ml" ? "3D ഭൂപടം · 2D ആക്കാൻ അമർത്തുക" : "3D view active · Click for 2D") : (lang === "ml" ? "2D ഭൂപടം · 3D ആക്കാൻ അമർത്തുക" : "2D view active · Click for 3D")}
+          className={`hidden sm:inline-flex h-full items-center justify-center border-0 px-2.5 text-[12px] font-bold tracking-tight transition-colors cursor-pointer active:scale-[0.98] ${
             terrain
               ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Mountain className="h-3.5 w-3.5" />
-          <span className="hidden 2xl:inline">{t.terrain}</span>
+          <span className="font-mono">{terrain ? "3D" : "2D"}</span>
         </button>
 
         {/* 3D Globe (hidden on narrow phones to preserve wordmark clearance) */}
