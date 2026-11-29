@@ -194,7 +194,7 @@ export class AshareeriMapEngine {
       minZoom: 6.4,
       maxZoom: 19,
       maxBounds: KERALA_MAX_BOUNDS,
-      pitch: 0,
+      pitch: cfg.terrain ? 38 : 0,
       bearing: 0,
       maxPitch: 70,
       attributionControl: false,
@@ -1121,7 +1121,12 @@ export class AshareeriMapEngine {
         source: "ai-cameras",
         layout: {
           visibility: this.visibleLayers["ai-cameras"] ? "visible" : "none",
-          "icon-image": "icon-ai-camera",
+          "icon-image": [
+            "case",
+            ["==", ["get", "cam_type"], "NON_AI"],
+            "icon-speed-camera",
+            "icon-ai-camera",
+          ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.36, 10, 0.6, 14, 0.86],
           "icon-allow-overlap": ["step", ["zoom"], false, 11, true],
         },

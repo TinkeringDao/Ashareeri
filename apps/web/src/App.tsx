@@ -170,7 +170,7 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>("daylight");
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
-  const [terrain, setTerrain] = useState(false);
+  const [terrain, setTerrain] = useState(true);
   const [lang, setLang] = useState<Language>(() => initialPermalink.lang ?? "en");
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
@@ -1787,14 +1787,18 @@ export function App() {
         </Suspense>
       )}
 
-      {/* Shadowbroker-Inspired Dismissible Dashed-Amber Tactical Civic Watch Callouts (Tactical Dark only, auto-hidden when any right drawer opens) */}
-      {theme === "tactical" && !hasRightDrawer && (
+      {/* Dismissible Dashed-Amber Civic Watch Callouts (Both Light & Dark modes, auto-hidden when any right drawer opens) */}
+      {!hasRightDrawer && (
         <div
           aria-label={lang === "ml" ? "തത്സമയ കേരള ജാഗ്രതാ അറിയിപ്പുകൾ" : "Live Kerala civic watch alerts"}
           className="fixed bottom-[170px] right-3 z-20 hidden w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2 min-[900px]:flex"
         >
           {rainfallAlert && !dismissedAlerts.rain && (
-            <div className="tactical-alert-card animate-dock relative rounded-[6px] px-3 py-2.5 text-center">
+            <div
+              className={`${
+                theme === "tactical" ? "tactical-alert-card" : "daylight-alert-card"
+              } animate-dock relative rounded-[6px] px-3 py-2.5 text-center`}
+            >
               <button
                 type="button"
                 onClick={(e) => {
@@ -1802,7 +1806,11 @@ export function App() {
                   setDismissedAlerts((prev) => ({ ...prev, rain: true }));
                 }}
                 aria-label={lang === "ml" ? "മഴ മുന്നറിയിപ്പ് ഒഴിവാക്കുക" : "Dismiss rainfall watch callout"}
-                className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
+                className={`absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent cursor-pointer ${
+                  theme === "tactical"
+                    ? "text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047]"
+                    : "text-[#92400e]/80 hover:bg-amber-900/10 hover:text-[#78350f]"
+                }`}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1817,10 +1825,18 @@ export function App() {
                 }}
                 className="w-full border-0 bg-transparent p-0 text-center cursor-pointer"
               >
-                <div className="pr-4 text-[11px] font-bold tracking-[0.14em] text-[#f5b731]">
+                <div
+                  className={`pr-4 text-[11px] font-bold tracking-[0.14em] ${
+                    theme === "tactical" ? "text-[#f5b731]" : "text-[#92400e]"
+                  }`}
+                >
                   {rainfallAlert.title}
                 </div>
-                <p className="mt-1 mb-0 text-[11px] leading-snug text-[#f4f8ff]">
+                <p
+                  className={`mt-1 mb-0 text-[12px] leading-snug ${
+                    theme === "tactical" ? "text-[#f4f8ff]" : "text-[#1c1917]"
+                  }`}
+                >
                   {rainfallAlert.detail}
                 </p>
               </button>
@@ -1828,7 +1844,11 @@ export function App() {
           )}
 
           {!dismissedAlerts.mullaperiyar && (
-            <div className="tactical-alert-card animate-dock relative rounded-[6px] px-3 py-2.5 text-center">
+            <div
+              className={`${
+                theme === "tactical" ? "tactical-alert-card" : "daylight-alert-card"
+              } animate-dock relative rounded-[6px] px-3 py-2.5 text-center`}
+            >
               <button
                 type="button"
                 onClick={(e) => {
@@ -1836,7 +1856,11 @@ export function App() {
                   setDismissedAlerts((prev) => ({ ...prev, mullaperiyar: true }));
                 }}
                 aria-label={lang === "ml" ? "മുല്ലപ്പെരിയാർ അറിയിപ്പ് ഒഴിവാക്കുക" : "Dismiss Mullaperiyar watch callout"}
-                className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047] cursor-pointer"
+                className={`absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded border-0 bg-transparent cursor-pointer ${
+                  theme === "tactical"
+                    ? "text-[#f5b731]/80 hover:bg-amber-400/15 hover:text-[#fde047]"
+                    : "text-[#92400e]/80 hover:bg-amber-900/10 hover:text-[#78350f]"
+                }`}
               >
                 <X className="h-3 w-3" />
               </button>
@@ -1856,10 +1880,18 @@ export function App() {
                 }
                 className="w-full border-0 bg-transparent p-0 text-center cursor-pointer"
               >
-                <div className="pr-4 text-[11px] font-bold tracking-[0.14em] text-[#f5b731]">
+                <div
+                  className={`pr-4 text-[11px] font-bold tracking-[0.14em] ${
+                    theme === "tactical" ? "text-[#f5b731]" : "text-[#92400e]"
+                  }`}
+                >
                   {lang === "ml" ? "!! മുല്ലപ്പെരിയാർ സുരക്ഷാ നിരീക്ഷണം !!" : "!! MULLAPERIYAR WATCH !!"}
                 </div>
-                <p className="mt-1 mb-0 text-[11px] leading-snug text-[#f4f8ff]">
+                <p
+                  className={`mt-1 mb-0 text-[12px] leading-snug ${
+                    theme === "tactical" ? "text-[#f4f8ff]" : "text-[#1c1917]"
+                  }`}
+                >
                   {lang === "ml"
                     ? "സുപ്രീം കോടതി പരിധി 142 അടി · FRL 152 അടി · NDSA മേൽനോട്ടം — അണക്കെട്ട് രേഖ കാണുക"
                     : "SC Cap 142 ft · FRL 152 ft · NDSA Inter-State Oversight — inspect live dam dossier"}
