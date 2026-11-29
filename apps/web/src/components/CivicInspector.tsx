@@ -923,7 +923,7 @@ export function CivicInspector({
       role="dialog"
       aria-label={title}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[48px] min-[900px]:bottom-12 z-40 min-[900px]:z-30 flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Editorial Dossier Header */}
       <div key={entityKey} className="animate-swap flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
