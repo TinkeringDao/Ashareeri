@@ -2299,7 +2299,7 @@ export function buildEdgeApiIssueEvent(opts: {
   httpStatus: number;
   durationMs: number;
   cacheStatus: string;
-  failureKindOverride?: "upstream_5xx" | "slow_edge_response" | "upstream_degraded";
+  failureKindOverride?: "upstream_5xx" | "slow_edge_response" | "upstream_degraded" | "pipeline_stale";
   countryCode?: string;
   regionCode?: string;
   regionName?: string;

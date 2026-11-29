@@ -56,6 +56,32 @@ export function toKollavarsham(date: Date = new Date()): KollavarshamDate {
   return { year: kYear, monthEn: active.en, monthMl: active.ml, day };
 }
 
+export interface PipelineFreshnessView {
+  ageHours: number | null;
+  maxHealthyAgeHours: number;
+  stale: boolean;
+}
+
+export function evaluatePipelineFreshness(
+  retrievedAt: string | undefined,
+  maxHealthyAgeHours = 9,
+  nowMs: number = Date.now(),
+): PipelineFreshnessView {
+  if (!retrievedAt) {
+    return { ageHours: null, maxHealthyAgeHours, stale: true };
+  }
+  const parsedMs = Date.parse(retrievedAt);
+  if (Number.isNaN(parsedMs)) {
+    return { ageHours: null, maxHealthyAgeHours, stale: true };
+  }
+  const ageHours = Math.max(0, (nowMs - parsedMs) / 3_600_000);
+  return {
+    ageHours,
+    maxHealthyAgeHours,
+    stale: ageHours > maxHealthyAgeHours,
+  };
+}
+
 export function formatLastRefreshed(isoString: string | undefined, lang: "en" | "ml" = "en"): string {
   if (!isoString) return lang === "ml" ? "പുതുക്കിയിട്ടില്ല" : "Not synced";
   const ts = Date.parse(isoString);

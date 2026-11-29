@@ -64,11 +64,38 @@ export interface AttributionEntry {
   url: string;
 }
 
+export interface PipelineFeedStatus {
+  id: string;
+  label: string;
+  mode: "live" | "snapshot_fallback" | "verified_seed";
+  records: number;
+  duration_ms: number;
+  source_url: string;
+  synced_at?: string;
+}
+
+export interface PipelineStatusSummary {
+  as_of_date: string;
+  last_sync_utc: string;
+  schedule_cron: string;
+  cadence_hours: number;
+  max_healthy_age_hours: number;
+  trigger: string;
+  total_duration_ms: number;
+  upstream_requests: number;
+  upstream_failures: number;
+  live_count: number;
+  seed_count?: number;
+  fallback_count: number;
+  feeds: PipelineFeedStatus[];
+}
+
 export interface StateSummary {
   retrieved_at: string;
   as_of_date: string;
   state: string;
   state_lgd: number;
+  pipeline_status?: PipelineStatusSummary;
   counts: {
     lsgi_polygons: number;
     taluks?: number;

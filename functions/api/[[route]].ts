@@ -813,7 +813,15 @@ async function handleFlightRoute(url: URL): Promise<Response> {
   );
 }
 
+let lastStaleHealthAlertAtMs = 0;
+const STALE_HEALTH_ALERT_COOLDOWN_MS = 15 * 60_000;
+
+export function resetHealthAlertCooldownForTests(): void {
+  lastStaleHealthAlertAtMs = 0;
+}
+
 async function handleHealth(context: PagesContext, url: URL): Promise<Response> {
+  const t0 = performance.now();
   const summaryReq = new Request(new URL("/data/state-summary.json", url.origin).toString(), {
     method: "GET",
     headers: { Accept: "application/json" },
@@ -823,6 +831,7 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
   let retrievedAt: string | null = null;
   let dataAgeHours: number | null = null;
   let counts: Record<string, number | null> | null = null;
+  let pipelineStatus: Record<string, unknown> | null = null;
   const numOrNull = (val: unknown): number | null =>
     typeof val === "number" && Number.isFinite(val) ? val : null;
 
@@ -833,6 +842,7 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
         as_of_date?: string;
         retrieved_at?: string;
         counts?: Record<string, unknown>;
+        pipeline_status?: Record<string, unknown>;
       };
       dataAsOf = typeof summary.as_of_date === "string" ? summary.as_of_date : null;
       retrievedAt = typeof summary.retrieved_at === "string" ? summary.retrieved_at : null;
@@ -849,6 +859,9 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
           pwd_roads: numOrNull(summary.counts.pwd_road_sections),
           kiifb_projects: numOrNull(summary.counts.kiifb_projects),
         };
+      }
+      if (summary.pipeline_status && typeof summary.pipeline_status === "object" && !Array.isArray(summary.pipeline_status)) {
+        pipelineStatus = summary.pipeline_status;
       }
     }
   } catch {
@@ -884,8 +897,45 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
     // Optional sync-telemetry.json may not exist prior to first sync
   }
 
+  if (!syncPipeline && pipelineStatus) {
+    const rawFeeds = Array.isArray(pipelineStatus.feeds)
+      ? (pipelineStatus.feeds as Array<Record<string, unknown>>)
+      : [];
+    syncPipeline = {
+      synced_at: typeof pipelineStatus.last_sync_utc === "string" ? pipelineStatus.last_sync_utc : null,
+      total_duration_ms: numOrNull(pipelineStatus.total_duration_ms),
+      upstream_requests: numOrNull(pipelineStatus.upstream_requests),
+      upstream_failures: numOrNull(pipelineStatus.upstream_failures),
+      degraded_feeds: rawFeeds
+        .filter((f) => f && f.mode === "snapshot_fallback" && typeof f.id === "string")
+        .map((f) => String(f.id)),
+    };
+  }
+
   const telemetryEnabled = Boolean((context.env?.POSTHOG_PROJECT_KEY ?? "").trim());
-  const stale = dataAgeHours === null || dataAgeHours > 24;
+  const maxHealthyAgeHours = numOrNull(pipelineStatus?.max_healthy_age_hours) ?? 9;
+  const stale = dataAgeHours === null || dataAgeHours > maxHealthyAgeHours;
+  const nowMs = Date.now();
+
+  if (stale && nowMs - lastStaleHealthAlertAtMs >= STALE_HEALTH_ALERT_COOLDOWN_MS) {
+    lastStaleHealthAlertAtMs = nowMs;
+    const durMs = Math.max(0, Math.round(performance.now() - t0));
+    await enqueuePostHogBatch(context, [
+      buildEdgeApiIssueEvent({
+        publicOrigin: url.origin,
+        routeBucket: "/api/health",
+        httpStatus: 200,
+        durationMs: durMs,
+        cacheStatus: "BYPASS",
+        failureKindOverride: "pipeline_stale",
+        countryCode: context.request.cf?.country,
+        regionCode: context.request.cf?.regionCode,
+        regionName: context.request.cf?.region,
+        edgeColo: context.request.cf?.colo,
+      }),
+    ]);
+  }
+
   return Response.json(
     {
       status: stale ? "degraded" : "ok",
@@ -898,6 +948,7 @@ async function handleHealth(context: PagesContext, url: URL): Promise<Response> 
       data_age_hours: dataAgeHours,
       stale,
       counts,
+      pipeline_status: pipelineStatus,
       ...(syncPipeline ? { sync_pipeline: syncPipeline } : {}),
       privacy: "zero-cookies,ip-stripped-same-origin-telemetry,zero-pii-logs",
     },
