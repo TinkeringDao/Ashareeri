@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, X } from "lucide-react";
+import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, Wallet, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -136,6 +136,10 @@ const LazyCivicSlabsDrawer = lazyWithRetry(() =>
 
 const LazyDisasterModeDrawer = lazyWithRetry(() =>
   import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
+);
+
+const LazyCitizenFinanceDrawer = lazyWithRetry(() =>
+  import("./components/CitizenFinanceDrawer").then((m) => ({ default: m.CitizenFinanceDrawer })),
 );
 
 export const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
@@ -285,7 +289,7 @@ export function App() {
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | null>(() =>
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() =>
     initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
   );
   const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
@@ -293,7 +297,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "finance" | "welfare">("budget");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "welfare">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );
@@ -311,6 +315,7 @@ export function App() {
   const sitrepOpen = rightSheet === "sitrep";
   const slabsOpen = rightSheet === "slabs";
   const disasterOpen = rightSheet === "disaster";
+  const financeOpen = rightSheet === "finance";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -329,7 +334,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep", initialTab?: "budget" | "changes") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "budget" | "changes") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -1431,6 +1436,12 @@ export function App() {
           }
           return;
         }
+        if (hit.action.type === "finance") {
+          setSelected(null);
+          engineRef.current?.clearFocusMarker();
+          setRightSheet("finance");
+          return;
+        }
         if (hit.action.type === "almanac") {
           setSelected(null);
           engineRef.current?.clearFocusMarker();
@@ -1640,6 +1651,23 @@ export function App() {
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
+        {/* Citizen Finance & Deposit Safety Main Trigger (left of Disaster Recon) */}
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("finance")}
+          aria-pressed={financeOpen}
+          aria-label={lang === "ml" ? "പൊതുജന ധനകാര്യം & പലിശ നിരക്കുകൾ" : "Citizen Finance & Deposit Safety"}
+          title={lang === "ml" ? "പൊതുജന ധനകാര്യം — നിക്ഷേപ സുരക്ഷ, പോസ്റ്റ് ഓഫീസ്/ട്രഷറി/KSFE പലിശ, സ്റ്റാമ്പ് ഡ്യൂട്ടി" : "Citizen Finance — Deposit Safety (DICGC), Safe Govt Rates, Gold Loan Rights & Stamp Duty"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            financeOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">{lang === "ml" ? "ധനകാര്യം" : "Citizen Finance"}</span>
+        </button>
+
         {/* One-Click Disaster Recon Mode Trigger */}
         <button
           type="button"
@@ -2061,6 +2089,20 @@ export function App() {
               weatherSnapshots={liveStats?.activeRainDistricts ?? []}
               onChangeDistrict={openDistrictSitRep}
               onJumpTo={handleSelectHit}
+              onClose={() => setRightSheet(null)}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
+      )}
+
+      {/* One-Click Citizen Finance & Deposit Safety Drawer */}
+      {financeOpen && (
+        <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+          <Suspense fallback={null}>
+            <LazyCitizenFinanceDrawer
+              open={financeOpen}
+              lang={lang}
+              asOfDate={summary?.as_of_date}
               onClose={() => setRightSheet(null)}
             />
           </Suspense>

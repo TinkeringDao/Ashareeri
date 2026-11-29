@@ -1131,7 +1131,7 @@ export function buildCivicIntelligenceSearchHits(
       lon: 76.2711,
       lat: 10.45,
       zoom: 7.2,
-      action: { type: "almanac", tab: "finance" },
+      action: { type: "finance" },
     },
     {
       id: "policy-gold-loan-stamp-duty",
@@ -1143,7 +1143,7 @@ export function buildCivicIntelligenceSearchHits(
       lon: 76.2711,
       lat: 10.45,
       zoom: 7.2,
-      action: { type: "almanac", tab: "finance" },
+      action: { type: "finance" },
     },
     {
       id: "policy-health-kasp-ehealth",

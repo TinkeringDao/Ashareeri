@@ -950,8 +950,8 @@ describe("formatters & layman civic public seam", () => {
     expect(searchKeralaCorpus(hits, "K-SMART")[0]?.action).toEqual({ type: "slabs", tab: "policies" });
     expect(searchKeralaCorpus(hits, "1077")[0]?.action).toEqual({ type: "disaster" });
     expect(searchKeralaCorpus(hits, "Chief Secretary")[0]?.kind).toBe("office");
-    expect(searchKeralaCorpus(hits, "DICGC")[0]?.action).toEqual({ type: "almanac", tab: "finance" });
-    expect(searchKeralaCorpus(hits, "Stamp Duty")[0]?.action).toEqual({ type: "almanac", tab: "finance" });
+    expect(searchKeralaCorpus(hits, "DICGC")[0]?.action).toEqual({ type: "finance" });
+    expect(searchKeralaCorpus(hits, "Stamp Duty")[0]?.action).toEqual({ type: "finance" });
     expect(searchKeralaCorpus(hits, "Karunya")[0]?.action).toEqual({ type: "almanac", tab: "welfare" });
     expect(searchKeralaCorpus(hits, "Aawaz")[0]?.action).toEqual({ type: "almanac", tab: "welfare" });
   });
