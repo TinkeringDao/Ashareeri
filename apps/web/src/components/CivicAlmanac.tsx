@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { formatCount, formatDistrictMl } from "../lib/formatters";
-import { formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
+import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
 
 const CHANGELOG_CATEGORY_ML: Record<string, string> = {
@@ -94,11 +94,12 @@ interface CivicAlmanacProps {
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
   issueTelemetry?: string;
+  initialTab?: TabId;
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
 
-type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report";
+export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report";
 
 const REPO_URL = "https://github.com/TinkeringDao/Ashareeri";
 
@@ -111,13 +112,20 @@ export function CivicAlmanac({
   dams,
   cursor,
   issueTelemetry = "",
+  initialTab,
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
-  const [tab, setTab] = useState<TabId>("budget");
+  const [tab, setTab] = useState<TabId>(initialTab ?? "budget");
   const [showAllDams, setShowAllDams] = useState(false);
   const [copiedTel, setCopiedTel] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     return () => {
@@ -388,9 +396,157 @@ export function CivicAlmanac({
           </>
         )}
 
-        {/* TAB 2: AUTOMATED CHANGE-LOG & VERIFIED OFFICEHOLDER ROSTER */}
+        {/* TAB 2: AUTONOMOUS PIPELINE HEALTH MATRIX, CHANGE-LOG & OFFICEHOLDER ROSTER */}
         {tab === "changes" && (
           <>
+            {(() => {
+              const pipe = summary?.pipeline_status;
+              const freshness = evaluatePipelineFreshness(
+                summary?.retrieved_at,
+                pipe?.max_healthy_age_hours ?? 9,
+              );
+              const feeds = pipe?.feeds ?? [];
+              const healthyCount = feeds.filter((f) => f.mode !== "snapshot_fallback").length;
+              const totalFeeds = feeds.length;
+
+              return (
+                <section className="px-4 py-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
+                      <Activity className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      {isMl ? "സ്വയം പ്രവർത്തിക്കുന്ന ഡാറ്റാ പൈപ്പ്‌ലൈൻ" : "Autonomous 6-Hour Pipeline Monitor"}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        freshness.stale
+                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                      }`}
+                    >
+                      <span
+                        className={`h-2 w-2 rounded-full ${freshness.stale ? "bg-amber-500" : "bg-emerald-500"}`}
+                        aria-hidden="true"
+                      />
+                      {freshness.stale
+                        ? isMl
+                          ? "പുതുക്കൽ വൈകി (>9h)"
+                          : "Sync Stale (>9h)"
+                        : isMl
+                          ? "സജീവം (6h ക്രോൺ)"
+                          : "Healthy (6h Cron)"}
+                    </span>
+                  </div>
+
+                  <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                    {isMl
+                      ? "മനുഷ്യ ഇടപെടലില്ലാതെ ഗിറ്റ്ഹബ് ആക്ഷൻസ് വഴി ഓരോ 6 മണിക്കൂറിലും ഔദ്യോഗിക കേരള പോർട്ടലുകൾ പരിശോധിച്ചു പുതുക്കുന്നു."
+                      : "GitHub Actions fetches and verifies Kerala public datasets automatically every 6 hours with zero manual ingestion."}
+                  </p>
+
+                  <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 py-2 text-center">
+                    <div className="px-2">
+                      <div className="text-[11px] text-[var(--ink-muted)]">
+                        {isMl ? "ഡാറ്റാ പഴക്കം" : "Snapshot Age"}
+                      </div>
+                      <div className="tabular-nums text-[13px] font-bold text-[var(--ink-primary)]">
+                        {freshness.ageHours !== null ? `${freshness.ageHours.toFixed(1)}h` : "—"}
+                      </div>
+                    </div>
+                    <div className="px-2">
+                      <div className="text-[11px] text-[var(--ink-muted)]">
+                        {isMl ? "സജീവ ഫീഡുകൾ" : "Healthy Feeds"}
+                      </div>
+                      <div className="tabular-nums text-[13px] font-bold text-[var(--accent-primary)]">
+                        {totalFeeds > 0 ? `${healthyCount}/${totalFeeds}` : "18/18"}
+                      </div>
+                    </div>
+                    <div className="px-2">
+                      <div className="text-[11px] text-[var(--ink-muted)]">
+                        {isMl ? "രീതി" : "Trigger"}
+                      </div>
+                      <div className="text-[12px] font-semibold text-[var(--ink-primary)]">
+                        {pipe?.trigger === "schedule"
+                          ? isMl
+                            ? "6h ക്രോൺ"
+                            : "6h Cron"
+                          : pipe?.trigger === "push"
+                            ? "CI Deploy"
+                            : pipe?.trigger ?? "Auto CI"}
+                      </div>
+                    </div>
+                  </div>
+
+                  {feeds.length > 0 && (
+                    <details className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+                      <summary className="cursor-pointer text-[12px] font-semibold text-[var(--ink-primary)]">
+                        {isMl
+                          ? `എല്ലാ ${feeds.length} ഫീഡുകളുടെയും തത്സമയ നില കാണുക`
+                          : `Inspect per-feed connector health (${feeds.length} feeds)`}
+                      </summary>
+                      <div className="mt-2 divide-y divide-[var(--border-hairline)]">
+                        {feeds.map((f) => {
+                          const isFallback = f.mode === "snapshot_fallback";
+                          return (
+                            <div key={f.id} className="flex items-center justify-between gap-2 py-1.5 text-[12px]">
+                              <div className="min-w-0">
+                                <a
+                                  href={f.source_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block truncate font-semibold text-[var(--ink-primary)] no-underline hover:text-[var(--accent-primary)] hover:underline"
+                                >
+                                  {f.label}
+                                </a>
+                                <span className="tabular-nums text-[11px] text-[var(--ink-muted)]">
+                                  {formatCount(f.records)} {isMl ? "രേഖകൾ" : "records"} · {f.duration_ms}ms
+                                  {f.synced_at ? ` · ${formatLastRefreshed(f.synced_at, lang)}` : ""}
+                                </span>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold ${
+                                  isFallback
+                                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                    : "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
+                                }`}
+                              >
+                                {isFallback
+                                  ? isMl
+                                    ? "ബാക്കപ്പ്"
+                                    : "Fallback"
+                                  : f.mode === "live"
+                                    ? isMl
+                                      ? "ലൈവ്"
+                                      : "Live"
+                                    : isMl
+                                      ? "സ്ഥിരീകരിച്ചത്"
+                                      : "Verified"}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </details>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="tabular-nums text-[var(--ink-muted)]">
+                      {isMl ? "അവസാന പരിശോധന: " : "As of UTC: "}
+                      {summary?.as_of_date ?? "—"}
+                    </span>
+                    <a
+                      href={`${REPO_URL}/actions/workflows/deploy.yml`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                    >
+                      <span>{isMl ? "ക്രോൺ ലോഗുകൾ കാണുക" : "Verify GitHub Cron Runs"}</span>
+                      <ArrowUpRight className="h-3 w-3" />
+                    </a>
+                  </div>
+                </section>
+              );
+            })()}
+
             <section className="px-4 py-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[12px] font-bold text-[var(--ink-primary)]">

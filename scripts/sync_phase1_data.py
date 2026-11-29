@@ -191,6 +191,67 @@ class SyncPipelineRecorder:
         return manifest
 
 
+STAGE_CATALOG: dict[str, tuple[str, str, str]] = {
+    "kerala_mask": ("Kerala State & Enclave Borders", "https://ksdi.kerala.gov.in/", "verified_seed"),
+    "lsgi_boundaries": ("1,034 LSGI Panchayat & Urban Boundaries", "https://lsgkerala.gov.in/", "verified_seed"),
+    "taluks": ("Revenue Taluks", "https://entebhoomi.kerala.gov.in/", "verified_seed"),
+    "wards_index": ("20,999 Delimited Civic Wards", "https://sec.kerala.gov.in/", "verified_seed"),
+    "universities": ("Public Universities, Medical & Engg. Campuses", "https://highereducation.kerala.gov.in/", "verified_seed"),
+    "ecology": ("Miyawaki Forests & Soil Research Hubs", "https://forest.kerala.gov.in/", "verified_seed"),
+    "festivals": ("Statutory Devaswom & Govt Civic Bodies", "https://lsgkerala.gov.in/", "verified_seed"),
+    "airports_and_maritime": ("Airports, Ports, Water Metro & SWTD Jetties", "https://keralamaritimeboard.org/", "verified_seed"),
+    "public_industry": ("Public Solar Farms, Waste Plants & PSUs", "https://suchitwamission.org/", "verified_seed"),
+    "nhai_highways": ("NHAI / MoRTH National Highway Upgrades", "https://nhai.gov.in/", "verified_seed"),
+    "ksrtc_network": ("KSRTC Swift Stops & Route Network", "https://onlineksrtcswift.com/", "live"),
+    "ai_cameras": ("Safe Kerala MVD AI Camera Registry", "https://mvd.kerala.gov.in/", "verified_seed"),
+    "kiifb": ("KIIFB GIS Geolocated Projects & Corridors", "https://gis.kiifb.org/", "live"),
+    "dams": ("Mullaperiyar, KSEB & Irrigation Dams", "https://sdma.kerala.gov.in/dam-water-level/", "live"),
+    "kspcb_aqi": ("KSPCB CAAQMS Air Quality Stations", "https://kspcb.kerala.gov.in/", "live"),
+    "gsi_landslides": ("GSI Bhusanket & KSDMA Landslide Hazard Sites", "https://bhusanket.gsi.gov.in/", "live"),
+    "seamarks_lighthouses": ("DGLL Lighthouses & Coastal Seamarks", "https://www.dgll.nic.in/", "verified_seed"),
+    "forests": ("Protected Forests, FRA Settlements & Conflict Zones", "https://forest.kerala.gov.in/", "verified_seed"),
+}
+
+
+def build_pipeline_status(
+    *,
+    feeds: list[dict[str, object]],
+    now_utc: dt.datetime | None = None,
+    total_duration_ms: int = 0,
+    upstream_requests: int = 0,
+    upstream_failures: int = 0,
+    trigger: str | None = None,
+) -> dict[str, object]:
+    ts = (now_utc or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
+    ts_iso = ts.isoformat()
+    resolved_trigger = (trigger or os.environ.get("GITHUB_EVENT_NAME") or "local").strip() or "local"
+    normalized_feeds = [
+        {
+            **f,
+            "synced_at": str(f.get("synced_at") or ts_iso),
+        }
+        for f in feeds
+    ]
+    live_count = sum(1 for f in normalized_feeds if f.get("mode") == "live")
+    seed_count = sum(1 for f in normalized_feeds if f.get("mode") == "verified_seed")
+    fallback_count = sum(1 for f in normalized_feeds if f.get("mode") == "snapshot_fallback")
+    return {
+        "as_of_date": ts.strftime("%Y-%m-%d"),
+        "last_sync_utc": ts_iso,
+        "schedule_cron": "15 */6 * * *",
+        "cadence_hours": 6,
+        "max_healthy_age_hours": 9,
+        "trigger": resolved_trigger,
+        "total_duration_ms": int(max(0, round(total_duration_ms))),
+        "upstream_requests": int(max(0, upstream_requests)),
+        "upstream_failures": int(max(0, upstream_failures)),
+        "live_count": live_count,
+        "seed_count": seed_count,
+        "fallback_count": fallback_count,
+        "feeds": normalized_feeds,
+    }
+
+
 SYNC_TELEMETRY = SyncPipelineRecorder()
 
 
@@ -2316,7 +2377,7 @@ def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
     return len(point_feats)
 
 
-def sync_nilaavu_and_summary(counts: dict):
+def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | None = None):
     # Empirically verified Nilaavu district ledger (from live nilaavu.lsgkerala.gov.in/mis/)
     # Attempt live refresh first, fall back to verified 2026-11-27 snapshot
     nilaavu_verified = {
@@ -2334,11 +2395,14 @@ def sync_nilaavu_and_summary(counts: dict):
             "nilaavu_demand": demand,
             "nilaavu_pct": round(100.0 * done / demand, 1),
         })
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    resolved_pipeline = pipeline_status or build_pipeline_status(feeds=[], now_utc=now_utc)
     summary = {
-        "retrieved_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-        "as_of_date": "2026-11-27",
+        "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
+        "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),
         "state": "Kerala",
         "state_lgd": 32,
+        "pipeline_status": resolved_pipeline,
         "counts": {
             **counts,
             "pwd_road_sections": 8921,
@@ -2850,6 +2914,35 @@ def main():
     c_lh = rec.run_stage("seamarks_lighthouses", sync_seamarks_lighthouses)
     c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
     assert_geospatial_integrity(geo_idx)
+    manifest = rec.write_manifest(OUT / "sync-telemetry.json")
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    feeds: list[dict[str, object]] = []
+    for st in rec.stages:
+        sname = str(st.get("stage") or "")
+        label, source_url, default_mode = STAGE_CATALOG.get(
+            sname, (sname.replace("_", " ").title(), "https://kerala.gov.in/", "live")
+        )
+        mode = "snapshot_fallback" if st.get("status") == "degraded" else (
+            "live" if int(st.get("upstream_requests") or 0) > 0 else default_mode
+        )
+        feeds.append(
+            {
+                "id": sname.replace("_", "-"),
+                "label": label,
+                "mode": mode,
+                "records": int(st.get("records") or 0),
+                "duration_ms": int(round(float(st.get("duration_ms") or 0))),
+                "source_url": source_url,
+                "synced_at": now_utc.isoformat(),
+            }
+        )
+    pipe_status = build_pipeline_status(
+        feeds=feeds,
+        now_utc=now_utc,
+        total_duration_ms=int(round(float(manifest["total_duration_ms"]))),
+        upstream_requests=int(manifest["upstream_requests"]),
+        upstream_failures=int(manifest["upstream_failures"]),
+    )
     sync_nilaavu_and_summary({
         "lsgi_polygons": c_lsgi,
         "taluks": c_taluks,
@@ -2872,8 +2965,7 @@ def main():
         "landslides": c_ls,
         "lighthouses": c_lh,
         "forest_sites": c_for,
-    })
-    manifest = rec.write_manifest(OUT / "sync-telemetry.json")
+    }, pipeline_status=pipe_status)
     print(
         f"Sync telemetry recorded: {manifest['total_duration_ms']}ms across "
         f"{len(rec.stages)} stages ({manifest['upstream_requests']} reqs, "

@@ -13,7 +13,7 @@ import {
   normalizeProjectStatus,
 } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
-import { formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
+import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
 import { fetchCivicJson } from "./lib/civicCache";
 import type { AshareeriMapEngine } from "./lib/mapEngine";
 import { normalizeMalayalamChillus, prewarmSearchCorpusSlice } from "./lib/plainLanguage";
@@ -152,6 +152,7 @@ export function App() {
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
   const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | null>(null);
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );
@@ -184,9 +185,14 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi", initialTab?: "budget" | "changes") => {
     reverseAbortRef.current?.abort();
-    const next = rightSheet === target ? null : target;
+    const shouldSwitchAlmanacTab =
+      target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
+    if (target === "almanac") {
+      setAlmanacInitialTab(initialTab ?? "budget");
+    }
+    const next = shouldSwitchAlmanacTab ? "almanac" : rightSheet === target ? null : target;
     setRightSheet(next);
     if (next !== null) {
       setSelected(null);
@@ -221,6 +227,14 @@ export function App() {
     [cursor.lat, cursor.lon, summary?.districts],
   );
   const rainfallAlert = useMemo(() => buildTacticalRainfallAlert(liveStats, lang), [liveStats, lang]);
+  const pipelineFreshness = useMemo(
+    () =>
+      evaluatePipelineFreshness(
+        summary?.retrieved_at,
+        summary?.pipeline_status?.max_healthy_age_hours ?? 9,
+      ),
+    [summary?.retrieved_at, summary?.pipeline_status?.max_healthy_age_hours],
+  );
   const hasRightDrawer = Boolean(selected || rightSheet !== null);
   const tacticalStyleLabel =
     basemap === "satellite"
@@ -1567,6 +1581,7 @@ export function App() {
             dams={damHits}
             cursor={cursor}
             issueTelemetry={issueTelemetry}
+            initialTab={almanacInitialTab}
             onClose={() => setRightSheet(null)}
             onJumpTo={handleSelectHit}
           />
@@ -1747,11 +1762,33 @@ export function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 border-l border-cyan-300/15 pl-2.5 text-[10.5px]">
+          <div className="flex items-center gap-2 border-l border-cyan-300/15 pl-2.5 text-[11px]">
+            {summary?.retrieved_at && (
+              <button
+                type="button"
+                onClick={() => toggleRightSheet("almanac", "changes")}
+                title={lang === "ml" ? "സ്വയം പ്രവർത്തിക്കുന്ന ഡാറ്റാ പൈപ്പ്‌ലൈൻ പരിശോധിക്കുക" : "Inspect autonomous 6h data pipeline health"}
+                className="inline-flex shrink-0 items-center gap-1.5 border-0 bg-transparent p-0 text-[11px] font-semibold text-[#e2eefc] hover:underline cursor-pointer"
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${pipelineFreshness.stale ? "bg-amber-400" : "bg-emerald-400"}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {pipelineFreshness.stale
+                    ? lang === "ml"
+                      ? "സിങ്ക് വൈകി"
+                      : "Sync Stale"
+                    : lang === "ml"
+                      ? "ഓട്ടോ-സിങ്ക്"
+                      : "Auto-Sync"}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => toggleRightSheet("narangamittayi")}
-              className="nm-trigger inline-flex shrink-0 items-center gap-1 border-0 bg-transparent p-0 text-[10.5px] font-semibold text-[#fbbf24] hover:underline cursor-pointer"
+              className="nm-trigger inline-flex shrink-0 items-center gap-1 border-0 border-l border-cyan-300/15 bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[#fbbf24] hover:underline cursor-pointer"
             >
               <NarangamittayiCandyIcon active={narangamittayiOpen} className="h-[15px] w-auto shrink-0" />
               <span>{lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}</span>
@@ -1789,10 +1826,26 @@ export function App() {
           z{cursor.zoom.toFixed(1)}
         </span>
         {summary?.retrieved_at && (
-          <span className="hidden shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] 2xl:inline">
-            {lang === "ml" ? "പുതുക്കിയത് " : "Refreshed "}
-            {formatLastRefreshed(summary.retrieved_at, lang)}
-          </span>
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "changes")}
+            title={lang === "ml" ? "സ്വയം പ്രവർത്തിക്കുന്ന 6-മണിക്കൂർ ഡാറ്റാ പൈപ്പ്‌ലൈൻ നില കാണുക" : "Inspect autonomous 6-hour data pipeline freshness"}
+            className="inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline cursor-pointer"
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${pipelineFreshness.stale ? "bg-amber-500" : "bg-emerald-600"}`}
+              aria-hidden="true"
+            />
+            <span>
+              {pipelineFreshness.stale
+                ? lang === "ml"
+                  ? "പുതുക്കൽ വൈകി"
+                  : "Sync Stale"
+                : lang === "ml"
+                  ? `ഓട്ടോ-സിങ്ക് · ${formatLastRefreshed(summary.retrieved_at, lang)}`
+                  : `Auto-Sync · ${formatLastRefreshed(summary.retrieved_at, lang)}`}
+            </span>
+          </button>
         )}
         <button
           type="button"

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildCanonicalCacheKey, classifyApiRouteBucket, onRequest } from "../../../../functions/api/[[route]]";
+import {
+  buildCanonicalCacheKey,
+  classifyApiRouteBucket,
+  onRequest,
+  resetHealthAlertCooldownForTests,
+} from "../../../../functions/api/[[route]]";
 import { onRequest as pwdOnRequest } from "../../../../functions/api/pwd/[[route]]";
 
 describe("Cloudflare Pages edge observability & /api/health seam", () => {
@@ -194,6 +199,106 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       expect(logs[0]).not.toContain("SecretPhoneIdentifier");
     } finally {
       logSpy.mockRestore();
+    }
+  });
+
+  it("marks /api/health degraded when 6-hour autonomous pipeline exceeds 9h SLA and throttles PostHog EU alerts", async () => {
+    const phCalls: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("eu.i.posthog.com")) {
+        phCalls.push(typeof init?.body === "string" ? init.body : "");
+      }
+      return new Response(JSON.stringify({ status: 1 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      resetHealthAlertCooldownForTests();
+      const tenHoursAgoIso = new Date(Date.now() - 10 * 3600_000).toISOString();
+      const fakeStaleAssets = async (input: Request | string) => {
+        const reqUrl = typeof input === "string" ? input : input.url;
+        if (reqUrl.endsWith("/data/sync-telemetry.json")) {
+          return new Response("Not Found", { status: 404 });
+        }
+        return new Response(
+          JSON.stringify({
+            as_of_date: "2026-11-28",
+            retrieved_at: tenHoursAgoIso,
+            counts: { wards_indexed: 20999, lsgi_polygons: 1034, pwd_road_sections: 8921 },
+            pipeline_status: {
+              schedule_cron: "15 */6 * * *",
+              cadence_hours: 6,
+              max_healthy_age_hours: 9,
+              trigger: "schedule",
+              total_duration_ms: 3400,
+              upstream_requests: 16,
+              upstream_failures: 1,
+              live_count: 15,
+              fallback_count: 1,
+              feeds: [
+                {
+                  id: "kiifb",
+                  label: "KIIFB GIS",
+                  mode: "live",
+                  records: 3966,
+                  duration_ms: 810,
+                  source_url: "https://gis.kiifb.org/",
+                },
+                {
+                  id: "gsi-landslides",
+                  label: "GSI Bhusanket",
+                  mode: "snapshot_fallback",
+                  records: 213,
+                  duration_ms: 900,
+                  source_url: "https://bhusanket.gsi.gov.in/",
+                },
+              ],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      };
+
+      const pending: Promise<unknown>[] = [];
+      const res = await onRequest({
+        request: Object.assign(new Request("https://ashareeri.tinkeringdao.dev/api/health"), {
+          cf: { colo: "FRA", country: "DE" },
+        }),
+        env: {
+          ASSETS: { fetch: fakeStaleAssets },
+          POSTHOG_PROJECT_KEY: "phc_test_eu_token",
+        },
+        waitUntil: (p) => pending.push(p),
+      });
+      await Promise.all(pending);
+
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.stale).toBe(true);
+      expect(body.status).toBe("degraded");
+      const pipe = body.pipeline_status as Record<string, unknown>;
+      expect(pipe.schedule_cron).toBe("15 */6 * * *");
+      expect(pipe.live_count).toBe(15);
+      expect(pipe.fallback_count).toBe(1);
+      const syncPipe = body.sync_pipeline as { degraded_feeds: string[] };
+      expect(syncPipe.degraded_feeds).toEqual(["gsi-landslides"]);
+      expect(phCalls.length).toBe(1);
+      expect(phCalls[0]).toContain("ashareeri_edge_api_issue");
+      expect(phCalls[0]).toContain('"/api/health"');
+      expect(phCalls[0]).toContain('"pipeline_stale"');
+
+      // Second consecutive stale /api/health poll within 15-min cooldown must be throttled
+      await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/health"),
+        env: { ASSETS: { fetch: fakeStaleAssets }, POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
+      });
+      expect(phCalls.length).toBe(1);
+    } finally {
+      globalThis.fetch = origFetch;
     }
   });
 
