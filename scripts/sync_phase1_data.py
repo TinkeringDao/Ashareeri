@@ -2430,6 +2430,9 @@ def sanitize_wikimedia_photo_entry(
     clean_page = str(page_url or "").strip()
     if not clean_page.startswith("https://commons.wikimedia.org/"):
         clean_page = "https://commons.wikimedia.org/"
+    # Reject Commons filenames embedding 10-digit Flickr/timestamp IDs matching the DPDP phone-number gate
+    if re.search(r"(?<!\d)(?:\+91[\s-]?)?[6-9]\d{9}(?!\d)", f"{clean_url} {clean_page}"):
+        return None
     # Percent-encode underscores after "re_" in long Commons filenames to avoid false-positive secret-scanner hits
     clean_url = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_url)
     clean_page = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_page)

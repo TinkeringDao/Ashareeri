@@ -43,6 +43,14 @@ class TestZeroStoragePoiPhotos(unittest.TestCase):
         )
         self.assertIsNone(non_free)
 
+        flickr_digits = sync_phase1_data.sanitize_wikimedia_photo_entry(
+            thumb_url="https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Jetty_(8023920640).jpg/640px-Jetty.jpg",
+            page_url="https://commons.wikimedia.org/wiki/File:Jetty_(8023920640).jpg",
+            raw_artist="Photographer",
+            raw_license="CC BY 2.0",
+        )
+        self.assertIsNone(flickr_digits)
+
     def test_sync_poi_photos_uses_one_time_seed_with_zero_network_calls(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = pathlib.Path(tmp)
