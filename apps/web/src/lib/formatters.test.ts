@@ -550,18 +550,18 @@ describe("formatters & layman civic public seam", () => {
     };
     expect(buildTacticalRainfallAlert(dryStats, "en")).toBeNull();
 
-    // Mild evening drizzle later tonight while dry now -> NO noisy rainfall watch alert
+    // Routine 6.4 mm Kerala evening shower -> NO noisy rainfall alert box
     const mildEveningStats: LiveOsintStats = {
       ...dryStats,
       wettestDistrict: {
         ...dryStats.wettestDistrict!,
-        name: "Ernakulam",
-        district: "Ernakulam",
-        next6hRainMm: 0.7,
-        todayRainMm: 3.3,
-        rainProbPct: 12,
-        todayRainProbPct: 88,
-        peakRainHourIst: "19:00 IST",
+        name: "Alappuzha",
+        district: "Alappuzha",
+        next6hRainMm: 4.2,
+        todayRainMm: 6.4,
+        rainProbPct: 85,
+        todayRainProbPct: 97,
+        peakRainHourIst: "18:00 IST",
       },
     };
     expect(buildTacticalRainfallAlert(mildEveningStats, "en")).toBeNull();
@@ -573,8 +573,8 @@ describe("formatters & layman civic public seam", () => {
         ...dryStats.wettestDistrict!,
         name: "Thrissur",
         district: "Thrissur",
-        next6hRainMm: 4.6,
-        todayRainMm: 8.4,
+        next6hRainMm: 34.6,
+        todayRainMm: 72.4,
         rainProbPct: 82,
         todayRainProbPct: 92,
         peakRainHourIst: "16:00 IST",
@@ -583,7 +583,7 @@ describe("formatters & layman civic public seam", () => {
     const alertEn = buildTacticalRainfallAlert(forecastStats, "en");
     expect(alertEn).not.toBeNull();
     expect(alertEn?.detail).toContain("Thrissur");
-    expect(alertEn?.detail).toContain("8.4 mm");
+    expect(alertEn?.detail).toContain("72.4 mm");
     expect(alertEn?.detail).toContain("16:00 IST");
     expect(assertFactualCopy(alertEn?.title ?? "")).toBe(true);
     expect(assertFactualCopy(alertEn?.detail ?? "")).toBe(true);
@@ -594,15 +594,15 @@ describe("formatters & layman civic public seam", () => {
         {
           ...forecastStats.wettestDistrict!,
           isRaining: true,
-          rainMm: 2.3,
+          rainMm: 18.4,
         },
       ],
     };
     const activeEn = buildTacticalRainfallAlert(activeRainStats, "en");
     const activeMl = buildTacticalRainfallAlert(activeRainStats, "ml");
-    expect(activeEn?.title).toContain("LIVE RAINFALL");
+    expect(activeEn?.title).toContain("HEAVY RAINFALL");
     expect(activeEn?.detail).toContain("Thrissur");
-    expect(activeEn?.detail).toContain("2.3 mm/h");
+    expect(activeEn?.detail).toContain("18.4 mm/h");
     expect(activeMl?.detail).toContain("തൃശ്ശൂർ");
     expect(assertFactualCopy(activeMl?.title ?? "")).toBe(true);
     expect(assertFactualCopy(activeMl?.detail ?? "")).toBe(true);

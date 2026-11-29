@@ -311,8 +311,11 @@ export function buildTacticalRainfallAlert(
 ): TacticalAlertPayload | null {
   if (!stats || stats.totalWeatherDistricts <= 0) return null;
 
-  if (stats.activeRainDistricts.length > 0) {
-    const sorted = [...stats.activeRainDistricts].sort(
+  const heavyActive = stats.activeRainDistricts.filter(
+    (d) => (d.rainMm ?? 0) >= 15 || (d.todayRainMm ?? 0) >= 64.5,
+  );
+  if (heavyActive.length > 0) {
+    const sorted = [...heavyActive].sort(
       (a, b) => (b.rainMm ?? 0) - (a.rainMm ?? 0) || (b.todayRainMm ?? 0) - (a.todayRainMm ?? 0),
     );
     const top = sorted[0]!;
@@ -327,15 +330,15 @@ export function buildTacticalRainfallAlert(
         : top.todayRainMm && top.todayRainMm > 0
           ? `${top.todayRainMm.toFixed(1)} mm`
           : lang === "ml"
-            ? "മഴ രേഖപ്പെടുത്തി"
-            : "rain reported";
+            ? "കനത്ത മഴ രേഖപ്പെടുത്തി"
+            : "heavy rain reported";
 
     return {
-      title: lang === "ml" ? "!! തത്സമയ മഴ നിരീക്ഷണം !!" : "!! LIVE RAINFALL WATCH !!",
+      title: lang === "ml" ? "!! തത്സമയ കനത്ത മഴ മുന്നറിയിപ്പ് !!" : "!! HEAVY RAINFALL WATCH !!",
       detail:
         lang === "ml"
-          ? `${leadNames}${extraCount} · ${rateStr} (${stats.activeRainDistricts.length}/${stats.totalWeatherDistricts} ജില്ലകളിൽ സജീവം) — തത്സമയ IMD റഡാർ കാണുക`
-          : `${leadNames}${extraCount} · ${rateStr} (${stats.activeRainDistricts.length}/${stats.totalWeatherDistricts} active) — inspect live IMD Doppler radar`,
+          ? `${leadNames}${extraCount} · ${rateStr} (${heavyActive.length}/${stats.totalWeatherDistricts} ജില്ലകളിൽ കനത്ത മഴ) — തത്സമയ IMD റഡാർ കാണുക`
+          : `${leadNames}${extraCount} · ${rateStr} (${heavyActive.length}/${stats.totalWeatherDistricts} heavy rain) — inspect live IMD Doppler radar`,
       target: top,
     };
   }
@@ -346,7 +349,8 @@ export function buildTacticalRainfallAlert(
   const imminentProb = Math.round(wet.rainProbPct ?? 0);
   const todayMm = wet.todayRainMm ?? 0;
   const todayProb = Math.round(wet.todayRainProbPct ?? wet.rainProbPct ?? 0);
-  const significantApproaching = (next6hMm >= 2.5 && imminentProb >= 65) || (todayMm >= 10 && todayProb >= 70);
+  // Trigger only at IMD heavy-rain severity (>= 30 mm in next 6h or >= 64.5 mm/24h IMD Yellow Alert)
+  const significantApproaching = (next6hMm >= 30 && imminentProb >= 70) || (todayMm >= 64.5 && todayProb >= 70);
   if (!significantApproaching) {
     return null;
   }
