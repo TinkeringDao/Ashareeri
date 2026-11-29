@@ -167,7 +167,7 @@ export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps
             </div>
             <p className="mt-0.5 mb-0 text-[12px] text-[var(--ink-secondary)]">
               {isMl
-                ? "SBI, ഫെഡറൽ, HDFC, കേരള ബാങ്ക്, RBI ലൈസൻസുള്ള അർബൻ കോ-ഓപ്പറേറ്റീവ് ബാങ്കുകൾ എന്നിവയ്ക്ക് ബാധകം."
+                ? "SBI, ഫെഡറൽ, HDFC, കേരള ബാങ്ക്, RBI ലൈസൻസുള്ള നഗര സഹകരണ ബാങ്കുകൾ എന്നിവയ്ക്ക് ബാധകം."
                 : "Covers Scheduled Commercial Banks (SBI, Federal, HDFC, etc.), Kerala Bank, and RBI-licensed Urban Co-op Banks (principal + interest up to ₹5L)."}
             </p>
           </div>
@@ -232,7 +232,7 @@ export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps
               {isMl ? "1-പേജ് Key Facts Statement (KFS) ചോദിക്കുക:" : "Demand the 1-page RBI Key Facts Statement (KFS):"}
             </strong>{" "}
             {isMl
-              ? "എല്ലാ ബാങ്കുകളും NBFC-കളും വായ്പയുടെ ആകെ പലിശയും (APR) രഹസ്യ ഫീസുകളും ഒപ്പുവെക്കും മുൻപ് എഴുതി നൽകാൻ ബാധ്യസ്ഥരാണ്."
+              ? "എല്ലാ ബാങ്കുകളും സ്വകാര്യ ധനകാര്യ സ്ഥാപനങ്ങളും (NBFC) വായ്പയുടെ ആകെ പലിശയും (APR) രഹസ്യ ഫീസുകളും ഒപ്പുവെക്കും മുൻപ് എഴുതി നൽകാൻ ബാധ്യസ്ഥരാണ്."
               : "Every bank & NBFC must give you a plain 1-page sheet showing exact annual interest (APR), processing fees & penal charges before you sign."}
           </li>
           <li>

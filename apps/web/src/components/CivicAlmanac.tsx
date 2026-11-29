@@ -22,7 +22,6 @@ import {
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
-import { CitizenFinancePanel } from "./CitizenFinancePanel";
 import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
 
 const CHANGELOG_CATEGORY_ML: Record<string, string> = {
@@ -96,7 +95,7 @@ interface CivicAlmanacProps {
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
   issueTelemetry?: string;
-  initialTab?: TabId | "finance" | "welfare";
+  initialTab?: TabId | "welfare";
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
@@ -118,10 +117,7 @@ export function CivicAlmanac({
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
-  const [tab, setTab] = useState<TabId>(
-    initialTab === "finance" ? "budget" : initialTab === "welfare" ? "stats" : (initialTab ?? "budget"),
-  );
-  const [budgetView, setBudgetView] = useState<"state" | "citizen">(initialTab === "finance" ? "citizen" : "state");
+  const [tab, setTab] = useState<TabId>(initialTab === "welfare" ? "stats" : (initialTab ?? "budget"));
   const [civicView, setCivicView] = useState<"indicators" | "welfare">(initialTab === "welfare" ? "welfare" : "indicators");
   const [showAllDams, setShowAllDams] = useState(false);
   const [copiedTel, setCopiedTel] = useState(false);
@@ -129,15 +125,11 @@ export function CivicAlmanac({
 
   useEffect(() => {
     if (open && initialTab) {
-      if (initialTab === "finance") {
-        setTab("budget");
-        setBudgetView("citizen");
-      } else if (initialTab === "welfare") {
+      if (initialTab === "welfare") {
         setTab("stats");
         setCivicView("welfare");
       } else {
         setTab(initialTab);
-        if (initialTab === "budget") setBudgetView("state");
         if (initialTab === "stats") setCivicView("indicators");
       }
     }
@@ -251,44 +243,9 @@ export function CivicAlmanac({
             {isMl ? "കേരള പൊതുവിവര രേഖകൾ ശേഖരിക്കുന്നു..." : "Loading verified Kerala public records..."}
           </section>
         )}
-        {/* TAB 1: STATE BUDGET + LAYMAN CITIZEN FINANCE & DEPOSIT SAFETY */}
-        {tab === "budget" && (
+        {/* TAB 1: DEFINITIVE TAXPAYER MONEY DASHBOARD */}
+        {tab === "budget" && budget && (
           <>
-            <div className="flex items-center gap-1.5 bg-[var(--bg-ground)]/60 px-4 py-2.5">
-              <button
-                type="button"
-                aria-pressed={budgetView === "state"}
-                onClick={() => setBudgetView("state")}
-                className={`rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
-                  budgetView === "state"
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                {isMl ? "സംസ്ഥാന ബജറ്റ്" : "State Budget"}
-              </button>
-              <button
-                type="button"
-                aria-pressed={budgetView === "citizen"}
-                onClick={() => setBudgetView("citizen")}
-                className={`rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors cursor-pointer ${
-                  budgetView === "citizen"
-                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
-                }`}
-              >
-                {isMl ? "പൊതുജന ധനകാര്യം & പലിശ" : "Citizen Finance & Rates"}
-              </button>
-            </div>
-
-            {budgetView === "citizen" && (
-              <div className="px-4 py-3.5">
-                <CitizenFinancePanel lang={lang} asOfDate={summary?.as_of_date} />
-              </div>
-            )}
-
-            {budgetView === "state" && budget && (
-              <>
             <section className="px-4 py-3.5 space-y-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -443,8 +400,6 @@ export function CivicAlmanac({
                   </div>
                 </div>
               </section>
-            )}
-              </>
             )}
           </>
         )}
