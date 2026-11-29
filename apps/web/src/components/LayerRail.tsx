@@ -1,10 +1,11 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import {
   Anchor,
+  Building,
   Building2,
   Bus,
   CloudRain,
-  Compass,
+  Construction,
   Droplets,
   Factory,
   GraduationCap,
@@ -17,9 +18,10 @@ import {
   MapPin,
   Mountain,
   Plane,
-  Radar,
   Route,
   Search,
+  Signpost,
+  TowerControl,
   Trees,
   X,
 } from "lucide-react";
@@ -81,10 +83,10 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     labelMl: "തത്സമയ കാലാവസ്ഥ, ആകാശം & കടൽ",
     items: [
       { id: "rain-radar", swatch: "#0e7490", icon: CloudRain },
-      { id: "live-flights", swatch: "#0b5d63", icon: Radar },
-      { id: "airports", swatch: "#154c8a", icon: Plane },
+      { id: "live-flights", swatch: "#0b5d63", icon: Plane },
+      { id: "airports", swatch: "#154c8a", icon: TowerControl },
       { id: "maritime", swatch: "#0e7490", icon: Anchor },
-      { id: "seamarks", swatch: "#1d4e89", icon: Compass },
+      { id: "seamarks", swatch: "#b91c1c", icon: Anchor },
       { id: "ksrtc", swatch: "#9a3412", icon: Bus },
     ],
   },
@@ -93,12 +95,12 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     labelEn: "Roads, Energy & Public Works",
     labelMl: "റോഡുകൾ, ഊർജം & പൊതുപ്രവൃത്തികൾ",
     items: [
-      { id: "nhai-highways", swatch: "#d97706", icon: Route },
+      { id: "nhai-highways", swatch: "#d97706", icon: Signpost },
       { id: "pwd-roads", swatch: "#0b5d63", icon: Route },
-      { id: "kiifb-corridors", swatch: "#b84a27", icon: Route },
+      { id: "kiifb-corridors", swatch: "#b84a27", icon: Construction },
       { id: "kiifb-projects", swatch: "#154c8a", icon: Building2 },
       { id: "public-industry", swatch: "#8a4500", icon: Factory },
-      { id: "ai-cameras", swatch: "#0b5d63", icon: Radar },
+      { id: "ai-cameras", swatch: "#b91c1c", icon: Route },
     ],
   },
   {
@@ -117,7 +119,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     labelEn: "Governance & Institutions",
     labelMl: "ഭരണകൂടം & പൊതുസ്ഥാപനങ്ങൾ",
     items: [
-      { id: "lsgi", swatch: "#51696b", icon: Landmark },
+      { id: "lsgi", swatch: "#51696b", icon: Building },
       { id: "taluks", swatch: "#154c8a", icon: MapGrid },
       { id: "nilaavu", swatch: "#2f8588", icon: Lightbulb },
       { id: "universities", swatch: "#1d4e89", icon: GraduationCap },
@@ -671,11 +673,31 @@ export const LayerRail = memo(function LayerRail({
                         <div className="flex min-w-0 items-center gap-2">
                           {id === "ai-cameras" ? (
                             <span
-                              className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full px-1.5 text-white transition-opacity"
-                              style={{ backgroundColor: swatch, opacity: active ? 1 : 0.38 }}
+                              className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full border-[1.5px] border-[#b91c1c] bg-white px-1.5 text-[#0f172a] transition-opacity"
+                              style={{ opacity: active ? 1 : 0.38 }}
                             >
-                              <Radar className="h-3 w-3 shrink-0" />
-                              <span className="font-mono text-[11px] font-extrabold leading-none tracking-tight">AI</span>
+                              <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" aria-hidden="true">
+                                <rect x="3" y="2.5" width="10" height="8.5" rx="2" fill="#0f172a" />
+                                <circle cx="8" cy="6.8" r="2.1" fill="#fff" />
+                                <circle cx="8" cy="6.8" r="1.1" fill="#0f172a" />
+                                <rect x="7.1" y="11" width="1.8" height="3.2" fill="#0f172a" />
+                              </svg>
+                              <span className="font-mono text-[10px] font-extrabold leading-none tracking-tight text-[#b91c1c]">AI</span>
+                            </span>
+                          ) : id === "seamarks" ? (
+                            <span
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1d4e89] text-white transition-opacity"
+                              style={{ opacity: active ? 1 : 0.38 }}
+                            >
+                              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                                <polygon points="8,1.5 6,4 10,4" fill="#fbbf24" />
+                                <rect x="6.2" y="4" width="3.6" height="2" fill="#fff" />
+                                <polygon points="6.2,6 9.8,6 10.6,13.5 5.4,13.5" fill="#fff" />
+                                <polygon points="6.0,8 10.0,8 10.2,10 5.8,10" fill="#dc2626" />
+                                <polygon points="5.6,11.6 10.4,11.6 10.6,13.5 5.4,13.5" fill="#dc2626" />
+                                <line x1="2.2" y1="4.8" x2="5.1" y2="5.1" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
+                                <line x1="10.9" y1="5.1" x2="13.8" y2="4.8" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
+                              </svg>
                             </span>
                           ) : (
                             <span

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Sun, X } from "lucide-react";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -42,23 +42,98 @@ import type {
   WardIndexRow,
 } from "./lib/types";
 
-const LazyCivicAlmanac = lazy(() =>
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /dynamically imported module|importing a module script|chunkloaderror|loading chunk/i.test(msg);
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyWithRetry<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+) {
+  return lazy<T>(() =>
+    loader().catch((err) => {
+      if (typeof window !== "undefined" && isChunkLoadError(err)) {
+        try {
+          const lastReload = Number(sessionStorage.getItem("ashareeri.chunkReloadAt") ?? "0");
+          if (Date.now() - lastReload > 15_000) {
+            sessionStorage.setItem("ashareeri.chunkReloadAt", String(Date.now()));
+            window.location.reload();
+            return new Promise<{ default: T }>(() => {});
+          }
+        } catch {
+          window.location.reload();
+          return new Promise<{ default: T }>(() => {});
+        }
+      }
+      throw err;
+    }),
+  );
+}
+
+class DrawerErrorBoundary extends Component<
+  { children: ReactNode; onClose: () => void; lang: Language },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    const isMl = this.props.lang === "ml";
+    return (
+      <aside className="atlas-float fixed right-3 top-[102px] min-[900px]:top-[60px] z-40 w-[340px] max-w-[calc(100vw-24px)] rounded-[10px] p-4">
+        <div className="flex items-start justify-between gap-2">
+          <p className="m-0 text-[13px] font-semibold text-[var(--ink-primary)]">
+            {isMl ? "പാനൽ ലോഡ് ചെയ്യാനായില്ല" : "Panel could not load"}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              this.setState({ hasError: false });
+              this.props.onClose();
+            }}
+            aria-label={isMl ? "അടയ്ക്കുക" : "Close"}
+            className="inline-flex h-6 w-6 items-center justify-center rounded border-0 bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mt-1.5 mb-3 text-[12px] text-[var(--ink-secondary)]">
+          {isMl
+            ? "പുതിയ അപ്‌ഡേറ്റ് വന്നതിനാൽ പേജ് ഒന്ന് റീലോഡ് ചെയ്യുക."
+            : "A newer version was deployed or the connection dropped. Reload to open this panel."}
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="rounded-[6px] border-0 bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-white cursor-pointer"
+        >
+          {isMl ? "റീലോഡ് ചെയ്യുക" : "Reload Ashareeri"}
+        </button>
+      </aside>
+    );
+  }
+}
+
+const LazyCivicAlmanac = lazyWithRetry(() =>
   import("./components/CivicAlmanac").then((m) => ({ default: m.CivicAlmanac })),
 );
 
-const LazyCivicInspector = lazy(() =>
+const LazyCivicInspector = lazyWithRetry(() =>
   import("./components/CivicInspector").then((m) => ({ default: m.CivicInspector })),
 );
 
-const LazyDistrictSitRepSheet = lazy(() =>
+const LazyDistrictSitRepSheet = lazyWithRetry(() =>
   import("./components/DistrictSitRepSheet").then((m) => ({ default: m.DistrictSitRepSheet })),
 );
 
-const LazyCivicSlabsDrawer = lazy(() =>
+const LazyCivicSlabsDrawer = lazyWithRetry(() =>
   import("./components/CivicSlabsDrawer").then((m) => ({ default: m.CivicSlabsDrawer })),
 );
 
-const LazyDisasterModeDrawer = lazy(() =>
+const LazyDisasterModeDrawer = lazyWithRetry(() =>
   import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
 );
 
@@ -1468,21 +1543,21 @@ export function App() {
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
-        {/* One-Click Disaster & Flood Recovery Mode Trigger */}
+        {/* One-Click Disaster Recon Mode Trigger */}
         <button
           type="button"
           onClick={toggleDisasterMode}
           aria-pressed={disasterOpen}
-          aria-label={lang === "ml" ? "ദുരന്തനിവാരണ & പ്രളയ മോഡ്" : "Disaster & Flood Recovery Mode"}
-          title={lang === "ml" ? "ദുരന്തനിവാരണ മോഡ് — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster & Flood Recovery Mode (KSDMA · Rain · Dams · Landslides · Roads)"}
+          aria-label={lang === "ml" ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Disaster Recon"}
+          title={lang === "ml" ? "ദുരന്ത നിരീക്ഷണം — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster Recon (KSDMA · Rain · Dams · Landslides · Highways)"}
           className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             disasterOpen
               ? "bg-amber-700 text-white"
               : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
-          <AlertTriangle className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">{lang === "ml" ? "ദുരന്ത മോഡ്" : "Disaster"}</span>
+          <Siren className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
         </button>
 
         {/* Per-District SitRep Drawer Trigger */}
@@ -1858,63 +1933,71 @@ export function App() {
 
       {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
       {almanacOpen && (
-        <Suspense fallback={null}>
-          <LazyCivicAlmanac
-            open={almanacOpen}
-            lang={lang}
-            summary={summary}
-            changelog={changelog}
-            festivals={festivalHits}
-            dams={damHits}
-            cursor={cursor}
-            issueTelemetry={issueTelemetry}
-            initialTab={almanacInitialTab}
-            onClose={() => setRightSheet(null)}
-            onJumpTo={handleSelectHit}
-          />
-        </Suspense>
+        <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+          <Suspense fallback={null}>
+            <LazyCivicAlmanac
+              open={almanacOpen}
+              lang={lang}
+              summary={summary}
+              changelog={changelog}
+              festivals={festivalHits}
+              dams={damHits}
+              cursor={cursor}
+              issueTelemetry={issueTelemetry}
+              initialTab={almanacInitialTab}
+              onClose={() => setRightSheet(null)}
+              onJumpTo={handleSelectHit}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
       )}
 
       {/* Per-District SitRep & DDC Alignment Sheet */}
       {sitrepOpen && (
-        <Suspense fallback={null}>
-          <LazyDistrictSitRepSheet
-            open={sitrepOpen}
-            district={sitrepDistrict}
-            lang={lang}
-            summary={summary}
-            weatherSnapshots={liveStats?.activeRainDistricts ?? []}
-            onChangeDistrict={openDistrictSitRep}
-            onJumpTo={handleSelectHit}
-            onClose={() => setRightSheet(null)}
-          />
-        </Suspense>
+        <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+          <Suspense fallback={null}>
+            <LazyDistrictSitRepSheet
+              open={sitrepOpen}
+              district={sitrepDistrict}
+              lang={lang}
+              summary={summary}
+              weatherSnapshots={liveStats?.activeRainDistricts ?? []}
+              onChangeDistrict={openDistrictSitRep}
+              onJumpTo={handleSelectHit}
+              onClose={() => setRightSheet(null)}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
       )}
 
-      {/* One-Click KSDMA Disaster & Flood Recovery Command Drawer */}
+      {/* One-Click KSDMA Disaster Recon Command Drawer */}
       {disasterOpen && (
-        <Suspense fallback={null}>
-          <LazyDisasterModeDrawer
-            open={disasterOpen}
-            lang={lang}
-            onJumpTo={handleSelectHit}
-            onExitDisasterMode={exitDisasterMode}
-          />
-        </Suspense>
+        <DrawerErrorBoundary lang={lang} onClose={exitDisasterMode}>
+          <Suspense fallback={null}>
+            <LazyDisasterModeDrawer
+              open={disasterOpen}
+              lang={lang}
+              onJumpTo={handleSelectHit}
+              onExitDisasterMode={exitDisasterMode}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
       )}
 
       {/* Statutory G.O. / Bill Policy, Migration, Police SCRB & Vigilance/CAG Slabs Drawer */}
       {slabsOpen && (
-        <Suspense fallback={null}>
-          <LazyCivicSlabsDrawer
-            open={slabsOpen}
-            tab={slabsTab}
-            lang={lang}
-            data={civicSlabs}
-            onChangeTab={setSlabsTab}
-            onClose={() => setRightSheet(null)}
-          />
-        </Suspense>
+        <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+          <Suspense fallback={null}>
+            <LazyCivicSlabsDrawer
+              open={slabsOpen}
+              tab={slabsTab}
+              lang={lang}
+              data={civicSlabs}
+              onChangeTab={setSlabsTab}
+              onClose={() => setRightSheet(null)}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
       )}
 
       {/* Compact Statutory G.O. Ticker & 4-Slab Quick-Open Strip */}
@@ -1927,19 +2010,27 @@ export function App() {
 
       {/* Right Contextual Editorial Dossier */}
       {rightSheet === null && selected !== null && (
-        <Suspense fallback={null}>
-          <LazyCivicInspector
-            entity={selected}
-            summary={summary}
-            lang={lang}
-            issueTelemetry={issueTelemetry}
-            onOpenDistrictSitRep={openDistrictSitRep}
-            onClose={() => {
-              setSelected(null);
-              engineRef.current?.clearFocusMarker();
-            }}
-          />
-        </Suspense>
+        <DrawerErrorBoundary
+          lang={lang}
+          onClose={() => {
+            setSelected(null);
+            engineRef.current?.clearFocusMarker();
+          }}
+        >
+          <Suspense fallback={null}>
+            <LazyCivicInspector
+              entity={selected}
+              summary={summary}
+              lang={lang}
+              issueTelemetry={issueTelemetry}
+              onOpenDistrictSitRep={openDistrictSitRep}
+              onClose={() => {
+                setSelected(null);
+                engineRef.current?.clearFocusMarker();
+              }}
+            />
+          </Suspense>
+        </DrawerErrorBoundary>
       )}
 
       {/* Dismissible Dashed-Amber Civic Watch Callouts (Both Light & Dark modes, auto-hidden when any right drawer opens) */}

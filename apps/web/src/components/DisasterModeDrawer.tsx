@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ArrowUpRight,
   CloudRain,
   Droplets,
@@ -8,6 +7,7 @@ import {
   PhoneCall,
   Radio,
   RotateCcw,
+  Siren,
   X,
 } from "lucide-react";
 import { fetchCivicJson } from "../lib/civicCache";
@@ -217,24 +217,24 @@ export function DisasterModeDrawer({
 
   return (
     <aside
-      aria-label={isMl ? "ദുരന്തനിവാരണ & പ്രളയ സഹായ മോഡ്" : "KSDMA Disaster and Flood Recovery Mode"}
+      aria-label={isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Kerala Disaster Recon Mode"}
       className="atlas-float animate-dock fixed bottom-[48px] min-[900px]:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
     >
       <header className="border-b border-amber-600/30 bg-amber-500/10 px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-[4px] bg-amber-700 px-2 py-0.5 text-[11px] font-bold text-white">
-              <AlertTriangle className="h-3 w-3" />
-              <span>{isMl ? "ദുരന്തനിവാരണ മോഡ് സജീവം" : "DISASTER RECOVERY MODE ACTIVE"}</span>
+              <Siren className="h-3 w-3" />
+              <span>{isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ് സജീവം" : "DISASTER RECON MODE ACTIVE"}</span>
             </div>
             <h2 className="mt-1 mb-0 text-[16px] font-semibold text-[var(--ink-primary)]">
-              {isMl ? "കേരള പ്രളയ · കാലാവസ്ഥ · അണക്കെട്ട് നിരീക്ഷണം" : "Kerala Flood, Weather & Dam Command"}
+              {isMl ? "കേരള ദുരന്ത നിരീക്ഷണ · പ്രളയ · അണക്കെട്ട് കേന്ദ്രം" : "Kerala Disaster Recon & Flood Command"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onExitDisasterMode}
-            aria-label={isMl ? "ദുരന്ത മോഡ് അടയ്ക്കുക" : "Exit Disaster Recovery Mode"}
+            aria-label={isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ് അടയ്ക്കുക" : "Exit Disaster Recon Mode"}
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <X className="h-4 w-4" />
