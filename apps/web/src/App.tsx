@@ -43,9 +43,44 @@ import type {
   WardIndexRow,
 } from "./lib/types";
 
-function isChunkLoadError(err: unknown): boolean {
+function getSafeBrowserStorage(kind: "local" | "session"): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return kind === "local" ? window.localStorage : window.sessionStorage;
+  } catch {
+    // Safari "Block All Cookies" and strict privacy WebViews throw SecurityError on the getter itself
+    return null;
+  }
+}
+
+export function isChunkLoadError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
-  return /dynamically imported module|importing a module script|chunkloaderror|loading chunk/i.test(msg);
+  return /dynamically imported module|importing a module script|mime type for module script|chunkloaderror|loading chunk/i.test(
+    msg,
+  );
+}
+
+export function reloadOnceForStaleChunk(opts?: {
+  getSessionStorage?: () => Storage | null;
+  getSearch?: () => string;
+  reload?: () => void;
+  nowMs?: () => number;
+}): boolean {
+  const now = opts?.nowMs ? opts.nowMs() : Date.now();
+  const doReload = opts?.reload ?? (() => window.location.reload());
+  try {
+    const store = opts?.getSessionStorage ? opts.getSessionStorage() : getSafeBrowserStorage("session");
+    if (!store) return false;
+    const lastReload = Number(store.getItem("ashareeri.chunkReloadAt") ?? "0");
+    if (now - lastReload > 15_000) {
+      store.setItem("ashareeri.chunkReloadAt", String(now));
+      doReload();
+      return true;
+    }
+  } catch {
+    // Never unconditionally reload when sessionStorage is blocked (avoids infinite Safari reload loops)
+  }
+  return false;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,18 +89,8 @@ function lazyWithRetry<T extends ComponentType<any>>(
 ) {
   return lazy<T>(() =>
     loader().catch((err) => {
-      if (typeof window !== "undefined" && isChunkLoadError(err)) {
-        try {
-          const lastReload = Number(sessionStorage.getItem("ashareeri.chunkReloadAt") ?? "0");
-          if (Date.now() - lastReload > 15_000) {
-            sessionStorage.setItem("ashareeri.chunkReloadAt", String(Date.now()));
-            window.location.reload();
-            return new Promise<{ default: T }>(() => {});
-          }
-        } catch {
-          window.location.reload();
-          return new Promise<{ default: T }>(() => {});
-        }
+      if (typeof window !== "undefined" && isChunkLoadError(err) && reloadOnceForStaleChunk()) {
+        return new Promise<{ default: T }>(() => {});
       }
       throw err;
     }),
@@ -202,8 +227,7 @@ export function loadInitialVisibleLayers(
   storage?: Pick<Storage, "getItem"> | null,
 ): Record<LayerId, boolean> {
   const base: Record<LayerId, boolean> = { ...INITIAL_LAYERS };
-  const target =
-    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   if (!target) return base;
   try {
     const raw = target.getItem(VISIBLE_LAYERS_STORAGE_KEY);
@@ -226,8 +250,7 @@ export function persistVisibleLayers(
   storage?: Pick<Storage, "setItem" | "removeItem"> | null,
   resetToDefault = false,
 ): void {
-  const target =
-    storage !== undefined ? storage : typeof window !== "undefined" ? window.localStorage : null;
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   if (!target) return;
   const matchesDefault = (Object.keys(INITIAL_LAYERS) as LayerId[]).every(
     (k) => layers[k] === INITIAL_LAYERS[k],

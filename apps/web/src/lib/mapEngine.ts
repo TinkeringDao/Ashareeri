@@ -221,8 +221,10 @@ export class AshareeriMapEngine {
     });
 
     const canvas = this.map.getCanvas?.();
+    let webglContextLosses = 0;
     canvas?.addEventListener("webglcontextlost", (ev) => {
       ev.preventDefault();
+      webglContextLosses += 1;
       const reason = (ev as WebGLContextEvent).statusMessage || "webglcontextlost";
       diagnostics.captureException(new Error("MapLibre WebGL context lost"), {
         handled: true,
@@ -232,6 +234,9 @@ export class AshareeriMapEngine {
     });
     canvas?.addEventListener("webglcontextrestored", () => {
       if (!this.destroyed) {
+        if (webglContextLosses >= 2 && this.terrain) {
+          this.setTerrain(false);
+        }
         this.map.resize();
         this.map.triggerRepaint();
       }
