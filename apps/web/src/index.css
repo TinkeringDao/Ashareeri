@@ -634,6 +634,25 @@ input[type="search"]::-webkit-search-decoration {
   transform: translateY(-1px);
 }
 
+.daylight-alert-card {
+  background: rgba(255, 251, 235, 0.95);
+  border: 1.5px dashed #b45309;
+  box-shadow:
+    0 10px 24px rgba(28, 25, 23, 0.14),
+    0 1px 3px rgba(180, 83, 9, 0.12);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms var(--ease-out-expo);
+}
+
+.daylight-alert-card:hover {
+  border-color: #92400e;
+  box-shadow:
+    0 12px 26px rgba(28, 25, 23, 0.18),
+    0 2px 6px rgba(180, 83, 9, 0.18);
+  transform: translateY(-1px);
+}
+
 .tactical-live-dot {
   display: inline-block;
   width: 6px;

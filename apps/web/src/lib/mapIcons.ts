@@ -19,6 +19,7 @@ export type MapIconId =
   | "icon-ksrtc"
   | "icon-lighthouse"
   | "icon-ai-camera"
+  | "icon-speed-camera"
   | "icon-dam"
   | "icon-mullaperiyar-anim"
   | "icon-festival-anim"
@@ -270,33 +271,67 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
     },
     {
       id: "icon-lighthouse",
-      bg: isDark ? "#F5AE52" : "#B84A27",
+      bg: isDark ? "#38D4DE" : "#154C8A",
       ring,
       fg,
-      shape: "triangle",
-      draw: (ctx) => strokePath(ctx, "M12 3v3M9 7h6l1 13H8L9 7zM5 7l2 1M19 7l-2 1"),
+      shape: "circle",
+      draw: (ctx) => {
+        // Original geometric striped coastal lighthouse with lantern dome & twin light beams
+        // Twin light beams fanning left & right from lantern room
+        strokePath(ctx, "M7.5 6.8 L2.5 5.0 M7.5 8.2 L2.5 10.0 M16.5 6.8 L21.5 5.0 M16.5 8.2 L21.5 10.0", 1.5);
+        // Dome cap + lantern room + gallery deck
+        fillPath(ctx, "M12 2.2 C10.3 2.2 9.4 3.4 9.4 4.8 H14.6 C14.6 3.4 13.7 2.2 12 2.2 Z");
+        strokePath(ctx, "M9.6 4.8 H14.4 V9.2 H9.6 Z", 1.5);
+        strokePath(ctx, "M8.0 9.4 H16.0", 1.7);
+        // Tapered striped tower body + broad stone base
+        strokePath(ctx, "M9.6 9.4 L7.8 20.6 H16.2 L14.4 9.4 Z", 1.6);
+        fillPath(ctx, "M9.0 12.6 H15.0 L15.4 15.0 H8.6 Z");
+        fillPath(ctx, "M8.2 17.4 H15.8 L16.2 19.6 H7.8 Z");
+        strokePath(ctx, "M6.0 21.0 H18.0", 1.9);
+      },
     },
     {
       id: "icon-ai-camera",
-      bg: isDark ? "#38D4DE" : "#0B5D63",
+      bg: isDark ? "#111827" : "#1E293B",
       ring,
-      fg,
+      fg: "#FFFFFF",
       shape: "pill",
       draw: (ctx) => {
-        // Left: Concentric Radar Sweep + Sweep Beam & Blip (cx=15, cy=15)
-        ctx.lineWidth = 2.1;
-        ctx.beginPath();
-        ctx.arc(15, 15, 7.2, 0.15, Math.PI * 1.65);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(15, 15, 4.0, 0.2, Math.PI * 1.58);
-        ctx.stroke();
-        strokePath(ctx, "M15 15 L20.3 9.7", 2.1);
-        fillCircle(ctx, 15, 15, 1.3);
-        fillCircle(ctx, 20.3, 9.7, 1.3);
-        // Right: Crisp Geometric "AI" next to the Radar symbol
-        strokePath(ctx, "M27.4 20.0 L31.2 10.0 L35.0 20.0 M28.6 17.0 H33.8", 2.3);
-        strokePath(ctx, "M39.4 10.0 V20.0 M37.6 10.0 H41.2 M37.6 20.0 H41.2", 2.3);
+        // Left: Red-ring white-disc front-facing pole speed-camera symbol (cx=14.5, cy=15)
+        ctx.fillStyle = "#C81E00";
+        fillCircle(ctx, 14.5, 15, 10.4);
+        ctx.fillStyle = "#FFFFFF";
+        fillCircle(ctx, 14.5, 15, 7.5);
+        ctx.fillStyle = "#18181B";
+        fillPath(
+          ctx,
+          "M9.8 10.7 H19.2 A1.2 1.2 0 0 1 20.4 11.9 V13.7 H19.5 V16.9 A1.1 1.1 0 0 1 18.4 18.0 H15.6 V20.3 H13.4 V18.0 H10.6 A1.1 1.1 0 0 1 9.5 16.9 V13.7 H8.6 V11.9 A1.2 1.2 0 0 1 9.8 10.7 Z",
+        );
+        ctx.fillStyle = "#FFFFFF";
+        fillCircle(ctx, 14.5, 14.7, 2.2);
+        // Right: Crisp bold "AI" next to the speed-camera symbol
+        ctx.strokeStyle = "#FFFFFF";
+        strokePath(ctx, "M28.2 20.0 L32.0 10.0 L35.8 20.0 M29.4 17.0 H34.6", 2.3);
+        strokePath(ctx, "M40.0 10.0 V20.0 M38.2 10.0 H41.8 M38.2 20.0 H41.8", 2.3);
+      },
+    },
+    {
+      id: "icon-speed-camera",
+      bg: "#C81E00",
+      ring,
+      fg: "#18181B",
+      shape: "circle",
+      draw: (ctx) => {
+        // Standard non-AI speed-camera symbol (red ring, white disc, black front-facing pole camera)
+        ctx.fillStyle = "#FFFFFF";
+        fillCircle(ctx, 12, 12, 10.8);
+        ctx.fillStyle = "#18181B";
+        fillPath(
+          ctx,
+          "M6.0 6.8 H18.0 A1.5 1.5 0 0 1 19.5 8.3 V10.6 H18.4 V14.6 A1.4 1.4 0 0 1 17.0 16.0 H13.4 V19.0 H10.6 V16.0 H7.0 A1.4 1.4 0 0 1 5.6 14.6 V10.6 H4.5 V8.3 A1.5 1.5 0 0 1 6.0 6.8 Z",
+        );
+        ctx.fillStyle = "#FFFFFF";
+        fillCircle(ctx, 12, 12.0, 2.8);
       },
     },
     {
