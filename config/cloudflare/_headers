@@ -18,22 +18,22 @@
   Cache-Control: no-cache, no-store, must-revalidate
 
 /kerala/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /guide/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /ml/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /forms/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /directory/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /lsgi/*
-  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+  Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400
 
 /robots.txt
   Content-Type: text/plain; charset=utf-8

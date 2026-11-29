@@ -597,41 +597,25 @@ def sanitize_no_pii(text: str) -> str:
 def shared_css() -> str:
     return """
 :root {
+  color-scheme: light;
   --bg-canvas: #eef0eb;
   --bg-ground: #f1f3ee;
   --bg-surface: #fbfcf9;
   --bg-hover: rgba(11, 93, 99, 0.06);
   --border-hairline: rgba(20, 30, 34, 0.11);
-  --border-subtle: rgba(20, 30, 34, 0.16);
-  --border-strong: rgba(20, 30, 34, 0.28);
+  --border-subtle: rgba(20, 30, 34, 0.14);
+  --border-strong: rgba(20, 30, 34, 0.24);
+  --shadow-float: 0 1px 2px rgba(15, 23, 28, 0.06), 0 12px 32px -8px rgba(15, 23, 28, 0.12);
   --ink-primary: #121c20;
   --ink-secondary: #435359;
   --ink-muted: #5d6e75;
   --accent-primary: #0b5d63;
-  --accent-primary-soft: rgba(11, 93, 99, 0.08);
+  --accent-primary-soft: rgba(11, 93, 99, 0.09);
   --btn-primary-fg: #ffffff;
-  --accent-earth: #8e3b23;
+  --accent-earth: #b84a27;
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Public Sans", "Segoe UI", "Noto Sans Malayalam", sans-serif;
   --font-ml: "Noto Sans Malayalam", "Malayalam Sangam MN", "Manjari", -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Monaco, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-canvas: #050a14;
-    --bg-ground: #0a1220;
-    --bg-surface: #0d1626;
-    --bg-hover: rgba(34, 211, 238, 0.10);
-    --border-hairline: rgba(56, 212, 222, 0.16);
-    --border-subtle: rgba(56, 212, 222, 0.26);
-    --border-strong: rgba(56, 212, 222, 0.44);
-    --ink-primary: #f4f8ff;
-    --ink-secondary: #b6c9dd;
-    --ink-muted: #84a0bc;
-    --accent-primary: #22d3ee;
-    --accent-primary-soft: rgba(34, 211, 238, 0.14);
-    --btn-primary-fg: #050a14;
-    --accent-earth: #fb923c;
-  }
 }
 * { box-sizing: border-box; }
 body {
@@ -645,9 +629,11 @@ body {
 }
 [lang="ml"] { font-family: var(--font-ml); line-height: 1.65; }
 header.topbar {
-  background: var(--bg-surface);
+  background: rgba(251, 252, 249, 0.96);
+  backdrop-filter: blur(10px);
+  border-top: 3px solid var(--accent-primary);
   border-bottom: 1px solid var(--border-subtle);
-  height: 52px;
+  height: 58px;
   padding: 0 20px;
   position: sticky;
   top: 0;
@@ -667,10 +653,22 @@ header.topbar {
 .brand {
   display: inline-flex;
   align-items: center;
+  gap: 9px;
   text-decoration: none;
   flex-shrink: 0;
 }
-.brand img { height: 22px; width: auto; display: block; }
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: block;
+  box-shadow: 0 1px 2px rgba(15, 23, 28, 0.14);
+}
+.brand-wordmark {
+  height: 28px;
+  width: auto;
+  display: block;
+}
 nav.top-links {
   display: flex;
   align-items: center;
@@ -688,21 +686,21 @@ nav.top-links a:hover { color: var(--accent-primary); }
 nav.top-links a.nav-map {
   background: var(--accent-primary);
   color: var(--btn-primary-fg);
-  padding: 5px 11px;
-  border-radius: 4px;
+  padding: 6px 12px;
+  border-radius: 6px;
   font-weight: 600;
 }
 main {
   max-width: 980px;
-  margin: 0 auto;
+  margin: 20px auto 36px;
   background: var(--bg-surface);
-  border-left: 1px solid var(--border-hairline);
-  border-right: 1px solid var(--border-hairline);
-  min-height: calc(100vh - 52px);
-  padding: 28px 32px 56px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: var(--shadow-float);
+  padding: 28px 32px 44px;
 }
 @media (max-width: 640px) {
-  main { padding: 20px 16px 44px; border-left: 0; border-right: 0; }
+  main { margin: 0; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; padding: 20px 16px 40px; }
 }
 .breadcrumb {
   font-family: var(--font-mono);
@@ -897,7 +895,8 @@ def render_page_shell(
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
+    <meta name="darkreader-lock" />
     <title>{esc(title)}</title>
     <meta name="description" content="{esc(description)}" />
     <meta name="keywords" content="{esc(keywords)}" />
@@ -936,10 +935,8 @@ def render_page_shell(
     <header class="topbar">
       <div class="topbar-inner">
         <a class="brand" href="/" aria-label="Ashareeri Home">
-          <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="/ashareeri-wordmark-tactical.svg" />
-            <img src="/ashareeri-wordmark.svg" alt="Ashareeri" width="126" height="22" />
-          </picture>
+          <img class="brand-mark" src="/favicon.svg?v=3" alt="" width="30" height="30" />
+          <img class="brand-wordmark" src="/ashareeri-wordmark.svg" alt="Ashareeri" width="115" height="28" />
         </a>
         <nav class="top-links" aria-label="Primary navigation">
           <a href="/ml/">മലയാളം</a>
