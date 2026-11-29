@@ -62,7 +62,7 @@ const LazyDisasterModeDrawer = lazy(() =>
   import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
 );
 
-const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
+export const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": false,
   airports: true,
@@ -72,7 +72,7 @@ const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
   lsgi: true,
   taluks: false,
   nilaavu: false,
-  "pwd-roads": true,
+  "pwd-roads": false,
   "nhai-highways": true,
   "kiifb-corridors": false,
   "kiifb-projects": false,

@@ -353,8 +353,8 @@ export function DisasterModeDrawer({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
           <span className="text-[var(--ink-secondary)]">
             {isMl
-              ? "മഴ റഡാർ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്, KSRTC & 3D സജീവം"
-              : "Active: Rain Radar, Dams, Landslides, Roads, Medical Colleges, KSRTC & 3D"}
+              ? "മഴ റഡാർ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, ദേശീയപാത, മെഡിക്കൽ കോളേജ്, KSRTC & 3D സജീവം"
+              : "Active: Rain Radar, Dams, Landslides, Highways, Medical Colleges, KSRTC & 3D"}
           </span>
           <button
             type="button"
