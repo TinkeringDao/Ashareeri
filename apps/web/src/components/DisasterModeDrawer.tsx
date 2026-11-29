@@ -299,9 +299,16 @@ export function DisasterModeDrawer({
     [districtsWx],
   );
 
-  const alertDams = useMemo(
-    () =>
-      (damsFc?.features ?? []).filter((d) => {
+  const alertDams = useMemo(() => {
+    const rank = (al: string) => {
+      const lower = al.toLowerCase();
+      if (lower.includes("red")) return 0;
+      if (lower.includes("orange")) return 1;
+      if (lower.includes("blue")) return 2;
+      return 3;
+    };
+    return (damsFc?.features ?? [])
+      .filter((d) => {
         const al = String(d.properties.alert ?? "").toLowerCase();
         return (
           Boolean(d.properties.is_mullaperiyar) ||
@@ -309,9 +316,9 @@ export function DisasterModeDrawer({
           al.includes("orange") ||
           al.includes("blue")
         );
-      }),
-    [damsFc],
-  );
+      })
+      .sort((a, b) => rank(String(a.properties.alert ?? "")) - rank(String(b.properties.alert ?? "")));
+  }, [damsFc]);
 
   const topLandslideDistricts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -482,13 +489,46 @@ export function DisasterModeDrawer({
                 const dId = String(p.id ?? dName);
                 const pct = p.storage_pct !== undefined && p.storage_pct !== null ? Number(p.storage_pct) : null;
                 const rawAlert = String(p.alert ?? "Watch");
-                const alertMl = rawAlert.toLowerCase().includes("red")
-                  ? "റെഡ് അലേർട്ട്"
-                  : rawAlert.toLowerCase().includes("orange")
-                    ? "ഓറഞ്ച് അലേർട്ട്"
-                    : rawAlert.toLowerCase().includes("blue")
-                      ? "ബ്ലൂ അലേർട്ട്"
-                      : "നിരീക്ഷണം";
+                const lowerAlert = rawAlert.toLowerCase();
+                const alertLevel = lowerAlert.includes("red")
+                  ? "red"
+                  : lowerAlert.includes("orange")
+                    ? "orange"
+                    : lowerAlert.includes("blue")
+                      ? "blue"
+                      : "watch";
+                const alertMl =
+                  alertLevel === "red"
+                    ? "റെഡ് അലേർട്ട്"
+                    : alertLevel === "orange"
+                      ? "ഓറഞ്ച് അലേർട്ട്"
+                      : alertLevel === "blue"
+                        ? "ബ്ലൂ അലേർട്ട്"
+                        : "നിരീക്ഷണം";
+                const cardTone =
+                  alertLevel === "red"
+                    ? "border-red-500/50 bg-red-500/10 hover:bg-red-500/15"
+                    : alertLevel === "orange"
+                      ? "border-orange-500/50 bg-orange-500/10 hover:bg-orange-500/15"
+                      : alertLevel === "blue"
+                        ? "border-blue-500/50 bg-blue-500/10 hover:bg-blue-500/15"
+                        : "border-amber-500/45 bg-amber-500/10 hover:bg-amber-500/15";
+                const dotColor =
+                  alertLevel === "red"
+                    ? "bg-[#dc2626]"
+                    : alertLevel === "orange"
+                      ? "bg-[#ea580c]"
+                      : alertLevel === "blue"
+                        ? "bg-[#2563eb]"
+                        : "bg-[#d97706]";
+                const badgeTone =
+                  alertLevel === "red"
+                    ? "bg-[#dc2626] text-white"
+                    : alertLevel === "orange"
+                      ? "bg-[#c2410c] text-white"
+                      : alertLevel === "blue"
+                        ? "bg-[#1d4ed8] text-white"
+                        : "bg-amber-700 text-white";
                 return (
                   <button
                     key={dId}
@@ -521,13 +561,21 @@ export function DisasterModeDrawer({
                         },
                       })
                     }
-                    className="flex w-full items-center justify-between gap-2 rounded-[6px] border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-left hover:bg-amber-500/15 cursor-pointer"
+                    className={`flex w-full items-center justify-between gap-2 rounded-[6px] border px-2.5 py-2 text-left transition-colors cursor-pointer ${cardTone}`}
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[12px] font-semibold text-[var(--ink-primary)]">{dName}</div>
-                      <div className="text-[11px] text-[var(--ink-secondary)]">
-                        {isMl ? formatDistrictMl(String(p.district ?? "")) : String(p.district ?? "")} ·{" "}
-                        {isMl ? alertMl : rawAlert}
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotColor}`}
+                        />
+                        <span className="truncate text-[12px] font-semibold text-[var(--ink-primary)]">{dName}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-secondary)]">
+                        <span>{isMl ? formatDistrictMl(String(p.district ?? "")) : String(p.district ?? "")}</span>
+                        <span className={`inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[11px] font-semibold leading-none ${badgeTone}`}>
+                          {isMl ? alertMl : rawAlert}
+                        </span>
                       </div>
                     </div>
                     <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
