@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Mountain, Satellite, ShieldCheck, Sun, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
+import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import {
   buildAtlasPermalink,
@@ -24,6 +25,8 @@ import { diagnostics } from "./lib/telemetry";
 import type {
   BasemapMode,
   CivicChangeEntry,
+  CivicSlabTab,
+  CivicSlabsPayload,
   KiifbCorridorIndexRow,
   KiifbSector,
   Language,
@@ -49,6 +52,10 @@ const LazyCivicInspector = lazy(() =>
 
 const LazyDistrictSitRepSheet = lazy(() =>
   import("./components/DistrictSitRepSheet").then((m) => ({ default: m.DistrictSitRepSheet })),
+);
+
+const LazyCivicSlabsDrawer = lazy(() =>
+  import("./components/CivicSlabsDrawer").then((m) => ({ default: m.CivicSlabsDrawer })),
 );
 
 // Prefetch mapEngine + maplibre chunks immediately in parallel with initial UI paint (saves 1 RTT on LCP)
@@ -168,10 +175,12 @@ export function App() {
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | null>(() =>
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | null>(() =>
     initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
   );
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
+  const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
+  const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
   const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
@@ -188,6 +197,7 @@ export function App() {
   const aboutOpen = rightSheet === "about";
   const narangamittayiOpen = rightSheet === "narangamittayi";
   const sitrepOpen = rightSheet === "sitrep";
+  const slabsOpen = rightSheet === "slabs";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -221,6 +231,15 @@ export function App() {
       collapseLayersOnCompact();
     }
   };
+
+  const openCivicSlabTab = useCallback((tab: CivicSlabTab) => {
+    reverseAbortRef.current?.abort();
+    setSlabsTab(tab);
+    setRightSheet("slabs");
+    setSelected(null);
+    engineRef.current?.clearFocusMarker();
+    collapseLayersOnCompact();
+  }, []);
 
   const openDistrictSitRep = useCallback((districtName: string) => {
     const canonical = canonicalDistrictName(districtName) ?? "Idukki";
@@ -940,10 +959,12 @@ export function App() {
       fetchCivicJson<CivicChangeEntry[]>("/data/changelog.json", []),
       fetchCivicJson<PointFC>("/data/dams.geojson", { features: [] }),
       fetchCivicJson<PointFC>("/data/festivals.geojson", { features: [] }),
+      fetchCivicJson<CivicSlabsPayload | null>("/data/civic-slabs.json", null),
     ])
-      .then(([sum, changes, dams, fests]) => {
+      .then(([sum, changes, dams, fests, slabs]) => {
         if (!mountedRef.current) return;
         if (sum) setSummary(sum);
+        if (slabs) setCivicSlabs(slabs);
         setChangelog(changes);
 
         const initialHits: SearchHit[] = [];
@@ -1726,6 +1747,28 @@ export function App() {
           />
         </Suspense>
       )}
+
+      {/* Statutory G.O. / Bill Policy, Migration, Police SCRB & Vigilance/CAG Slabs Drawer */}
+      {slabsOpen && (
+        <Suspense fallback={null}>
+          <LazyCivicSlabsDrawer
+            open={slabsOpen}
+            tab={slabsTab}
+            lang={lang}
+            data={civicSlabs}
+            onChangeTab={setSlabsTab}
+            onClose={() => setRightSheet(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* Compact Statutory G.O. Ticker & 4-Slab Quick-Open Strip */}
+      <CivicPulseStrip
+        lang={lang}
+        data={civicSlabs}
+        hidden={hasRightDrawer}
+        onOpenTab={openCivicSlabTab}
+      />
 
       {/* Right Contextual Editorial Dossier */}
       {rightSheet === null && selected !== null && (

@@ -481,6 +481,61 @@ export interface LiveMarineTelemetry {
   currentDirectionDeg?: number | null;
 }
 
+export type CivicSlabTab = "policies" | "migration" | "police" | "vigilance";
+
+export interface StatutoryOrderItem {
+  id: string;
+  citation: string;
+  date: string;
+  dept: string;
+  title_en: string;
+  title_ml: string;
+  layman_en: string;
+  layman_ml: string;
+  source_url: string;
+}
+
+export interface CivicBarMetric {
+  label_en: string;
+  label_ml: string;
+  value_text: string;
+  pct: number;
+  benchmark_en: string;
+  benchmark_ml: string;
+  color: string;
+}
+
+export interface CivicSlabsPayload {
+  updated_at: string;
+  statutory_orders: StatutoryOrderItem[];
+  migration_kms: {
+    authority: string;
+    source_url: string;
+    summary_en: string;
+    summary_ml: string;
+    bars: CivicBarMetric[];
+  };
+  police_safety_scrb: {
+    authority: string;
+    source_url: string;
+    helplines: string;
+    explainer_en: string;
+    explainer_ml: string;
+    bars: CivicBarMetric[];
+  };
+  vigilance_audit_cag: {
+    authority: string;
+    vacb_live: boolean;
+    vacb_url: string;
+    cag_url: string;
+    helpline: string;
+    summary_en: string;
+    summary_ml: string;
+    vacb_bars: CivicBarMetric[];
+    cag_bars: CivicBarMetric[];
+  };
+}
+
 export interface PoiPhotoSeedEntry {
   image_url: string;
   page_url: string;
