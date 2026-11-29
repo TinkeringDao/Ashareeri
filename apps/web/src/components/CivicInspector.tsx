@@ -133,13 +133,19 @@ const SATELLITE_SKYCAM_FEEDS: ReadonlyArray<{
   labelMl: string;
   descEn: string;
   descMl: string;
+  creditEn: string;
+  creditMl: string;
+  sourceUrl: string;
 }> = [
   {
     id: "eumetsat_eview",
     labelEn: "Kerala Natural",
     labelMl: "കേരളം (EUMETSAT)",
-    descEn: "EUMETSAT Meteosat-9 Indian Ocean natural-color view cropped over Kerala & Lakshadweep Sea (15-min).",
+    descEn: "Meteosat-9 Indian Ocean natural-color view cropped over Kerala & Lakshadweep Sea (15-min).",
     descMl: "കേരളവും ലക്ഷദ്വീപ് കടലും ഉൾപ്പെടുന്ന EUMETSAT ഉപഗ്രഹ ദൃശ്യം (15 മിനിറ്റ് ഇടവേള).",
+    creditEn: "© EUMETSAT (Meteosat-9 IODC Open Data)",
+    creditMl: "© EUMETSAT (Meteosat-9 ഉപഗ്രഹ രേഖ)",
+    sourceUrl: "https://view.eumetsat.int/",
   },
   {
     id: "eumetsat_convection",
@@ -147,29 +153,261 @@ const SATELLITE_SKYCAM_FEEDS: ReadonlyArray<{
     labelMl: "ഇടിമിന്നൽ മേഘം",
     descEn: "Meteosat-9 severe convection RGB — highlights deep cumulonimbus storm tops.",
     descMl: "ശക്തമായ ഇടിമിന്നൽ മേഘങ്ങളെ വേർതിരിച്ചു കാണിക്കുന്ന EUMETSAT ദൃശ്യം.",
+    creditEn: "© EUMETSAT (Meteosat-9 IODC Open Data)",
+    creditMl: "© EUMETSAT (Meteosat-9 ഉപഗ്രഹ രേഖ)",
+    sourceUrl: "https://view.eumetsat.int/",
   },
   {
     id: "insat_ctbt",
     labelEn: "Cloud-Top Temp",
     labelMl: "മേഘ താപനില",
-    descEn: "IMD INSAT-3DR colorized brightness temperature — colder tops indicate heavier monsoon cells.",
+    descEn: "INSAT-3DR colorized brightness temperature — colder tops indicate heavier monsoon cells.",
     descMl: "IMD INSAT-3DR മേഘമുകളിലെ താപനില — കനത്ത മഴമേഘങ്ങൾ തിരിച്ചറിയാം.",
+    creditEn: "Source: IMD INSAT-3DR (GODL-India)",
+    creditMl: "സ്രോതസ്സ്: കേന്ദ്ര കാലാവസ്ഥാ വകുപ്പ് (IMD INSAT-3DR)",
+    sourceUrl: "https://mausam.imd.gov.in/imd_latest/contents/satellite.php",
   },
   {
     id: "insat_ir1",
     labelEn: "Thermal IR",
     labelMl: "ഇൻഫ്രാറെഡ് (24h)",
-    descEn: "IMD INSAT-3DR 10.8 µm thermal infrared — tracks cloud cover day and night.",
+    descEn: "INSAT-3DR 10.8 µm thermal infrared — tracks cloud cover day and night.",
     descMl: "രാത്രിയിലും പകലും മേഘങ്ങളുടെ സാന്നിധ്യം നിരീക്ഷിക്കുന്ന INSAT-3DR ഇൻഫ്രാറെഡ് ദൃശ്യം.",
+    creditEn: "Source: IMD INSAT-3DR (GODL-India)",
+    creditMl: "സ്രോതസ്സ്: കേന്ദ്ര കാലാവസ്ഥാ വകുപ്പ് (IMD INSAT-3DR)",
+    sourceUrl: "https://mausam.imd.gov.in/imd_latest/contents/satellite.php",
   },
   {
     id: "insat_vis",
     labelEn: "Visible",
     labelMl: "ദൃശ്യ പ്രകാശം",
-    descEn: "IMD INSAT-3DR daytime visible albedo over South India and the Arabian Sea.",
+    descEn: "INSAT-3DR daytime visible albedo over South India and the Arabian Sea.",
     descMl: "പകൽ സമയത്തെ തെക്കേ ഇന്ത്യയുടെയും അറബിക്കടലിന്റെയും INSAT-3DR ഉപഗ്രഹ ചിത്രം.",
+    creditEn: "Source: IMD INSAT-3DR (GODL-India)",
+    creditMl: "സ്രോതസ്സ്: കേന്ദ്ര കാലാവസ്ഥാ വകുപ്പ് (IMD INSAT-3DR)",
+    sourceUrl: "https://mausam.imd.gov.in/imd_latest/contents/satellite.php",
   },
 ];
+
+function WeatherSkycamDeck({ lat, isMl }: { lat: number; isMl: boolean }) {
+  const [skycamMode, setSkycamMode] = useState<"radar" | "satellite">("radar");
+  const [radarStation, setRadarStation] = useState<"tvm" | "koc">(lat <= 9.6 ? "tvm" : "koc");
+  const [radarProduct, setRadarProduct] = useState<ImdRadarProduct>("sri");
+  const [skycamFeed, setSkycamFeed] = useState<SkycamFeedId>("eumetsat_eview");
+  const [skycamFailed, setSkycamFailed] = useState(false);
+  const [skycamRetryNonce, setSkycamRetryNonce] = useState(0);
+
+  useEffect(() => {
+    setRadarStation(lat <= 9.6 ? "tvm" : "koc");
+    setRadarProduct("sri");
+    setSkycamFailed(false);
+  }, [lat]);
+
+  const activeRadarMeta = IMD_RADAR_PRODUCTS.find((p) => p.id === radarProduct) ?? IMD_RADAR_PRODUCTS[0]!;
+  const activeSatMeta = SATELLITE_SKYCAM_FEEDS.find((f) => f.id === skycamFeed) ?? SATELLITE_SKYCAM_FEEDS[0]!;
+  const imgSrc =
+    skycamMode === "radar"
+      ? `/api/imd-radar?station=${radarStation}&product=${radarProduct}${skycamRetryNonce ? `&r=${skycamRetryNonce}` : ""}`
+      : `/api/skycam?feed=${skycamFeed}${skycamRetryNonce ? `&r=${skycamRetryNonce}` : ""}`;
+  const imgAlt =
+    skycamMode === "radar"
+      ? `IMD Doppler Weather Radar (${radarStation.toUpperCase()} ${radarProduct.toUpperCase()})`
+      : `Live Atmospheric Skycam (${activeSatMeta.labelEn})`;
+  const creditText =
+    skycamMode === "radar"
+      ? isMl
+        ? "സ്രോതസ്സ്: കേന്ദ്ര കാലാവസ്ഥാ വകുപ്പ് (IMD GODL-India · 10 മിനിറ്റ് ഇടവേള)"
+        : "Source: India Meteorological Dept. (GODL-India · 10-min DWR scan)"
+      : isMl
+        ? activeSatMeta.creditMl
+        : activeSatMeta.creditEn;
+  const primarySourceUrl =
+    skycamMode === "radar"
+      ? "https://mausam.imd.gov.in/imd_latest/contents/index_radar.php"
+      : activeSatMeta.sourceUrl;
+
+  return (
+    <div className="space-y-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/50 p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+          <Radar className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          {isMl ? "തത്സമയ റഡാർ & ഉപഗ്രഹ ദൃശ്യം" : "Live Storm Radar & Skycam"}
+        </span>
+        <div
+          role="group"
+          aria-label={isMl ? "ദൃശ്യ രീതി തിരഞ്ഞെടുക്കുക" : "Select Skycam mode"}
+          className="inline-flex rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-[11px]"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setSkycamMode("radar");
+              setSkycamFailed(false);
+            }}
+            aria-pressed={skycamMode === "radar"}
+            className={`rounded-[4px] px-2 py-0.5 font-semibold cursor-pointer ${
+              skycamMode === "radar"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                : "bg-transparent text-[var(--ink-secondary)]"
+            }`}
+          >
+            {isMl ? "റഡാർ (10m)" : "Doppler (10m)"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSkycamMode("satellite");
+              setSkycamFailed(false);
+            }}
+            aria-pressed={skycamMode === "satellite"}
+            className={`rounded-[4px] px-2 py-0.5 font-semibold cursor-pointer ${
+              skycamMode === "satellite"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                : "bg-transparent text-[var(--ink-secondary)]"
+            }`}
+          >
+            {isMl ? "ഉപഗ്രഹം (15m)" : "Satellite (15m)"}
+          </button>
+        </div>
+      </div>
+
+      {skycamMode === "radar" ? (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+            <span className="text-[var(--ink-muted)]">{isMl ? "റഡാർ കേന്ദ്രം:" : "DWR Station:"}</span>
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setRadarStation("tvm");
+                  setSkycamFailed(false);
+                }}
+                aria-pressed={radarStation === "tvm"}
+                className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  radarStation === "tvm"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                    : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
+                }`}
+              >
+                {isMl ? "തിരുവനന്തപുരം" : "TVM"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRadarStation("koc");
+                  setSkycamFailed(false);
+                }}
+                aria-pressed={radarStation === "koc"}
+                className={`rounded-[4px] border px-2 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  radarStation === "koc"
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
+                    : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
+                }`}
+              >
+                {isMl ? "കൊച്ചി" : "Kochi"}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {IMD_RADAR_PRODUCTS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => {
+                  setRadarProduct(p.id);
+                  setSkycamFailed(false);
+                }}
+                aria-pressed={radarProduct === p.id}
+                className={`rounded-[4px] border px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                  radarProduct === p.id
+                    ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)]"
+                }`}
+              >
+                {isMl ? p.labelMl : p.labelEn}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1">
+          {SATELLITE_SKYCAM_FEEDS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                setSkycamFeed(f.id);
+                setSkycamFailed(false);
+              }}
+              aria-pressed={skycamFeed === f.id}
+              className={`rounded-[4px] border px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                skycamFeed === f.id
+                  ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+                  : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)]"
+              }`}
+            >
+              {isMl ? f.labelMl : f.labelEn}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        {skycamFailed ? (
+          <div className="flex flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-[12px] text-[var(--ink-secondary)]">
+            <span>
+              {isMl
+                ? "ഔദ്യോഗിക കാലാവസ്ഥാ സ്കാൻ ഇപ്പോൾ പുതുക്കുകയാണ്."
+                : "Official atmospheric scan is updating upstream."}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSkycamFailed(false);
+                setSkycamRetryNonce((n) => n + 1);
+              }}
+              className="rounded-[4px] border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
+            >
+              {isMl ? "വീണ്ടും ശ്രമിക്കുക" : "Reload scan"}
+            </button>
+          </div>
+        ) : (
+          <img
+            key={imgSrc}
+            src={imgSrc}
+            alt={imgAlt}
+            loading="lazy"
+            onError={() => setSkycamFailed(true)}
+            className="block w-full h-auto"
+          />
+        )}
+      </div>
+
+      <p className="m-0 text-[12px] leading-snug text-[var(--ink-secondary)]">
+        {skycamMode === "radar"
+          ? isMl
+            ? activeRadarMeta.descMl
+            : activeRadarMeta.descEn
+          : isMl
+            ? activeSatMeta.descMl
+            : activeSatMeta.descEn}
+      </p>
+
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--ink-muted)]">
+        <span>{creditText}</span>
+        <a
+          href={primarySourceUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+        >
+          <span>{isMl ? "ഔദ്യോഗിക ഉറവിടം" : "Upstream source"}</span>
+          <ArrowUpRight className="h-3 w-3" />
+        </a>
+      </div>
+    </div>
+  );
+}
 
 interface CivicInspectorProps {
   entity: SelectedEntity | null;
@@ -192,12 +430,6 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showRtiDraft, setShowRtiDraft] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [skycamMode, setSkycamMode] = useState<"radar" | "satellite">("radar");
-  const [radarStation, setRadarStation] = useState<"tvm" | "koc">("tvm");
-  const [radarProduct, setRadarProduct] = useState<ImdRadarProduct>("sri");
-  const [skycamFeed, setSkycamFeed] = useState<SkycamFeedId>("eumetsat_eview");
-  const [skycamFailed, setSkycamFailed] = useState(false);
-  const [skycamRetryNonce, setSkycamRetryNonce] = useState(0);
   const copyTimerRef = useRef<number | null>(null);
   const t = COPY[lang];
   const isMl = lang === "ml";
@@ -215,12 +447,6 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
     setShowAdvanced(false);
     setShowRtiDraft(false);
     setCopied(false);
-    if (entity?.kind === "weather") {
-      // South Kerala (<= 9.6N) defaults to DWR Thiruvananthapuram; Central/North defaults to DWR Kochi
-      setRadarStation(entity.lat <= 9.6 ? "tvm" : "koc");
-      setRadarProduct("sri");
-      setSkycamFailed(false);
-    }
 
     if (!entity) {
       setDlp(null);
@@ -704,191 +930,7 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
             )}
 
             {/* Live Atmospheric & Storm Skycam Deck (IMD 5-Product Doppler Radar + EUMETSAT/INSAT-3DR Satellite) */}
-            {(() => {
-              const activeRadarMeta =
-                IMD_RADAR_PRODUCTS.find((p) => p.id === radarProduct) ?? IMD_RADAR_PRODUCTS[0]!;
-              const activeSatMeta =
-                SATELLITE_SKYCAM_FEEDS.find((f) => f.id === skycamFeed) ?? SATELLITE_SKYCAM_FEEDS[0]!;
-              const imgSrc =
-                skycamMode === "radar"
-                  ? `/api/imd-radar?station=${radarStation}&product=${radarProduct}${skycamRetryNonce ? `&r=${skycamRetryNonce}` : ""}`
-                  : `/api/skycam?feed=${skycamFeed}${skycamRetryNonce ? `&r=${skycamRetryNonce}` : ""}`;
-              const imgAlt =
-                skycamMode === "radar"
-                  ? `IMD Doppler Weather Radar (${radarStation.toUpperCase()} ${radarProduct.toUpperCase()})`
-                  : `Live Atmospheric Skycam (${activeSatMeta.labelEn})`;
-
-              return (
-                <div className="space-y-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/50 p-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="flex items-center gap-1.5 text-[11.5px] font-bold text-[var(--ink-primary)]">
-                      <Radar className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                      {isMl ? "തത്സമയ റഡാർ & ഉപഗ്രഹ ദൃശ്യം" : "Live Storm Radar & Skycam"}
-                    </span>
-                    <div
-                      role="group"
-                      aria-label={isMl ? "ദൃശ്യ രീതി തിരഞ്ഞെടുക്കുക" : "Select Skycam mode"}
-                      className="inline-flex rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-[11px]"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSkycamMode("radar");
-                          setSkycamFailed(false);
-                        }}
-                        aria-pressed={skycamMode === "radar"}
-                        className={`rounded-[4px] px-2 py-0.5 font-semibold cursor-pointer ${
-                          skycamMode === "radar"
-                            ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                            : "bg-transparent text-[var(--ink-secondary)]"
-                        }`}
-                      >
-                        {isMl ? "റഡാർ (10m)" : "Doppler (10m)"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSkycamMode("satellite");
-                          setSkycamFailed(false);
-                        }}
-                        aria-pressed={skycamMode === "satellite"}
-                        className={`rounded-[4px] px-2 py-0.5 font-semibold cursor-pointer ${
-                          skycamMode === "satellite"
-                            ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                            : "bg-transparent text-[var(--ink-secondary)]"
-                        }`}
-                      >
-                        {isMl ? "ഉപഗ്രഹം (15m)" : "Satellite (15m)"}
-                      </button>
-                    </div>
-                  </div>
-
-                  {skycamMode === "radar" ? (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-[var(--ink-muted)]">
-                          {isMl ? "റഡാർ കേന്ദ്രം:" : "DWR Station:"}
-                        </span>
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRadarStation("tvm");
-                              setSkycamFailed(false);
-                            }}
-                            aria-pressed={radarStation === "tvm"}
-                            className={`rounded-[4px] border px-2 py-0.5 font-semibold cursor-pointer ${
-                              radarStation === "tvm"
-                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
-                                : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
-                            }`}
-                          >
-                            {isMl ? "തിരുവനന്തപുരം" : "TVM"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRadarStation("koc");
-                              setSkycamFailed(false);
-                            }}
-                            aria-pressed={radarStation === "koc"}
-                            className={`rounded-[4px] border px-2 py-0.5 font-semibold cursor-pointer ${
-                              radarStation === "koc"
-                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
-                                : "border-[var(--border-subtle)] bg-transparent text-[var(--ink-secondary)]"
-                            }`}
-                          >
-                            {isMl ? "കൊച്ചി" : "Kochi"}
-                          </button>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {IMD_RADAR_PRODUCTS.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => {
-                              setRadarProduct(p.id);
-                              setSkycamFailed(false);
-                            }}
-                            aria-pressed={radarProduct === p.id}
-                            className={`rounded-[4px] border px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                              radarProduct === p.id
-                                ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                                : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)]"
-                            }`}
-                          >
-                            {isMl ? p.labelMl : p.labelEn}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap gap-1">
-                      {SATELLITE_SKYCAM_FEEDS.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => {
-                            setSkycamFeed(f.id);
-                            setSkycamFailed(false);
-                          }}
-                          aria-pressed={skycamFeed === f.id}
-                          className={`rounded-[4px] border px-1.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
-                            skycamFeed === f.id
-                              ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                              : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--accent-primary)]"
-                          }`}
-                        >
-                          {isMl ? f.labelMl : f.labelEn}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-                    {skycamFailed ? (
-                      <div className="flex flex-col items-center justify-center gap-1.5 px-3 py-6 text-center text-[11.5px] text-[var(--ink-secondary)]">
-                        <span>
-                          {isMl
-                            ? "ഔദ്യോഗിക കാലാവസ്ഥാ സ്കാൻ ഇപ്പോൾ പുതുക്കുകയാണ്."
-                            : "Official atmospheric scan is updating upstream."}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSkycamFailed(false);
-                            setSkycamRetryNonce((n) => n + 1);
-                          }}
-                          className="rounded-[4px] border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer hover:border-[var(--accent-primary)]"
-                        >
-                          {isMl ? "വീണ്ടും ശ്രമിക്കുക" : "Reload scan"}
-                        </button>
-                      </div>
-                    ) : (
-                      <img
-                        key={imgSrc}
-                        src={imgSrc}
-                        alt={imgAlt}
-                        loading="lazy"
-                        onError={() => setSkycamFailed(true)}
-                        className="block w-full h-auto"
-                      />
-                    )}
-                  </div>
-
-                  <p className="m-0 text-[11px] leading-snug text-[var(--ink-secondary)]">
-                    {skycamMode === "radar"
-                      ? isMl
-                        ? activeRadarMeta.descMl
-                        : activeRadarMeta.descEn
-                      : isMl
-                        ? activeSatMeta.descMl
-                        : activeSatMeta.descEn}
-                  </p>
-                </div>
-              );
-            })()}
+            <WeatherSkycamDeck lat={entity.lat} isMl={isMl} />
 
             <div className="flex flex-wrap gap-2 text-[11.5px]">
               <a

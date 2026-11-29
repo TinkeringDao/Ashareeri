@@ -28,7 +28,7 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
 
     expect(classifyApiRouteBucket("/api/skycam")).toBe("/api/skycam");
     const r1 = buildCanonicalCacheKey(
-      new URL("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=koc&product=ppi&cb=1"),
+      new URL("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=KOC&product=ppi&cb=1"),
     );
     expect(r1.url).toBe("https://ashareeri.tinkeringdao.dev/api/imd-radar?station=koc&product=ppi");
     const rFallback = buildCanonicalCacheKey(
@@ -40,8 +40,12 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_convection&cb=99"),
     );
     expect(s1.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_convection");
+    const sAlias = buildCanonicalCacheKey(
+      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=ctbt"),
+    );
+    expect(sAlias.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=insat_ctbt");
     const sFallback = buildCanonicalCacheKey(
-      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=arbitrary"),
+      new URL("https://ashareeri.tinkeringdao.dev/api/skycam?feed=constructor"),
     );
     expect(sFallback.url).toBe("https://ashareeri.tinkeringdao.dev/api/skycam?feed=eumetsat_eview");
   });
@@ -56,6 +60,12 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
         return new Response(JSON.stringify({ status: 1 }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("3Dasiasec_ir1.jpg")) {
+        return new Response("<svg></svg>", {
+          status: 200,
+          headers: { "Content-Type": "image/svg+xml" },
         });
       }
       if (url.includes("3Dasiasec_vis.jpg")) {
@@ -107,6 +117,12 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
         env: { POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
       });
       expect(htmlMasqueradeRes.status).toBe(502);
+
+      const svgMasqueradeRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/skycam?feed=ir1"),
+        env: {},
+      });
+      expect(svgMasqueradeRes.status).toBe(502);
     } finally {
       globalThis.fetch = origFetch;
     }

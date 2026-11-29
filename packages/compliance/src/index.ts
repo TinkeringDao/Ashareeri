@@ -2244,3 +2244,132 @@ export function buildEdgeApiIssueEvent(opts: {
     properties: props,
   };
 }
+
+export type ImdRadarStationId = "tvm" | "koc";
+export type ImdRadarProductId = "sri" | "caz" | "ppi" | "pac" | "vp2";
+export type SkycamFeedKey =
+  | "eumetsat_eview"
+  | "eumetsat_convection"
+  | "insat_ctbt"
+  | "insat_ir1"
+  | "insat_vis";
+
+const PINNED_ATMOS_HOSTS: ReadonlySet<string> = new Set([
+  "mausam.imd.gov.in",
+  "view.eumetsat.int",
+]);
+
+const ALLOWED_IMD_RADAR_PRODUCTS: ReadonlySet<ImdRadarProductId> = new Set([
+  "sri",
+  "caz",
+  "ppi",
+  "pac",
+  "vp2",
+]);
+
+export const SKYCAM_FEED_SPECS: Readonly<
+  Record<SkycamFeedKey, { readonly url: string; readonly contentType: string }>
+> = {
+  eumetsat_eview: {
+    url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_eview&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+    contentType: "image/png",
+  },
+  eumetsat_convection: {
+    url: "https://view.eumetsat.int/geoserver/ows?service=WMS&version=1.3.0&request=GetMap&layers=msg_iodc%3Argb_convection&styles=&crs=EPSG%3A4326&bbox=7.5,73.0,13.5,78.5&width=560&height=560&format=image%2Fpng",
+    contentType: "image/png",
+  },
+  insat_ctbt: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ctbt.jpg",
+    contentType: "image/jpeg",
+  },
+  insat_ir1: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_ir1.jpg",
+    contentType: "image/jpeg",
+  },
+  insat_vis: {
+    url: "https://mausam.imd.gov.in/Satellite/3Dasiasec_vis.jpg",
+    contentType: "image/jpeg",
+  },
+};
+
+const SKYCAM_FEED_ALIASES: Readonly<Record<string, SkycamFeedKey>> = {
+  ctbt: "insat_ctbt",
+  ir1: "insat_ir1",
+  vis: "insat_vis",
+  eview: "eumetsat_eview",
+  convection: "eumetsat_convection",
+};
+
+const SAFE_RASTER_CONTENT_TYPES: ReadonlySet<string> = new Set([
+  "image/gif",
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+]);
+
+export function normalizeImdRadarStation(raw: string | null | undefined): ImdRadarStationId {
+  return (raw ?? "").trim().toLowerCase() === "koc" ? "koc" : "tvm";
+}
+
+export function normalizeImdRadarProduct(raw: string | null | undefined): ImdRadarProductId {
+  const clean = (raw ?? "").trim().toLowerCase() as ImdRadarProductId;
+  return ALLOWED_IMD_RADAR_PRODUCTS.has(clean) ? clean : "sri";
+}
+
+export function normalizeSkycamFeed(raw: string | null | undefined): SkycamFeedKey {
+  const clean = (raw ?? "").trim().toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(SKYCAM_FEED_SPECS, clean)) {
+    return clean as SkycamFeedKey;
+  }
+  if (Object.prototype.hasOwnProperty.call(SKYCAM_FEED_ALIASES, clean)) {
+    return SKYCAM_FEED_ALIASES[clean]!;
+  }
+  return "eumetsat_eview";
+}
+
+async function proxyPinnedBinaryImage(
+  upstreamUrl: string,
+  expectedContentType: string,
+  timeoutMs: number,
+): Promise<Response> {
+  try {
+    const res = await fetchPinnedUpstream(upstreamUrl, {
+      allowedHosts: PINNED_ATMOS_HOSTS,
+      timeoutMs,
+      forbidHtmlContentType: true,
+    });
+    const ctBase = (res.contentType ?? "").split(";", 1)[0]?.trim().toLowerCase() ?? "";
+    if (!res.ok || res.bytes.byteLength === 0 || !SAFE_RASTER_CONTENT_TYPES.has(ctBase)) {
+      return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+    }
+    const copy = new Uint8Array(res.bytes.byteLength);
+    copy.set(res.bytes);
+    return new Response(copy.buffer, {
+      status: 200,
+      headers: {
+        "Content-Type": expectedContentType,
+        "X-Content-Type-Options": "nosniff",
+        ...buildEdgeCacheHeaders(200, 300),
+      },
+    });
+  } catch {
+    return new Response(null, { status: 502, headers: buildEdgeCacheHeaders(502, 0) });
+  }
+}
+
+export async function handleImdRadarRequest(searchParams: URLSearchParams): Promise<Response> {
+  const station = normalizeImdRadarStation(searchParams.get("station"));
+  const product = normalizeImdRadarProduct(searchParams.get("product"));
+  return proxyPinnedBinaryImage(
+    `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`,
+    "image/gif",
+    8000,
+  );
+}
+
+export async function handleSkycamRequest(searchParams: URLSearchParams): Promise<Response> {
+  const feed = normalizeSkycamFeed(searchParams.get("feed"));
+  const spec = SKYCAM_FEED_SPECS[feed];
+  return proxyPinnedBinaryImage(spec.url, spec.contentType, 8500);
+}
