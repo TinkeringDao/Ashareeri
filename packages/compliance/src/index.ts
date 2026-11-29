@@ -2438,6 +2438,7 @@ async function proxyPinnedBinaryImage(
   upstreamUrl: string,
   expectedContentType: string,
   timeoutMs: number,
+  maxAgeSec = 300,
 ): Promise<Response> {
   try {
     const res = await fetchPinnedUpstream(upstreamUrl, {
@@ -2456,7 +2457,7 @@ async function proxyPinnedBinaryImage(
       headers: {
         "Content-Type": expectedContentType,
         "X-Content-Type-Options": "nosniff",
-        ...buildEdgeCacheHeaders(200, 300),
+        "Cache-Control": `public, max-age=${maxAgeSec}, s-maxage=${maxAgeSec}, stale-while-revalidate=1800, stale-if-error=7200`,
       },
     });
   } catch {
@@ -2471,13 +2472,14 @@ export async function handleImdRadarRequest(searchParams: URLSearchParams): Prom
     `https://mausam.imd.gov.in/Radar/${product}_${station}.gif`,
     "image/gif",
     8000,
+    300,
   );
 }
 
 export async function handleSkycamRequest(searchParams: URLSearchParams): Promise<Response> {
   const feed = normalizeSkycamFeed(searchParams.get("feed"));
   const spec = SKYCAM_FEED_SPECS[feed];
-  return proxyPinnedBinaryImage(spec.url, spec.contentType, 8500);
+  return proxyPinnedBinaryImage(spec.url, spec.contentType, 8500, 600);
 }
 
 const PINNED_POI_PHOTO_HOSTS: ReadonlySet<string> = new Set([

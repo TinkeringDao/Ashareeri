@@ -1156,17 +1156,74 @@ def build_kiifb_corridors_index(corr_feats: list[dict]) -> list[dict]:
     return rows
 
 
+def _rdp_simplify_line(pts: list[list[float]], tol: float = 0.00025) -> list[list[float]]:
+    """Deduplicate consecutive vertices and apply iterative Ramer-Douglas-Peucker simplification."""
+    dedup: list[list[float]] = []
+    for p in pts:
+        if not dedup or p[0] != dedup[-1][0] or p[1] != dedup[-1][1]:
+            dedup.append(p)
+    if len(dedup) <= 2:
+        return dedup
+    tol_sq = tol * tol
+    keep = [False] * len(dedup)
+    keep[0] = True
+    keep[-1] = True
+    stack = [(0, len(dedup) - 1)]
+    while stack:
+        start, end = stack.pop()
+        x1, y1 = dedup[start][0], dedup[start][1]
+        x2, y2 = dedup[end][0], dedup[end][1]
+        dx, dy = x2 - x1, y2 - y1
+        seg_len_sq = dx * dx + dy * dy
+        max_d_sq = -1.0
+        max_idx = -1
+        for i in range(start + 1, end):
+            px, py = dedup[i][0], dedup[i][1]
+            if seg_len_sq == 0.0:
+                d_sq = (px - x1) ** 2 + (py - y1) ** 2
+            else:
+                t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg_len_sq))
+                proj_x, proj_y = x1 + t * dx, y1 + t * dy
+                d_sq = (px - proj_x) ** 2 + (py - proj_y) ** 2
+            if d_sq > max_d_sq:
+                max_d_sq = d_sq
+                max_idx = i
+        if max_d_sq > tol_sq and max_idx != -1:
+            keep[max_idx] = True
+            stack.append((start, max_idx))
+            stack.append((max_idx, end))
+    return [dedup[i] for i in range(len(dedup)) if keep[i]]
+
+
+def _compact_corridor_features(corr_feats: list[dict]) -> list[dict]:
+    """Reduce dense collinear vertices (~27m RDP tolerance) on KIIFB corridors for fast mobile load."""
+    out: list[dict] = []
+    for feat in corr_feats:
+        geom = feat.get("geometry") or {}
+        gtype = geom.get("type")
+        coords = geom.get("coordinates")
+        if gtype == "LineString" and isinstance(coords, list):
+            new_geom = {"type": gtype, "coordinates": _rdp_simplify_line(coords)}
+        elif gtype == "MultiLineString" and isinstance(coords, list):
+            new_geom = {"type": gtype, "coordinates": [_rdp_simplify_line(line) for line in coords if line]}
+        else:
+            new_geom = geom
+        out.append({**feat, "geometry": new_geom})
+    return out
+
+
 def _write_kiifb_outputs(proj_feats: list[dict], corr_feats: list[dict]) -> tuple[int, int]:
+    compacted_corr = _compact_corridor_features(corr_feats)
     (OUT / "kiifb-projects.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": proj_feats}, ensure_ascii=False, separators=(",", ":"))
     )
     (OUT / "kiifb-corridors.geojson").write_text(
-        json.dumps({"type": "FeatureCollection", "features": corr_feats}, ensure_ascii=False, separators=(",", ":"))
+        json.dumps({"type": "FeatureCollection", "features": compacted_corr}, ensure_ascii=False, separators=(",", ":"))
     )
     (OUT / "kiifb-corridors-index.json").write_text(
-        json.dumps(build_kiifb_corridors_index(corr_feats), ensure_ascii=False, separators=(",", ":"))
+        json.dumps(build_kiifb_corridors_index(compacted_corr), ensure_ascii=False, separators=(",", ":"))
     )
-    return len(proj_feats), len(corr_feats)
+    return len(proj_feats), len(compacted_corr)
 
 
 def _scrub_kiifb_features(features: list[dict], geo_idx: KeralaGeospatialIndex | None) -> list[dict]:

@@ -113,7 +113,8 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       });
       expect(eumetsatRes.status).toBe(200);
       expect(eumetsatRes.headers.get("Content-Type")).toBe("image/png");
-      expect(eumetsatRes.headers.get("Cache-Control")).toContain("s-maxage=300");
+      expect(eumetsatRes.headers.get("Cache-Control")).toContain("s-maxage=600");
+      expect(eumetsatRes.headers.get("Cache-Control")).toContain("stale-if-error=7200");
       expect(requestedUrls.some((u) => u.startsWith("https://view.eumetsat.int/geoserver/ows?"))).toBe(true);
 
       const insatRes = await onRequest({
