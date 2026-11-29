@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Building2,
   Bus,
-  Camera,
   Check,
   ChevronDown,
   CloudRain,
@@ -478,7 +477,14 @@ export function CivicInspector({ entity, summary, lang, issueTelemetry = "", onC
               const SectorIcon = KIIFB_SECTOR_ICON_MAP[entity.sector ?? "infra"];
               return <SectorIcon className="h-3.5 w-3.5 shrink-0" />;
             })()}
-            {entity.kind === "ai-camera" && <Camera className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "ai-camera" && (
+              <span className="inline-flex shrink-0 items-center gap-1">
+                <Radar className="h-3.5 w-3.5 shrink-0" />
+                <span className="rounded-[3px] bg-[var(--accent-primary-soft)] px-1 py-0.5 font-mono text-[11px] font-extrabold leading-none tracking-tight text-[var(--accent-primary)]">
+                  AI
+                </span>
+              </span>
+            )}
             {entity.kind === "dam" && <Droplets className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "landslide" && <Mountain className="h-3.5 w-3.5 shrink-0" />}
             <span className="truncate">{kindLabel}</span>
