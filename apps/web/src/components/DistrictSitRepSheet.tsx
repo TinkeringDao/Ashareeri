@@ -120,6 +120,33 @@ function normDist(raw: unknown): string {
   return String(raw ?? "").trim().toLowerCase();
 }
 
+const SPV_SHORT_NAMES: Array<[RegExp, string]> = [
+  [/kerala infrastructure and technology for education/i, "KITE"],
+  [/kerala institute of local administration/i, "KILA"],
+  [/kerala state construction corporation/i, "KSCC"],
+  [/kerala water authority/i, "KWA"],
+  [/kerala road fund board/i, "KRFB"],
+  [/hll infra tech services/i, "HITES / HLL"],
+  [/kitco/i, "KITCO"],
+  [/kerala state electricity board/i, "KSEB"],
+  [/kerala police housing/i, "KPHCC"],
+  [/kerala state transport project/i, "KSTP"],
+  [/kerala state housing board/i, "KSHB"],
+  [/coastal area development corporation/i, "KSCADC"],
+  [/kerala state it infrastructure/i, "KSITIL"],
+  [/roads and bridges development corporation/i, "RBDCK"],
+  [/public works department/i, "PWD"],
+  [/inkel/i, "INKEL"],
+  [/wapcos/i, "WAPCOS"],
+];
+
+function formatSpvShort(raw: string): string {
+  for (const [pattern, shortName] of SPV_SHORT_NAMES) {
+    if (pattern.test(raw)) return shortName;
+  }
+  return raw;
+}
+
 export function DistrictSitRepSheet({
   open,
   district,
@@ -690,14 +717,16 @@ export function DistrictSitRepSheet({
                     <button
                       key={spv}
                       type="button"
+                      title={spv}
                       onClick={() => setSelectedSpv(spv === selectedSpv ? "all" : spv)}
-                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
+                      className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer ${
                         selectedSpv === spv
                           ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
                           : "border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
                       }`}
                     >
-                      {spv} ({cnt})
+                      <span className="truncate">{formatSpvShort(spv)}</span>
+                      <span className="shrink-0 tabular-nums opacity-80">({cnt})</span>
                     </button>
                   ))}
                 </div>
