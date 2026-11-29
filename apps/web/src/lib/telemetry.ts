@@ -79,6 +79,13 @@ export interface DiagnosticsReporter {
   captureLayerToggle: (layerId: LayerId, enabled: boolean, locale: Language) => void;
   captureLayerPreset: (presetMode: "all" | "none" | "default", locale: Language) => void;
   captureLocaleChange: (locale: Language) => void;
+  captureViewChange: (change: {
+    viewToggle: "theme" | "basemap" | "terrain" | "globe";
+    theme?: ThemeMode;
+    basemap?: BasemapMode;
+    enabled?: boolean;
+    locale?: Language;
+  }) => void;
   captureRtiPrinted: (locale: Language) => void;
   captureClientFetchIssue: (
     resourceBucket: string,
@@ -100,7 +107,7 @@ const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`
 const CLOSED_KERALA_DISTRICT_PATTERN =
   "(?:thiruvananthapuram|kollam|pathanamthitta|alappuzha|kottayam|idukki|ernakulam|thrissur|palakkad|malappuram|kozhikode|wayanad|kannur|kasaragod)";
 const SAFE_BREADCRUMB_RE = new RegExp(
-  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
+  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|view:(?:daylight|tactical|vector|satellite|terrain|globe)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
 );
 
 const KERALA_DISTRICT_ALIASES: Readonly<Record<string, string>> = {
@@ -595,6 +602,23 @@ export function createDiagnosticsReporter(opts?: DiagnosticsReporterOptions): Di
       enqueue({
         event: "ashareeri_locale_changed",
         locale,
+      });
+    },
+    captureViewChange: (change) => {
+      const bc =
+        change.viewToggle === "theme" && change.theme
+          ? `view:${change.theme}`
+          : change.viewToggle === "basemap" && change.basemap
+            ? `view:${change.basemap}`
+            : `view:${change.viewToggle}`;
+      pushBreadcrumb(bc);
+      enqueue({
+        event: "ashareeri_view_changed",
+        view_toggle: change.viewToggle,
+        ...(change.theme ? { theme: change.theme } : {}),
+        ...(change.basemap ? { basemap: change.basemap } : {}),
+        ...(typeof change.enabled === "boolean" ? { enabled: change.enabled } : {}),
+        ...(change.locale ? { locale: change.locale } : {}),
       });
     },
     captureRtiPrinted: (locale) => {

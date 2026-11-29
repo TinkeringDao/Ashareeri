@@ -238,4 +238,35 @@ describe("Zero-cookie browser diagnostics reporter public seam", () => {
     await reporter.flush();
     expect(sentPayloads.length).toBe(2); // zero further beacons sent!
   });
+
+  it("emits ashareeri_view_changed for dark mode, satellite, terrain, and globe switches", async () => {
+    const sentPayloads: Array<{ events: Array<Record<string, unknown>> }> = [];
+    const reporter = createDiagnosticsReporter({
+      endpoint: "/api/telemetry-ingest",
+      flushIntervalMs: 60_000,
+      sendImpl: (_url, body) => {
+        sentPayloads.push(JSON.parse(body));
+      },
+    });
+
+    reporter.captureViewChange({ viewToggle: "theme", theme: "tactical", locale: "ml" });
+    reporter.captureViewChange({ viewToggle: "basemap", basemap: "satellite", locale: "en" });
+    reporter.captureViewChange({ viewToggle: "terrain", enabled: true, locale: "en" });
+    reporter.captureViewChange({ viewToggle: "globe", enabled: false, locale: "en" });
+    await reporter.flush();
+
+    expect(sentPayloads.length).toBe(1);
+    const evs = sentPayloads[0]!.events;
+    expect(evs.length).toBe(4);
+    expect(evs[0]!.event).toBe("ashareeri_view_changed");
+    expect(evs[0]!.view_toggle).toBe("theme");
+    expect(evs[0]!.theme).toBe("tactical");
+    expect(evs[0]!.locale).toBe("ml");
+    expect(evs[1]!.view_toggle).toBe("basemap");
+    expect(evs[1]!.basemap).toBe("satellite");
+    expect(evs[2]!.view_toggle).toBe("terrain");
+    expect(evs[2]!.enabled).toBe(true);
+    expect(evs[3]!.view_toggle).toBe("globe");
+    expect(evs[3]!.enabled).toBe(false);
+  });
 });
