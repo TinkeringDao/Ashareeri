@@ -203,6 +203,13 @@ export function App() {
   const [festivalHits, setFestivalHits] = useState<SearchHit[]>([]);
   const [damHits, setDamHits] = useState<SearchHit[]>([]);
   const [selected, setSelected] = useState<SelectedEntity | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    const dist = "district" in selected && typeof selected.district === "string" ? selected.district : "";
+    if (dist) {
+      diagnostics.captureDistrictExplored(dist, selected.kind);
+    }
+  }, [selected]);
   const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
   const [liveStats, setLiveStats] = useState<LiveOsintStats | null>(null);
   const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
@@ -1177,6 +1184,9 @@ export function App() {
           zoom: resolvedHit.zoom,
           label: resolvedHit.title,
         };
+      }
+      if (!resolvedHit.payload && resolvedHit.kind === "district") {
+        diagnostics.captureDistrictExplored(resolvedHit.title, "district");
       }
       setSelected(resolvedHit.payload ?? null);
     },

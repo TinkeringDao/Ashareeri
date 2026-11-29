@@ -1614,7 +1614,9 @@ export type AllowedClientTelemetryEvent =
   | "ashareeri_rti_printed"
   | "ashareeri_client_fetch_issue"
   | "ashareeri_jank_summary"
-  | "ashareeri_search_health";
+  | "ashareeri_search_health"
+  | "ashareeri_district_explored"
+  | "ashareeri_data_fetch_summary";
 
 export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetryEvent> = new Set([
   "$exception",
@@ -1626,6 +1628,8 @@ export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetry
   "ashareeri_client_fetch_issue",
   "ashareeri_jank_summary",
   "ashareeri_search_health",
+  "ashareeri_district_explored",
+  "ashareeri_data_fetch_summary",
 ]);
 
 export interface SanitizedPostHogEvent {
@@ -1665,16 +1669,58 @@ export type SanitizeCspReportResult =
 
 const SAFE_LAYER_ID_RE = /^[a-z0-9-]{2,40}$/;
 const SAFE_COUNTRY_CODE_RE = /^[A-Z]{2}$/;
+const SAFE_REGION_CODE_RE = /^[A-Z0-9]{1,3}$/;
+const SAFE_REGION_NAME_RE = /^[A-Za-z -]{2,48}$/;
 const SAFE_EDGE_COLO_RE = /^[A-Z]{3,4}$/;
 const SAFE_RELEASE_VERSION_RE = /^[A-Za-z0-9._-]{1,40}$/;
 const CLOSED_RESOURCE_BUCKET_PATTERN =
   "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|skycam|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
 const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`);
+const CLOSED_KERALA_DISTRICT_PATTERN =
+  "(?:thiruvananthapuram|kollam|pathanamthitta|alappuzha|kottayam|idukki|ernakulam|thrissur|palakkad|malappuram|kozhikode|wayanad|kannur|kasaragod)";
 const SAFE_BREADCRUMB_STEP_RE = new RegExp(
-  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
+  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
 );
 const SAFE_ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 const SAFE_CSP_DIRECTIVE_RE = /^[a-z-]{3,40}$/;
+const ALLOWED_KERALA_DISTRICTS = new Set([
+  "thiruvananthapuram",
+  "kollam",
+  "pathanamthitta",
+  "alappuzha",
+  "kottayam",
+  "idukki",
+  "ernakulam",
+  "thrissur",
+  "palakkad",
+  "malappuram",
+  "kozhikode",
+  "wayanad",
+  "kannur",
+  "kasaragod",
+]);
+const ALLOWED_ENTITY_KINDS = new Set([
+  "ward",
+  "lsgi",
+  "taluk",
+  "road",
+  "kiifb",
+  "dam",
+  "airport",
+  "maritime",
+  "ksrtc",
+  "industry",
+  "university",
+  "ecology",
+  "forest",
+  "festival",
+  "landslide",
+  "camera",
+  "weather",
+  "aircraft",
+  "place",
+  "district",
+]);
 const ALLOWED_EDGE_API_BUCKETS = new Set([
   "/api/health",
   "/api/telemetry-ingest",
@@ -1720,11 +1766,22 @@ function attachEdgeGeoProps(
   props: Record<string, unknown>,
   countryCode?: string,
   edgeColo?: string,
+  regionCode?: string,
+  regionName?: string,
 ): void {
   const cc = typeof countryCode === "string" ? countryCode.trim().toUpperCase() : "";
   if (SAFE_COUNTRY_CODE_RE.test(cc) && cc !== "XX" && cc !== "T1") {
     props.country_code = cc;
     props.$geoip_country_code = cc;
+    const rc = typeof regionCode === "string" ? regionCode.trim().toUpperCase() : "";
+    if (SAFE_REGION_CODE_RE.test(rc)) {
+      props.region_code = `${cc}-${rc}`;
+      props.$geoip_subdivision_1_code = rc;
+    }
+    const rn = typeof regionName === "string" ? regionName.trim() : "";
+    if (SAFE_REGION_NAME_RE.test(rn)) {
+      props.$geoip_subdivision_1_name = rn;
+    }
   }
   const colo = typeof edgeColo === "string" ? edgeColo.trim().toUpperCase() : "";
   if (SAFE_EDGE_COLO_RE.test(colo)) {
@@ -1783,6 +1840,8 @@ export function sanitizeClientTelemetryBatch(
     maxEvents?: number;
     publicOrigin?: string;
     countryCode?: string;
+    regionCode?: string;
+    regionName?: string;
     edgeColo?: string;
   },
 ): SanitizeClientTelemetryResult {
@@ -1848,7 +1907,7 @@ export function sanitizeClientTelemetryBatch(
       $pathname: cleanPath,
       $current_url: `${publicOrigin}${cleanPath}`,
     };
-    attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo);
+    attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo, opts?.regionCode, opts?.regionName);
 
     if (typeof ev.release_version === "string" && SAFE_RELEASE_VERSION_RE.test(ev.release_version.trim())) {
       const ver = ev.release_version.trim();
@@ -1958,6 +2017,34 @@ export function sanitizeClientTelemetryBatch(
       }
     }
 
+    if (typedName === "ashareeri_district_explored") {
+      const dist = typeof ev.kerala_district === "string" ? ev.kerala_district.trim().toLowerCase() : "";
+      if (!ALLOWED_KERALA_DISTRICTS.has(dist)) {
+        return { ok: false, reason: "invalid_kerala_district" };
+      }
+      props.kerala_district = dist;
+      const ek = typeof ev.entity_kind === "string" ? ev.entity_kind.trim().toLowerCase() : "";
+      if (ALLOWED_ENTITY_KINDS.has(ek)) {
+        props.entity_kind = ek;
+      }
+    }
+
+    if (typedName === "ashareeri_data_fetch_summary") {
+      if (typeof ev.datasets_ok === "number" && Number.isInteger(ev.datasets_ok) && ev.datasets_ok >= 0 && ev.datasets_ok <= 64) {
+        props.datasets_ok = ev.datasets_ok;
+      }
+      if (typeof ev.datasets_failed === "number" && Number.isInteger(ev.datasets_failed) && ev.datasets_failed >= 0 && ev.datasets_failed <= 64) {
+        props.datasets_failed = ev.datasets_failed;
+      }
+      const totFetchMs = sanitizeBoundedMs(ev.total_fetch_ms);
+      if (totFetchMs !== undefined) props.total_fetch_ms = totFetchMs;
+      const maxFetchMs = sanitizeBoundedMs(ev.max_fetch_ms);
+      if (maxFetchMs !== undefined) props.max_fetch_ms = maxFetchMs;
+      if (typeof ev.slowest_resource === "string" && SAFE_RESOURCE_BUCKET_RE.test(ev.slowest_resource)) {
+        props.slowest_resource = ev.slowest_resource;
+      }
+    }
+
     if (typedName === "$exception") {
       const cleanType =
         scrubPiiText(typeof ev.exception_type === "string" ? ev.exception_type.trim() : "Error").slice(0, 80) ||
@@ -2028,7 +2115,8 @@ export function sanitizeClientTelemetryBatch(
     else if (
       typedName === "$web_vitals" ||
       typedName === "ashareeri_map_ready" ||
-      typedName === "ashareeri_jank_summary"
+      typedName === "ashareeri_jank_summary" ||
+      typedName === "ashareeri_data_fetch_summary"
     ) {
       summary.vitals += 1;
     } else {
@@ -2100,6 +2188,8 @@ export function sanitizeCspViolationReport(
     maxBytes?: number;
     publicOrigin?: string;
     countryCode?: string;
+    regionCode?: string;
+    regionName?: string;
     edgeColo?: string;
   },
 ): SanitizeCspReportResult {
@@ -2186,7 +2276,7 @@ export function sanitizeCspViolationReport(
   if (typeof rawStatus === "number" && Number.isInteger(rawStatus) && rawStatus >= 0 && rawStatus <= 599) {
     props.http_status = rawStatus;
   }
-  attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo);
+  attachEdgeGeoProps(props, opts?.countryCode, opts?.edgeColo, opts?.regionCode, opts?.regionName);
 
   return {
     ok: true,
@@ -2201,7 +2291,7 @@ export function sanitizeCspViolationReport(
 
 /**
  * Builds an IP-stripped, GeoIP-disabled `ashareeri_edge_api_issue` event for server-side
- * upstream `5xx` or slow edge API responses, centralizing all PostHog envelope invariants.
+ * upstream `5xx`, slow edge API, or degraded upstream responses, centralizing all PostHog invariants.
  */
 export function buildEdgeApiIssueEvent(opts: {
   publicOrigin: string;
@@ -2209,7 +2299,10 @@ export function buildEdgeApiIssueEvent(opts: {
   httpStatus: number;
   durationMs: number;
   cacheStatus: string;
+  failureKindOverride?: "upstream_5xx" | "slow_edge_response" | "upstream_degraded";
   countryCode?: string;
+  regionCode?: string;
+  regionName?: string;
   edgeColo?: string;
 }): SanitizedPostHogEvent {
   const publicOrigin = (opts.publicOrigin || "https://ashareeri.tinkeringdao.dev").replace(/\/+$/, "");
@@ -2220,6 +2313,8 @@ export function buildEdgeApiIssueEvent(opts: {
   const cacheStatus =
     opts.cacheStatus === "HIT" || opts.cacheStatus === "MISS" ? opts.cacheStatus : "BYPASS";
   const distinctId = globalThis.crypto?.randomUUID?.() ?? "00000000-0000-4000-8000-000000000000";
+  const failureKind =
+    opts.failureKindOverride ?? (cleanStatus >= 500 ? "upstream_5xx" : "slow_edge_response");
 
   const props: Record<string, unknown> = {
     distinct_id: distinctId,
@@ -2233,9 +2328,9 @@ export function buildEdgeApiIssueEvent(opts: {
     http_status: cleanStatus,
     duration_ms: cleanDur,
     cache_status: cacheStatus,
-    failure_kind: cleanStatus >= 500 ? "upstream_5xx" : "slow_edge_response",
+    failure_kind: failureKind,
   };
-  attachEdgeGeoProps(props, opts.countryCode, opts.edgeColo);
+  attachEdgeGeoProps(props, opts.countryCode, opts.edgeColo, opts.regionCode, opts.regionName);
 
   return {
     event: "ashareeri_edge_api_issue",

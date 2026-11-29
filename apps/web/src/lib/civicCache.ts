@@ -57,20 +57,28 @@ export function fetchCivicJson<T>(url: string, fallback: T): Promise<T> {
   const bucket = normalizeCivicResourceBucket(url);
   const pending = fetch(fetchUrl)
     .then(async (r) => {
-      const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - t0);
       if (!r.ok) {
-        if (bucket) diagnostics.captureClientFetchIssue(bucket, r.status, durMs, "http_error");
+        const failDurMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - t0);
+        if (bucket) {
+          diagnostics.recordDatasetFetch(bucket, failDurMs, false);
+          diagnostics.captureClientFetchIssue(bucket, r.status, failDurMs, "http_error");
+        }
         throw new Error(`HTTP ${r.status}`);
       }
       const data = (await r.json()) as T;
-      if (bucket && durMs >= 2000) {
-        diagnostics.captureClientFetchIssue(bucket, r.status, durMs, "slow_response");
+      const totalDurMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - t0);
+      if (bucket) {
+        diagnostics.recordDatasetFetch(bucket, totalDurMs, true);
+        if (totalDurMs >= 2000) {
+          diagnostics.captureClientFetchIssue(bucket, r.status, totalDurMs, "slow_response");
+        }
       }
       return data;
     })
     .catch((err) => {
       const durMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - t0);
       if (bucket && !(err instanceof Error && err.message.startsWith("HTTP "))) {
+        diagnostics.recordDatasetFetch(bucket, durMs, false);
         diagnostics.captureClientFetchIssue(bucket, 0, durMs, "timeout_or_network");
       }
       CIVIC_JSON_CACHE.delete(fetchUrl);

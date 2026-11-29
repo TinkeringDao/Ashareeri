@@ -242,7 +242,7 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
 
       const pending: Promise<unknown>[] = [];
       const res = await onRequest({
-        request: Object.assign(req, { cf: { colo: "COK", country: "IN" } }),
+        request: Object.assign(req, { cf: { colo: "CNN", country: "IN", regionCode: "KL", region: "Kerala" } }),
         env: {
           POSTHOG_PROJECT_KEY: "phc_test_eu_token",
         },
@@ -265,7 +265,10 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       expect(forwarded.batch[0]!.properties.$ip).toBeNull();
       expect(forwarded.batch[0]!.properties.$geoip_disable).toBe(true);
       expect(forwarded.batch[0]!.properties.country_code).toBe("IN");
-      expect(forwarded.batch[0]!.properties.edge_colo).toBe("COK");
+      expect(forwarded.batch[0]!.properties.region_code).toBe("IN-KL");
+      expect(forwarded.batch[0]!.properties.$geoip_subdivision_1_code).toBe("KL");
+      expect(forwarded.batch[0]!.properties.$geoip_subdivision_1_name).toBe("Kerala");
+      expect(forwarded.batch[0]!.properties.edge_colo).toBe("CNN");
       expect(forwarded.batch[0]!.properties.$process_person_profile).toBe(false);
       expect(outboundCalls[0]!.body).not.toContain("citizen@gmail.com");
       expect(outboundCalls[0]!.body).not.toContain("198.51.100.77");
@@ -337,6 +340,59 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       });
       const badRes = await onRequest({ request: badOriginReq, env: {} });
       expect(badRes.status).toBe(403);
+
+      // Government / Sovereign Fork Mode (no POSTHOG_PROJECT_KEY): zero external calls & telemetry_enabled=false
+      outboundCalls.length = 0;
+      const forkIngestReq = new Request("https://civic.kerala.gov.example/api/telemetry-ingest", {
+        method: "POST",
+        headers: { Origin: "https://civic.kerala.gov.example", "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [{ event: "ashareeri_locale_changed", locale: "ml" }] }),
+      });
+      const forkRes = await onRequest({ request: forkIngestReq, env: {} });
+      expect(forkRes.status).toBe(202);
+      const forkJson = (await forkRes.json()) as { telemetry_enabled?: boolean; queued?: number };
+      expect(forkJson.telemetry_enabled).toBe(false);
+      expect(forkJson.queued).toBe(0);
+      expect(outboundCalls.length).toBe(0);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("reports HTTP-200 degraded upstream data feeds (e.g. /api/radar outage) as ashareeri_edge_api_issue", async () => {
+    const outboundCalls: Array<{ url: string; body: string }> = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      outboundCalls.push({ url, body: typeof init?.body === "string" ? init.body : "" });
+      if (url.includes("api.rainviewer.com")) {
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      return new Response(JSON.stringify({ status: 1 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const pending: Promise<unknown>[] = [];
+      const radarReq = new Request("https://ashareeri.tinkeringdao.dev/api/radar", { method: "GET" });
+      const radarRes = await onRequest({
+        request: Object.assign(radarReq, { cf: { colo: "MAA", country: "IN", regionCode: "KL" } }),
+        env: { POSTHOG_PROJECT_KEY: "phc_test_eu_token" },
+        waitUntil: (p) => pending.push(p),
+      });
+      await Promise.all(pending);
+      expect(radarRes.status).toBe(200);
+      const phCalls = outboundCalls.filter((c) => c.url === "https://eu.i.posthog.com/batch/");
+      expect(phCalls.length).toBe(1);
+      const batch = JSON.parse(phCalls[0]!.body) as {
+        batch: Array<{ event: string; properties: Record<string, unknown> }>;
+      };
+      expect(batch.batch[0]!.event).toBe("ashareeri_edge_api_issue");
+      expect(batch.batch[0]!.properties.route_bucket).toBe("/api/radar");
+      expect(batch.batch[0]!.properties.failure_kind).toBe("upstream_degraded");
+      expect(batch.batch[0]!.properties.region_code).toBe("IN-KL");
     } finally {
       globalThis.fetch = origFetch;
     }

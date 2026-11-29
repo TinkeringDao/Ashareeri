@@ -271,7 +271,15 @@ bun run typecheck && bun run test && bun run build
 - **Web Client (`apps/web/`)** — React 19, TypeScript, Tailwind CSS v4, and **MapLibre GL JS v5** rendering OpenFreeMap vector tiles, Esri World Imagery hybrid street labels, OpenSeaMap nautical seamarks, AWS Terrarium 3D elevation, Okabe-Ito color-blind-safe icons, and instant client-side Manglish + Malayalam chillu search across `25,000+` entities.
 - **Compliance & Quorum Kernel (`packages/compliance/`)** — Zero-dependency TypeScript package enforcing allowlist-first DPDP Act 2023 / GDPR PII scrubbing, bilingual `BNS § 356` neutrality checks, KIIFB Rupee-to-Crore normalization, anti-SSRF + hijacked-domain denylisting, 2 MiB streaming byte caps, and 2-of-N District Verifier Quorum validation (`<= 50 m` polyline proximity, 90-day decay, `RPA 1951 § 126` 48-hour election silence).
 - **Stateless Edge Functions (`functions/api/`)** — Cloudflare Pages Functions serving pinned, zero-API-key proxies (`/api/health`, `/api/pwd/mvt/*`, `/api/pwd/dlp/*`, `/api/geocode`, `/api/reverse`, `/api/telemetry`, `/api/kerala-weather`, `/api/imd-radar`, `/api/skycam`, `/api/radar`, `/api/flights`, `/api/flight-route`, `/api/airport-flights`, `/api/marine`) with `redirect: "manual"` + 3xx rejection, canonical cache keys, HTML-masquerade rejection, and 2xx-only edge caching.
-- **Autonomous Feed Pipeline (`scripts/sync_phase1_data.py` & `.github/workflows/deploy.yml`)** — Refreshes verified Kerala public feeds and redeploys every 6 hours on GitHub Actions with automated zero-PII verification, duplicate-ID assertions, and diff logging.
+- **Autonomous Feed Pipeline (`scripts/sync_phase1_data.py` & `.github/workflows/deploy.yml`)** — Refreshes verified Kerala public feeds and redeploys every 6 hours on GitHub Actions with automated zero-PII verification, duplicate-ID assertions, per-stage sync telemetry (`sync-telemetry.json`), and diff logging.
+
+### Sovereign / Government Fork & Self-Hosting (`0` External Telemetry Required)
+
+Public agencies (e.g., Kerala State IT Mission, NIC, LSGD, ICFOSS), universities, and civic groups can fork and deploy Ashareeri completely standalone — on sovereign `.gov.in` / `.nic.in` servers (Nginx, Apache, Docker) or their own edge account — **with zero PostHog account, zero Cloudflare tokens, and zero external SaaS dependencies**:
+
+1. **Automatic Zero-Telemetry Mode** — `POSTHOG_PROJECT_KEY` is strictly optional. When unset (or when built with `VITE_DISABLE_TELEMETRY=true`), Ashareeri runs with `0` outbound telemetry calls and automatically silences browser diagnostic beacons on static servers (`Nginx` / `Apache`) as well as Workers.
+2. **Built-In Self-Hosted Health & Feed Observability** — Every sync generates `apps/web/public/data/sync-telemetry.json` (per-stage durations, record counts, and upstream host health), and `GET /api/health` exposes dataset freshness (`data_age_hours`, `stale`) plus `sync_pipeline` status for standard Prometheus, Nagios, or Uptime Kuma monitoring.
+3. **Fork-Clean CI/CD** — All GitHub Actions workflows (`ci.yml`, `security.yml`, `deploy.yml`) pass out of the box on forks without repository secrets, exporting a ready-to-host `ashareeri-production-dist` static bundle artifact on every build.
 
 ### Open Patent Grant & Defensive Prior-Art Disclosure
 
