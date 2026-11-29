@@ -135,7 +135,7 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
-const PINNED_FLIGHT_HOSTS = new Set(["api.adsb.lol", "opensky-network.org"]);
+const PINNED_FLIGHT_HOSTS = new Set(["opendata.adsb.fi", "api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
 
 function isDegradedUpstreamPayload(payload: unknown, statusCode: number, maxAgeSec: number): boolean {
@@ -486,18 +486,13 @@ async function handleFlights(): Promise<Response> {
     heading: number;
     squawk: string;
     onGround: boolean;
-    source: "adsb.lol" | "opensky";
+    source: "adsb.fi" | "adsb.lol" | "opensky";
   }
   const aircraft: LiveAircraft[] = [];
-  let source: "adsb.lol" | "opensky" | "offline" = "offline";
+  let source: "adsb.fi" | "adsb.lol" | "opensky" | "offline" = "offline";
 
-  const adsb = await fetchJsonPinned<{ ac?: Array<Record<string, unknown>> }>(
-    "https://api.adsb.lol/v2/point/10.35/76.35/250",
-    PINNED_FLIGHT_HOSTS,
-    3200,
-  );
-  if (adsb?.ac) {
-    for (const a of adsb.ac) {
+  const pushAdsbRows = (rows: Array<Record<string, unknown>>, src: "adsb.fi" | "adsb.lol") => {
+    for (const a of rows) {
       const lat = Number(a.lat);
       const lon = Number(a.lon);
       if (Number.isNaN(lat) || Number.isNaN(lon) || lat < 7.2 || lat > 13.6 || lon < 73.2 || lon > 78.3) {
@@ -519,19 +514,41 @@ async function handleFlights(): Promise<Response> {
         heading: typeof a.track === "number" ? Math.round(a.track) : 0,
         squawk: String(a.squawk ?? "").trim(),
         onGround,
-        source: "adsb.lol",
+        source: src,
       });
     }
-    source = "adsb.lol";
+  };
+
+  // Primary: opendata.adsb.fi (~180 ms, Cloudflare-friendly); avoids serial 3.2s+2.8s adsb.lol/opensky timeouts
+  const adsbFi = await fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
+    "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
+    PINNED_FLIGHT_HOSTS,
+    2400,
+  );
+  if (Array.isArray(adsbFi?.aircraft)) {
+    pushAdsbRows(adsbFi.aircraft, "adsb.fi");
+    source = "adsb.fi";
   }
 
+  // Parallel fallback: race adsb.lol and opensky simultaneously only if primary returned empty/failed
   if (aircraft.length === 0) {
-    const osky = await fetchJsonPinned<{ states?: Array<unknown[]> }>(
-      "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
-      PINNED_FLIGHT_HOSTS,
-      2800,
-    );
-    if (osky?.states) {
+    const [adsbLol, osky] = await Promise.all([
+      fetchJsonPinned<{ ac?: Array<Record<string, unknown>> }>(
+        "https://api.adsb.lol/v2/point/10.35/76.35/250",
+        PINNED_FLIGHT_HOSTS,
+        3200,
+      ),
+      fetchJsonPinned<{ states?: Array<unknown[]> }>(
+        "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
+        PINNED_FLIGHT_HOSTS,
+        2400,
+      ),
+    ]);
+    if (Array.isArray(adsbLol?.ac)) {
+      pushAdsbRows(adsbLol.ac, "adsb.lol");
+      if (aircraft.length > 0 || source === "offline") source = "adsb.lol";
+    }
+    if (aircraft.length === 0 && Array.isArray(osky?.states)) {
       for (const st of osky.states) {
         const lon = Number(st[5]);
         const lat = Number(st[6]);
@@ -728,7 +745,7 @@ async function handleKeralaWeather(): Promise<Response> {
     };
   });
 
-  return jsonResponse({ available: true, fetchedAt: new Date().toISOString(), districts }, 200, 300);
+  return jsonResponse({ available: true, fetchedAt: new Date().toISOString(), districts }, 200, 900);
 }
 
 async function handleImdRadar(url: URL): Promise<Response> {

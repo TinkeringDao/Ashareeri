@@ -142,6 +142,16 @@ export interface MapEngineConfig {
  * - Live Kerala PWD iROADS 8,921-section MVT tiles + iconographed KIIFB / AI Camera / Dam / University / Festival / Ecology layers
  * - Switchable animated RainViewer precipitation radar + 60fps pulsing WebGL focus beacon
  */
+export function computeFocusPulseFrame(elapsedMs: number): { radius: number; opacity: number } {
+  const safeElapsed = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  const cycle = (safeElapsed % 2100) / 2100;
+  const eased = 1 - Math.pow(1 - cycle, 3);
+  return {
+    radius: Math.max(10, 10 + eased * 28),
+    opacity: Math.max(0, (1 - cycle) * 0.55),
+  };
+}
+
 export class AshareeriMapEngine {
   private map: MapLibreMap;
   private theme: ThemeMode;
@@ -1898,10 +1908,7 @@ export class AshareeriMapEngine {
         return;
       }
       if (this.map.getLayer("focus-pin-pulse")) {
-        const cycle = ((now - start) % 2100) / 2100;
-        const eased = 1 - Math.pow(1 - cycle, 3);
-        const radius = 10 + eased * 28;
-        const opacity = Math.max(0, (1 - cycle) * 0.55);
+        const { radius, opacity } = computeFocusPulseFrame(now - start);
         this.map.setPaintProperty("focus-pin-pulse", "circle-radius", radius);
         this.map.setPaintProperty("focus-pin-pulse", "circle-stroke-opacity", opacity);
         this.map.setPaintProperty("focus-pin-pulse", "circle-opacity", opacity * 0.28);

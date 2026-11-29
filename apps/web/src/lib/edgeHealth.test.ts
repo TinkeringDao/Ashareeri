@@ -584,4 +584,62 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("serves live Kerala aircraft from opendata.adsb.fi when api.adsb.lol and opensky-network.org fail", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("opendata.adsb.fi")) {
+        return new Response(
+          JSON.stringify({
+            aircraft: [
+              {
+                hex: "800abc",
+                flight: "AIC505 ",
+                r: "VT-EXG",
+                t: "A320",
+                lat: 10.15,
+                lon: 76.4,
+                alt_baro: 18500,
+                gs: 340,
+                track: 145,
+                squawk: "1234",
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("api.adsb.lol")) {
+        return new Response("Gateway Timeout", { status: 504 });
+      }
+      if (url.includes("opensky-network.org")) {
+        return new Response("Too Many Requests", { status: 429 });
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/flights", { method: "GET" }),
+        env: {},
+      });
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Ashareeri-Upstream")).toBeNull();
+      expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
+      const body = (await res.json()) as {
+        available: boolean;
+        source: string;
+        count: number;
+        aircraft: Array<{ callsign: string; source: string }>;
+      };
+      expect(body.available).toBe(true);
+      expect(body.source).toBe("adsb.fi");
+      expect(body.count).toBe(1);
+      expect(body.aircraft[0]!.callsign).toBe("AIC505");
+      expect(body.aircraft[0]!.source).toBe("adsb.fi");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

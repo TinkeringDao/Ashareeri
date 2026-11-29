@@ -787,6 +787,17 @@ describe("formatters & layman civic public seam", () => {
     expect(reloads).toBe(0);
   });
 
+  it("clamps focus-pin-pulse radius to >= 10 even when requestAnimationFrame timestamp precedes performance.now()", async () => {
+    const { computeFocusPulseFrame } = await import("./mapEngine");
+    for (const elapsed of [-120, -12.5, -0.5, 0, 1050, 2099, 4500]) {
+      const frame = computeFocusPulseFrame(elapsed);
+      expect(frame.radius).toBeGreaterThanOrEqual(10);
+      expect(frame.radius).toBeLessThanOrEqual(38);
+      expect(frame.opacity).toBeGreaterThanOrEqual(0);
+      expect(frame.opacity).toBeLessThanOrEqual(0.55);
+    }
+  });
+
   it("routes DGLL lighthouses and CSIR/SCTIMST Central research institutes to CPIO rtionline.gov.in and translates multi-district strings", () => {
     expect(formatDistrictMl("Ernakulam & Idukki")).toBe("എറണാകുളം & ഇടുക്കി");
     expect(formatDistrictMl("Statewide (Kasaragod to Thiruvananthapuram)")).toContain("സംസ്ഥാനമൊട്ടാകെ");
