@@ -14,20 +14,14 @@ if str(REPO_SCRIPTS) not in sys.path:
     sys.path.insert(0, str(REPO_SCRIPTS))
 
 import sync_phase1_data  # noqa: E402
+import triage_public_report  # noqa: E402
 
 DISALLOWED_ACCUSATORY_EN_RE = re.compile(
     r"\b(?:scam|scams|corrupt|corruption|fraudulent|loot|looting|bribe|bribery|kickback|kickbacks|mafia|thief|thieves|cartel|dubious|shady|crook)\b|(?<!cyber\s)\bfraud\b",
     re.I,
 )
 DISALLOWED_ACCUSATORY_ML_RE = re.compile(r"അഴിമതി|(?<!സൈബർ\s)തട്ടിപ്പ്|കൈക്കൂലി|മാഫിയ")
-DENYLISTED_HOSTS = (
-    "go.kerala.gov.in",
-    "egazette.kerala.gov.in",
-    "audit.kerala.gov.in",
-    "localfund.kerala.gov.in",
-    "ombudsmanlsgd.kerala.gov.in",
-    "eoffice.kerala.gov.in",
-)
+DENYLISTED_HOSTS = tuple(sorted(triage_public_report.HIJACKED_OR_DENYLISTED_HOSTS)) + ("eoffice.kerala.gov.in",)
 
 
 def _walk_strings(obj: object) -> list[str]:
