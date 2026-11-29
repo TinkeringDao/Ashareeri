@@ -1337,10 +1337,10 @@ export class AshareeriMapEngine {
         },
         paint: {
           "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 2.4, 9.5, 3.6],
-          "circle-color": isDark ? "#f5ae52" : "#8a4500",
-          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.78, 10.2, 0.25],
+          "circle-color": isDark ? "#f87171" : "#dc2626",
+          "circle-opacity": ["interpolate", ["linear"], ["zoom"], 6.5, 0.82, 10.2, 0.25],
           "circle-stroke-width": 0.65,
-          "circle-stroke-color": isDark ? "rgba(5, 10, 20, 0.88)" : "rgba(255, 255, 255, 0.88)",
+          "circle-stroke-color": isDark ? "rgba(5, 10, 20, 0.88)" : "rgba(255, 255, 255, 0.92)",
         },
       });
     }

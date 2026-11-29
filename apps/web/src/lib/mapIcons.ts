@@ -132,7 +132,16 @@ function renderStaticIconData(spec: IconSpec): ImageData | null {
   if (spec.shape === "triangle") {
     const p = new Path2D("M18 3 L33 30 Q34 32 32 32 L4 32 Q2 32 3 30 Z");
     ctx.fill(p);
-    ctx.stroke(p);
+    if (spec.id === "icon-landslide") {
+      ctx.save();
+      ctx.lineWidth = 4.2;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = spec.ring;
+      ctx.stroke(p);
+      ctx.restore();
+    } else {
+      ctx.stroke(p);
+    }
   } else if (spec.shape === "shield") {
     const p = new Path2D("M18 3 L31 8 V17 C31 25 25 30.5 18 33 C11 30.5 5 25 5 17 V8 Z");
     ctx.fill(p);
@@ -376,13 +385,21 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
     },
     {
       id: "icon-landslide",
-      bg: isDark ? "#F5AE52" : "#8A4500",
-      ring,
-      fg,
+      bg: "#FFFFFF",
+      ring: "#DC2626",
+      fg: "#111827",
       shape: "triangle",
       draw: (ctx) => {
-        strokePath(ctx, "M12 8v5");
-        fillCircle(ctx, 12, 17.2, 1.3);
+        // Steep black cliff slope on left + cascading falling boulders on right (IRC / Vienna Convention sign)
+        fillPath(ctx, "M1.6 24.4 L9.6 5.8 L11.0 8.5 L12.0 13.5 L13.8 18.2 L15.6 24.4 Z");
+        fillCircle(ctx, 12.6, 8.6, 1.0);
+        fillCircle(ctx, 13.9, 10.9, 1.25);
+        fillCircle(ctx, 13.2, 13.4, 0.85);
+        fillCircle(ctx, 16.2, 14.3, 2.05);
+        fillCircle(ctx, 15.8, 18.6, 1.35);
+        fillCircle(ctx, 19.3, 18.1, 1.45);
+        fillCircle(ctx, 17.2, 22.0, 0.95);
+        fillCircle(ctx, 20.6, 22.2, 2.35);
       },
     },
     {
