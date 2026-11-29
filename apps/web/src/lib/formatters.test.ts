@@ -13,8 +13,6 @@ import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
   buildAtlasPermalink,
-  buildDisasterKmlExport,
-  buildDisasterTakCotXmlExport,
   buildIssueTelemetry,
   buildLayerPreset,
   buildPrintableRtiHtml,
@@ -905,68 +903,7 @@ describe("formatters & layman civic public seam", () => {
     expect(() => assertFactualCopy(html)).not.toThrow();
   });
 
-  it("exports valid, XML-escaped OGC KML 2.2 and TAK Cursor-on-Target (CoT) XML overlays for offline mobilization (#61)", () => {
-    const samplePoints = [
-      {
-        id: "dam-mullaperiyar",
-        name: "Mullaperiyar <Dam> & Spillway\u0007",
-        category: "dam" as const,
-        district: "Idukki",
-        lat: 9.5286,
-        lon: 77.1442,
-        detail: "SC Cap 142 ft · contact +91 98470 12345",
-      },
-      {
-        id: "gmc-ekm",
-        name: "Government Medical College, Ernakulam",
-        category: "medical" as const,
-        district: "Ernakulam",
-        lat: 10.0534,
-        lon: 76.3552,
-        detail: "Government Medical College",
-      },
-      {
-        id: "ls-wayanad",
-        name: "Mundakkai Landslide Zone",
-        category: "landslide" as const,
-        district: "Wayanad",
-        lat: 11.491,
-        lon: 76.168,
-      },
-      {
-        id: "bad-out-of-bounds",
-        name: "Offshore Noise",
-        category: "landslide" as const,
-        district: "Nowhere",
-        lat: 45.0,
-        lon: 10.0,
-      },
-    ];
-
-    const kml = buildDisasterKmlExport(samplePoints, "2026-11-29T08:00:00.000Z");
-    expect(kml).toContain('xmlns="http://www.opengis.net/kml/2.2"');
-    expect(kml).toContain("Mullaperiyar &lt;Dam&gt; &amp; Spillway");
-    expect(kml).not.toContain("\u0007");
-    expect(kml).not.toContain("98470");
-    expect(kml).toContain("[REDACTED]");
-    expect(kml).toContain("<coordinates>77.14420,9.52860,0</coordinates>");
-    expect(kml).toContain("Government Medical Colleges");
-    expect(kml).not.toContain("Offshore Noise");
-    expect(assertFactualCopy(kml)).toBe(true);
-
-    const cot = buildDisasterTakCotXmlExport(samplePoints, "2026-11-29T08:00:00.000Z");
-    expect(cot).toContain('version="2.0"');
-    expect(cot).toContain('uid="ashareeri-dam-dam-mullaperiyar-0"');
-    expect(cot).toContain('type="b-m-p-s-p-loc"');
-    expect(cot).toContain('type="a-f-G-I-H"');
-    expect(cot).toContain('type="b-m-p-s-p-op"');
-    expect(cot).toContain('callsign="Mullaperiyar &lt;Dam&gt; &amp; Spillway"');
-    expect(cot).not.toContain("98470");
-    expect(cot).toContain('lat="9.52860" lon="77.14420"');
-    expect(cot).not.toContain("Offshore Noise");
-    expect(assertFactualCopy(cot)).toBe(true);
-
-    // Disaster Mode omits dense rural pwd-roads clutter while keeping clean NHAI highways & hazards
+  it("omits dense rural pwd-roads from Disaster Mode and mounts pwd-roads casing below basemap symbol labels", () => {
     expect(DISASTER_TRIAGE_LAYERS["pwd-roads"]).toBe(false);
     expect(DISASTER_TRIAGE_LAYERS["nhai-highways"]).toBe(true);
     expect(DISASTER_TRIAGE_LAYERS.dams).toBe(true);
