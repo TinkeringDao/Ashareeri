@@ -31,6 +31,7 @@ def build_indexnow_payload(site_url: str) -> dict[str, object]:
         f"{base}/directory/kerala-district-collectors/",
         f"{base}/directory/kerala-government-orders/",
         f"{base}/directory/kerala-dams-list/",
+        f"{base}/directory/kerala-public-holidays-2026-2027/",
         *[f"{base}/kerala/{d['slug']}/" for d in KERALA_DISTRICTS],
         *[f"{base}/guide/{g['slug']}/" for g in TOPIC_GUIDES],
         f"{base}/llms.txt",

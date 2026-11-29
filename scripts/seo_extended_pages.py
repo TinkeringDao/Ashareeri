@@ -45,9 +45,9 @@ FORM_GUIDES: list[dict[str, Any]] = [
     {
         "slug": "kerala-rti-application-form",
         "short_title": "Kerala RTI Application Form (₹10)",
-        "title": "Kerala RTI Application Form (₹10) — Online & Printable English / Malayalam Template",
-        "description": "Free Kerala RTI Act 2005 Section 6(1) application form templates in English and Malayalam (വിവരാവകാശ അപേക്ഷ ഫോം) for PWD roads, Panchayats, KIIFB, Supplyco & land records, with ₹10 fee & online portal steps.",
-        "keywords": "RTI Kerala, Kerala RTI application form, RTI form download Kerala, RTI Act 2005 Section 6(1) format, Malayalam RTI form, വിവരാവകാശ അപേക്ഷ ഫോം, Kerala RTI online portal, Akshaya RTI filing, ₹10 RTI Kerala, First Appellate Authority RTI Kerala",
+        "title": "Kerala RTI Online & Application Form (₹10) — വിവരാവകാശം",
+        "description": "Kerala RTI online portal guide & ready-to-copy English/Malayalam RTI application form (വിവരാവകാശം അപേക്ഷ മാതൃക), ₹10 fee, First Appeal & Akshaya steps.",
+        "keywords": "kerala rti online, kerala rti portal, rti application form kerala, rti form kerala, rti kerala application status, വിവരാവകാശം അപേക്ഷ മാതൃക, വിവരാവകാശം അപ്പീൽ, വിവരാവകാശം ഫീസ്, വിവരാവകാശം 2005, Akshaya RTI filing",
         "map_link": "/",
         "lead": "File a legally valid Right to Information (RTI Act 2005, Section 6(1)) application in Kerala in 5 minutes — ready-to-copy English and Malayalam form formats, ₹10 statutory fee rules, and direct links to rtiportal.kerala.gov.in and K-SMART.",
         "steps": [
@@ -297,13 +297,13 @@ def build_collectors_directory_page(
     path = "/directory/kerala-district-collectors/"
     named_list = [collector_names[d["slug"]] for d in districts if collector_names.get(d["slug"])]
     names_kw = ", ".join(named_list)
-    title = "Kerala District Collectors List (All 14 Districts) — IAS Names, Official Emails & Portals | Ashareeri"
+    title = "Kerala District Collector List & Names (14) | Ashareeri"
     description = (
-        "Complete verified directory of all 14 Kerala District Collectors (IAS): official Collectorate .nic.in emails, "
-        "district portals, LGD codes, 4-tier accountability chain, and RTI routing across Thiruvananthapuram to Kasaragod."
+        "Complete Kerala District Collector list & IAS names across all 14 districts: official .nic.in emails, "
+        "NIC portals, live SitReps, and RTI escalation."
     )
     keywords = (
-        f"Kerala District Collectors list, Kerala IAS collectors names, Kerala collector email address, "
+        f"kerala district collector list, kerala district collector name, Kerala IAS collectors, "
         f"Ernakulam Collector, Thiruvananthapuram Collector, Kollam Collector, Kozhikode Collector, Wayanad Collector, "
         f"Idukki Collector, Thrissur Collector, Palakkad Collector, Malappuram Collector, Kannur Collector, Kasaragod Collector, {names_kw}"
     )
@@ -572,6 +572,93 @@ def build_dams_directory_page(
       <section class="card" style="overflow-x:auto;">
         <h2>Mapped Kerala Dams ({len(rows_html) or 38})</h2>
         {table_block}
+      </section>
+    """
+    return render_shell(
+        site_url=site_url,
+        path=path,
+        lang="en",
+        title=title,
+        description=description,
+        keywords=keywords,
+        json_ld=json_ld,
+        body_html=body_html,
+    )
+
+
+def build_holidays_directory_page(
+    *,
+    site_url: str,
+    holidays: list[dict[str, Any]] | None,
+    as_of_date: str,
+    render_shell: Callable[..., str],
+) -> str:
+    path = "/directory/kerala-public-holidays-2026-2027/"
+    title = "Kerala Public Holidays 2026 & 2027 List | Ashareeri"
+    description = (
+        "Official Kerala Government Public Holidays 2026 & 2027 calendar in English and Malayalam "
+        "(കേരള പൊതു അവധികൾ) with G.O. holiday types and Kollavarsham dates."
+    )
+    keywords = (
+        "kerala public holidays 2026, kerala public holidays 2027, kerala government holidays 2026, "
+        "kerala government holidays 2027, kerala bank holidays 2026, കേരള പൊതു അവധികൾ 2026 2027"
+    )
+    rows_html = []
+    for h in holidays or []:
+        dt_str = str(h.get("date") or "").strip()
+        nm = str(h.get("name") or "").strip()
+        nm_ml = str(h.get("name_ml") or "").strip()
+        kind = str(h.get("kind") or "Public Holiday").strip()
+        if not dt_str or not nm:
+            continue
+        rows_html.append(
+            f"<tr>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);font-family:var(--font-mono);\">{esc(dt_str)}</td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\"><strong>{esc(nm)}</strong></td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\">{esc(nm_ml)}</td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\">{esc(kind)}</td>"
+            f"</tr>"
+        )
+    table_html = (
+        f"""
+        <table>
+          <thead>
+            <tr style="text-align:left;border-bottom:2px solid var(--border-hairline);">
+              <th style="padding:9px 8px;">Date</th>
+              <th style="padding:9px 8px;">Holiday (English)</th>
+              <th style="padding:9px 8px;">അവധി (Malayalam)</th>
+              <th style="padding:9px 8px;">Category</th>
+            </tr>
+          </thead>
+          <tbody>{"".join(rows_html)}</tbody>
+        </table>"""
+        if rows_html
+        else "<p>Official Kerala Government Public Holidays for 2026 and 2027 are synced live inside Ashareeri's Civic Almanac.</p>"
+    )
+    json_ld = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": 1, "name": "Ashareeri", "item": f"{site_url}/"},
+                    {"@type": "ListItem", "position": 2, "name": "Kerala Public Holidays 2026 & 2027", "item": f"{site_url}{path}"},
+                ],
+            },
+            {"@type": "WebPage", "name": title, "url": f"{site_url}{path}", "dateModified": as_of_date},
+        ],
+    }
+    body_html = f"""
+      <div class="breadcrumb"><a href="/">Ashareeri Home</a> / Directories / <strong>Kerala Public Holidays 2026–2027</strong></div>
+      <h1>Kerala Public Holidays 2026 &amp; 2027 (കേരള പൊതു അവധികൾ)</h1>
+      <p class="lead">Official Kerala Government holiday schedule for 2026 and 2027 in English and Malayalam, synced as of {esc(as_of_date)}.</p>
+      <div class="cta-row">
+        <a class="btn-primary" href="/?view=almanac">Open Civic Almanac &amp; Kollavarsham Calendar &rarr;</a>
+        <a class="btn-secondary" href="/guide/kerala-gold-rate-supplyco-prices/">Today's 22K Gold &amp; Supplyco Prices</a>
+      </div>
+      <section class="card" style="overflow-x:auto;">
+        <h2>Official Holiday Schedule ({len(rows_html) or '2026–2027'})</h2>
+        {table_html}
       </section>
     """
     return render_shell(

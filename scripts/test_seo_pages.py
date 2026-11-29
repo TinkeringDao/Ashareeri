@@ -31,8 +31,8 @@ class SeoGeneratorTest(unittest.TestCase):
             out_dir = tmp_path / "dist"
             result = seo.generate_all(data_dir, out_dir, "https://ashareeri.tinkeringdao.dev")
 
-            # 6 root files (robots, sitemap, sitemap-core, llms, llms-full, indexnow) + ml + 14 districts + 10 guides + 4 forms + 3 directories = 38
-            self.assertEqual(result["files_written"], 38)
+            # 6 root files + ml + 14 districts + 10 guides + 4 forms + 4 directories = 39
+            self.assertEqual(result["files_written"], 39)
             self.assertTrue((out_dir / "robots.txt").exists())
             self.assertTrue((out_dir / "sitemap.xml").exists())
             self.assertTrue((out_dir / "sitemap-core.xml").exists())
@@ -51,13 +51,13 @@ class SeoGeneratorTest(unittest.TestCase):
 
             core_root = ET.fromstring((out_dir / "sitemap-core.xml").read_text(encoding="utf-8"))
             locs = [el.text for el in core_root.findall("sm:url/sm:loc", ns)]
-            self.assertEqual(len(locs), 35)
+            self.assertEqual(len(locs), 36)
             self.assertIn("https://ashareeri.tinkeringdao.dev/forms/kerala-rti-application-form/", locs)
             self.assertIn("https://ashareeri.tinkeringdao.dev/directory/kerala-district-collectors/", locs)
 
             # Validate every generated HTML file: valid JSON-LD, zero personal mobile PII, zero ZWJ chillus
             html_files = list(out_dir.rglob("*.html"))
-            self.assertEqual(len(html_files), 32)
+            self.assertEqual(len(html_files), 33)
             for hf in html_files:
                 content = hf.read_text(encoding="utf-8")
                 self.assertNotRegex(content, seo.MOBILE_PHONE_RE, f"PII mobile leak in {hf}")
@@ -168,7 +168,7 @@ class SeoGeneratorTest(unittest.TestCase):
         self.assertEqual(payload["host"], "ashareeri.tinkeringdao.dev")
         self.assertEqual(payload["key"], seo.INDEXNOW_PUBLIC_ID)
         urls = payload["urlList"]
-        self.assertEqual(len(urls), 34)
+        self.assertEqual(len(urls), 35)
         self.assertIn("https://ashareeri.tinkeringdao.dev/forms/kerala-rti-application-form/", urls)
         self.assertIn("https://ashareeri.tinkeringdao.dev/directory/kerala-district-collectors/", urls)
 
