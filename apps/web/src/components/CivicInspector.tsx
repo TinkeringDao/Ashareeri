@@ -1099,6 +1099,61 @@ export function CivicInspector({
         {/* 1a. VISUAL WARD-TO-STATE PUBLIC-SERVANT ACCOUNTABILITY ORGANIGRAM (omitted on pure weather nodes) */}
         {entity.kind !== "weather" && <AccountabilityTree entity={entity} dlp={dlp} summary={summary} lang={lang} />}
 
+        {/* 1a-1. 1-CLICK "CHECK THIS LAND / PLOT" REALITY CHECK (Place / Ward / LSGI) */}
+        {(entity.kind === "place" || entity.kind === "ward" || entity.kind === "lsgi") && (
+          <section className="px-4 py-3 space-y-2 bg-[var(--bg-ground)]/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
+                {isMl ? "ഭൂമി വാങ്ങും / നിർമ്മിക്കും മുൻപ് പരിശോധിക്കുക" : "Before You Buy or Build — Check This Plot"}
+              </span>
+              <span className="text-[11px] font-mono text-[var(--ink-muted)]">IGR · K-SMART</span>
+            </div>
+            <p className="m-0 text-[12px] leading-snug text-[var(--ink-secondary)]">
+              {isMl
+                ? "അഡ്വാൻസ് നൽകും മുൻപ് നിലം/പുരയിടം തരം, ഭൂമി ന്യായവില, റോഡ് വീതി, ഉരുൾപൊട്ടൽ/പ്രളയ സാധ്യത എന്നിവ ഔദ്യോഗിക പോർട്ടലുകളിൽ ഉറപ്പാക്കുക."
+                : "Verify Nilam vs. Purayidam land class, official Fair Value, road width, and landslide/flood risk before paying an advance."}
+            </p>
+            <div className="grid grid-cols-2 gap-1.5 text-[11.5px]">
+              <a
+                href="https://igr.kerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <span className="truncate">{isMl ? "IGR ന്യായവില" : "IGR Fair Value"}</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              </a>
+              <a
+                href="https://entebhoomi.kerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <span className="truncate">{isMl ? "എന്റെ ഭൂമി" : "Ente Bhoomi"}</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              </a>
+              <a
+                href="https://ksmart.lsgkerala.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <span className="truncate">{isMl ? "K-SMART പെർമിറ്റ്" : "K-SMART Permit"}</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              </a>
+              <a
+                href="https://sdma.kerala.gov.in/landslide-early-warning/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+              >
+                <span className="truncate">{isMl ? "KSDMA ഉരുൾപൊട്ടൽ" : "KSDMA Hazard"}</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+              </a>
+            </div>
+          </section>
+        )}
+
         {/* 1a-2. DEDICATED LIVE WEATHER METRICS, AIRPORT METAR & LIVE IMD DOPPLER RADAR */}
         {entity.kind === "weather" && (
           <section className="px-4 py-3 space-y-2.5">

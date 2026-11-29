@@ -3145,6 +3145,55 @@ def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
     return len(point_feats)
 
 
+KERALA_CITIZEN_PORTALS = [
+    ("ksmart", "K-SMART (LSGD)", "കെ-സ്മാർട്ട്", "https://ksmart.lsgkerala.gov.in/"),
+    ("entebhoomi", "Ente Bhoomi", "എന്റെ ഭൂമി", "https://entebhoomi.kerala.gov.in/"),
+    ("igr", "IGR Fair Value", "IGR ന്യായവില", "https://igr.kerala.gov.in/"),
+    ("ehealth", "eHealth OP", "eHealth OP", "https://ehealth.kerala.gov.in/portal/"),
+    ("sha-kasp", "KASP (Karunya)", "കാരുണ്യ KASP", "https://sha.kerala.gov.in/"),
+    ("rti", "Kerala RTI Online", "കേരള RTI", "https://rtiportal.kerala.gov.in/"),
+    ("sevana", "Sevana Pension", "സേവന പെൻഷൻ", "https://welfarepension.lsgkerala.gov.in/"),
+    ("ksdma", "KSDMA Alerts", "KSDMA മുന്നറിയിപ്പ്", "https://sdma.kerala.gov.in/rainfall-2/"),
+]
+
+
+def probe_kerala_citizen_portals(now_utc: dt.datetime) -> list[dict[str, object]]:
+    """Passively checks public reachability of 8 high-traffic Kerala citizen portals (zero login/PII)."""
+    checked_iso = now_utc.isoformat()
+    results: list[dict[str, object]] = []
+    for pid, label, label_ml, url in KERALA_CITIZEN_PORTALS:
+        t0 = time.monotonic()
+        http_status = 0
+        status = "down"
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": UA},
+                method="GET",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                http_status = int(getattr(resp, "status", 200))
+                resp.read(512)
+        except urllib.error.HTTPError as exc:
+            http_status = int(exc.code)
+        except Exception:
+            http_status = 0
+        latency_ms = int((time.monotonic() - t0) * 1000)
+        if 200 <= http_status < 400:
+            status = "slow" if latency_ms >= 2500 else "up"
+        results.append({
+            "id": pid,
+            "label": label,
+            "label_ml": label_ml,
+            "url": url,
+            "status": status,
+            "http_status": http_status,
+            "latency_ms": latency_ms,
+            "checked_at_utc": checked_iso,
+        })
+    return results
+
+
 def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | None = None):
     # Empirically verified Nilaavu district ledger (from live nilaavu.lsgkerala.gov.in/mis/)
     # Attempt live refresh first, fall back to verified 2026-11-27 snapshot
@@ -3165,12 +3214,14 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
         })
     now_utc = dt.datetime.now(dt.timezone.utc)
     resolved_pipeline = pipeline_status or build_pipeline_status(feeds=[], now_utc=now_utc)
+    portal_uptime = probe_kerala_citizen_portals(now_utc)
     summary = {
         "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
         "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),
         "state": "Kerala",
         "state_lgd": 32,
         "pipeline_status": resolved_pipeline,
+        "portal_uptime": portal_uptime,
         "counts": {
             **counts,
             "pwd_road_sections": 8921,

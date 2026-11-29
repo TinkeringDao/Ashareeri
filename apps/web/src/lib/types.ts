@@ -90,12 +90,24 @@ export interface PipelineStatusSummary {
   feeds: PipelineFeedStatus[];
 }
 
+export interface PortalUptimeEntry {
+  id: string;
+  label: string;
+  label_ml: string;
+  url: string;
+  status: "up" | "slow" | "down";
+  http_status: number;
+  latency_ms: number;
+  checked_at_utc: string;
+}
+
 export interface StateSummary {
   retrieved_at: string;
   as_of_date: string;
   state: string;
   state_lgd: number;
   pipeline_status?: PipelineStatusSummary;
+  portal_uptime?: PortalUptimeEntry[];
   counts: {
     lsgi_polygons: number;
     taluks?: number;
