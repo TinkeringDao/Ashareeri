@@ -110,7 +110,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     items: [
       { id: "forests", swatch: "#14532d", icon: Trees },
       { id: "dams", swatch: "#5b2c7a", icon: Droplets },
-      { id: "landslides", swatch: "#8a4500", icon: Mountain },
+      { id: "landslides", swatch: "#dc2626", icon: Mountain },
       { id: "ecology", swatch: "#1a6b3c", icon: Leaf },
     ],
   },
@@ -703,6 +703,27 @@ export const LayerRail = memo(function LayerRail({
                                 <polygon points="5.6,11.6 10.4,11.6 10.6,13.5 5.4,13.5" fill="#dc2626" />
                                 <line x1="2.2" y1="4.8" x2="5.1" y2="5.1" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
                                 <line x1="10.9" y1="5.1" x2="13.8" y2="4.8" stroke="#fde047" strokeWidth="1.2" strokeLinecap="round" />
+                              </svg>
+                            </span>
+                          ) : id === "landslides" ? (
+                            <span
+                              className="inline-flex h-5 w-5 shrink-0 items-center justify-center transition-opacity"
+                              style={{ opacity: active ? 1 : 0.38 }}
+                            >
+                              <svg viewBox="0 0 24 24" className="h-[19px] w-[19px]" aria-hidden="true">
+                                <path
+                                  d="M12 2.4 L21.8 19.8 Q22.4 21 21 21 L3 21 Q1.6 21 2.2 19.8 Z"
+                                  fill="#ffffff"
+                                  stroke="#dc2626"
+                                  strokeWidth="2.4"
+                                  strokeLinejoin="round"
+                                />
+                                <path d="M5.2 19.2 L10.2 8.4 L11.4 11.4 L12.4 15.2 L13.8 19.2 Z" fill="#111827" />
+                                <circle cx="12.5" cy="10.8" r="0.8" fill="#111827" />
+                                <circle cx="14.6" cy="13.2" r="1.45" fill="#111827" />
+                                <circle cx="14.3" cy="16.2" r="0.95" fill="#111827" />
+                                <circle cx="16.8" cy="15.8" r="1.0" fill="#111827" />
+                                <circle cx="17.4" cy="18.2" r="1.5" fill="#111827" />
                               </svg>
                             </span>
                           ) : (
