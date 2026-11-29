@@ -28,6 +28,7 @@ const ALLOWED_CIVIC_API_BUCKETS = new Set([
   "/api/kerala-weather",
   "/api/imd-radar",
   "/api/skycam",
+  "/api/poi-photo",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",

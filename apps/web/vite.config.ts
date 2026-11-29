@@ -6,6 +6,7 @@ import {
   computeDistrictWeatherConsensus,
   handleImdRadarRequest,
   handleKeralaPwdRequest,
+  handlePoiPhotoRequest,
   handleSkycamRequest,
   scrubNullableField,
   type OpenMeteoModelSample,
@@ -553,12 +554,15 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // 0d-3. Pinned Live IMD Doppler Radar & Satellite Skycam Proxies (shared @ashareeri/compliance deep module)
-        if (url.startsWith("/api/imd-radar") || url.startsWith("/api/skycam")) {
+        // 0d-3. Pinned Live IMD Doppler Radar, Satellite Skycam & Zero-Storage POI Photo Proxies (shared @ashareeri/compliance deep module)
+        if (url.startsWith("/api/imd-radar") || url.startsWith("/api/skycam") || url.startsWith("/api/poi-photo")) {
           const parsed = new URL(url, "http://127.0.0.1");
-          const proxyRes = parsed.pathname === "/api/skycam"
-            ? await handleSkycamRequest(parsed.searchParams)
-            : await handleImdRadarRequest(parsed.searchParams);
+          const proxyRes =
+            parsed.pathname === "/api/skycam"
+              ? await handleSkycamRequest(parsed.searchParams)
+              : parsed.pathname === "/api/poi-photo"
+                ? await handlePoiPhotoRequest(parsed.searchParams)
+                : await handleImdRadarRequest(parsed.searchParams);
           res.statusCode = proxyRes.status;
           proxyRes.headers.forEach((v, k) => res.setHeader(k, v));
           const buf = Buffer.from(await proxyRes.arrayBuffer());

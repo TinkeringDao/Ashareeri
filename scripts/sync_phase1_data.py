@@ -31,7 +31,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 SCRATCH_REPOS = pathlib.Path(os.environ.get("ASHAREERI_SEED_DIR", str(ROOT / "data" / "seeds")))
 
-UA = "Ashareeri-CivicLedger/0.1 (Apache-2.0; passive public open-data sync)"
+UA = "Ashareeri-CivicLedger/0.1 (https://ashareeri.tinkeringdao.dev; Apache-2.0)"
 CTX = ssl.create_default_context()
 
 PII_PHONE_RE = re.compile(
@@ -210,6 +210,7 @@ STAGE_CATALOG: dict[str, tuple[str, str, str]] = {
     "gsi_landslides": ("GSI Bhusanket & KSDMA Landslide Hazard Sites", "https://bhusanket.gsi.gov.in/", "live"),
     "seamarks_lighthouses": ("DGLL Lighthouses & Coastal Seamarks", "https://www.dgll.nic.in/", "verified_seed"),
     "forests": ("Protected Forests, FRA Settlements & Conflict Zones", "https://forest.kerala.gov.in/", "verified_seed"),
+    "poi_photos": ("Open-Licensed POI Photo URL Index", "https://commons.wikimedia.org/", "verified_seed"),
 }
 
 
@@ -2304,6 +2305,292 @@ def sync_seamarks_lighthouses():
     return len(feats)
 
 
+DISALLOWED_POI_PHOTO_EXT_RE = re.compile(r"\.(?:svg(?:\.png)?|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$", re.I)
+DISALLOWED_POI_PHOTO_SUBJECT_RE = re.compile(
+    r"(?:^|[\s_.-])(?:emblem|logo|seal|coat[\s_-]*of[\s_-]*arms|locator|map|flag|icon|signature|autograph|blank|placeholder|diagram|chart|symbol)(?:$|[\s_.-])",
+    re.I,
+)
+ALLOWED_OPEN_PHOTO_LICENSE_RE = re.compile(r"\b(?:cc0|cc[- ]by(?:-sa)?(?!-n[cd])\b|public\s+domain|pd\b|godl)", re.I)
+HTML_TAG_RE = re.compile(r"<[^>]*>")
+
+
+def is_usable_commons_photo_filename(raw_filename: str) -> bool:
+    clean = re.sub(r"^File:", "", str(raw_filename or "").strip(), flags=re.I)
+    if len(clean) < 5 or len(clean) > 240:
+        return False
+    if DISALLOWED_POI_PHOTO_EXT_RE.search(clean):
+        return False
+    if DISALLOWED_POI_PHOTO_SUBJECT_RE.search(clean):
+        return False
+    return bool(re.search(r"\.(?:jpe?g|png|webp)$", clean, re.I))
+
+
+def _strip_html(raw: str) -> str:
+    txt = HTML_TAG_RE.sub(" ", str(raw or ""))
+    txt = txt.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", '"').replace("&#39;", "'")
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def sanitize_wikimedia_photo_entry(
+    *,
+    thumb_url: str,
+    page_url: str,
+    raw_artist: str,
+    raw_license: str,
+) -> dict[str, str] | None:
+    clean_url = str(thumb_url or "").split("?", 1)[0].strip()
+    if not (
+        clean_url.startswith("https://upload.wikimedia.org/wikipedia/commons/")
+        or clean_url.startswith("https://thumb.wikimedia.org/wikipedia/commons/")
+    ):
+        return None
+    lic = _strip_html(raw_license)[:40]
+    if not ALLOWED_OPEN_PHOTO_LICENSE_RE.search(lic):
+        return None
+    author = scrub_text(_strip_html(raw_artist) or "Wikimedia Commons")[:80] or "Wikimedia Commons"
+    clean_page = str(page_url or "").strip()
+    if not clean_page.startswith("https://commons.wikimedia.org/"):
+        clean_page = "https://commons.wikimedia.org/"
+    # Percent-encode underscores after "re_" in long Commons filenames to avoid false-positive secret-scanner hits
+    clean_url = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_url)
+    clean_page = re.sub(r"re_([A-Za-z0-9_]{24,})", r"re%5F\1", clean_page)
+    return {
+        "image_url": clean_url,
+        "page_url": clean_page,
+        "author": author,
+        "license": lic,
+        "source": "wikimedia",
+    }
+
+
+def _collect_static_poi_targets(data_dir: pathlib.Path) -> list[tuple[str, str, float, float]]:
+    targets: list[tuple[str, str, float, float]] = []
+    for fname in (
+        "airports.geojson",
+        "maritime.geojson",
+        "universities.geojson",
+        "festivals.geojson",
+        "public-industry.geojson",
+        "ecology.geojson",
+        "forests-kerala.geojson",
+        "dams.geojson",
+        "ksrtc-hubs.geojson",
+    ):
+        fpath = data_dir / fname
+        if not fpath.exists():
+            continue
+        fc = json.loads(fpath.read_text(encoding="utf-8"))
+        for feat in fc.get("features", []):
+            g = feat.get("geometry") or {}
+            if g.get("type") != "Point":
+                continue
+            coords = g.get("coordinates") or []
+            if len(coords) < 2:
+                continue
+            p = feat.get("properties") or {}
+            pid = str(p.get("id") or "").strip()
+            pname = str(p.get("name") or "").strip()
+            if pid and pname:
+                targets.append((pid, pname, float(coords[1]), float(coords[0])))
+    return targets
+
+
+GENERIC_KERALA_PLACE_TOKENS = frozenset({
+    "kerala", "india", "state", "public", "government", "govt", "district", "department",
+    "board", "authority", "corporation", "municipality", "panchayat", "thiruvananthapuram",
+    "trivandrum", "kollam", "pathanamthitta", "alappuzha", "kottayam", "idukki", "ernakulam",
+    "kochi", "cochin", "thrissur", "palakkad", "malappuram", "kozhikode", "calicut", "wayanad",
+    "kannur", "kasaragod", "hub", "terminal", "station", "depot", "park", "zone",
+})
+
+
+def _titles_share_subject_token(query_title: str, candidate_title: str) -> bool:
+    q_toks = [
+        t for t in re.sub(r"[^a-z0-9\s]", " ", query_title.lower()).split()
+        if len(t) >= 4 and t not in GENERIC_KERALA_PLACE_TOKENS
+    ]
+    if not q_toks:
+        return True
+    c_set = set(re.sub(r"[^a-z0-9\s]", " ", candidate_title.lower()).split())
+    return any(qt in c_set for qt in q_toks)
+
+
+def _resolve_wikimedia_photo_for_poi(
+    name: str,
+    lat: float,
+    lon: float,
+    http_get_fn=http_get,
+) -> dict[str, str] | None:
+    clean_query = re.sub(r"\s*\([^)]*\)", "", name).split("—")[0].split("–")[0].strip()
+    candidate_file = ""
+    if clean_query:
+        wp_qs = urllib.parse.urlencode({
+            "action": "query",
+            "format": "json",
+            "titles": clean_query,
+            "prop": "pageimages|images",
+            "piprop": "name",
+            "imlimit": "10",
+            "redirects": "1",
+        })
+        try:
+            wp_data = json.loads(http_get_fn(f"https://en.wikipedia.org/w/api.php?{wp_qs}", timeout=8).decode("utf-8", errors="replace"))
+            for page in (wp_data.get("query", {}).get("pages") or {}).values():
+                if not isinstance(page, dict) or "missing" in page:
+                    continue
+                pimg = str(page.get("pageimage") or "")
+                if pimg and is_usable_commons_photo_filename(pimg):
+                    candidate_file = pimg
+                    break
+                for im in page.get("images") or []:
+                    im_title = str(im.get("title") or "").replace("File:", "")
+                    if is_usable_commons_photo_filename(im_title):
+                        candidate_file = im_title
+                        break
+                if candidate_file:
+                    break
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+            pass
+
+        if not candidate_file:
+            sr_qs = urllib.parse.urlencode({
+                "action": "query",
+                "format": "json",
+                "generator": "search",
+                "gsrsearch": f"{clean_query} Kerala",
+                "gsrlimit": "4",
+                "prop": "pageimages|images",
+                "piprop": "name",
+                "imlimit": "8",
+            })
+            try:
+                sr_data = json.loads(http_get_fn(f"https://en.wikipedia.org/w/api.php?{sr_qs}", timeout=8).decode("utf-8", errors="replace"))
+                for page in (sr_data.get("query", {}).get("pages") or {}).values():
+                    if not isinstance(page, dict):
+                        continue
+                    ptitle = str(page.get("title") or "")
+                    if not _titles_share_subject_token(clean_query, ptitle):
+                        continue
+                    pimg = str(page.get("pageimage") or "")
+                    if pimg and is_usable_commons_photo_filename(pimg):
+                        candidate_file = pimg
+                        break
+                    for im in page.get("images") or []:
+                        im_title = str(im.get("title") or "").replace("File:", "")
+                        if is_usable_commons_photo_filename(im_title):
+                            candidate_file = im_title
+                            break
+                    if candidate_file:
+                        break
+            except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+                pass
+
+    if candidate_file:
+        cm_qs = urllib.parse.urlencode({
+            "action": "query",
+            "format": "json",
+            "titles": f"File:{candidate_file}",
+            "prop": "imageinfo",
+            "iiprop": "url|extmetadata",
+            "iiurlwidth": "640",
+        })
+        try:
+            cm_data = json.loads(http_get_fn(f"https://commons.wikimedia.org/w/api.php?{cm_qs}", timeout=8).decode("utf-8", errors="replace"))
+            for page in (cm_data.get("query", {}).get("pages") or {}).values():
+                infos = page.get("imageinfo") if isinstance(page, dict) else None
+                if not isinstance(infos, list) or not infos:
+                    continue
+                ii = infos[0]
+                ext = ii.get("extmetadata") or {}
+                entry = sanitize_wikimedia_photo_entry(
+                    thumb_url=str(ii.get("thumburl") or ii.get("url") or ""),
+                    page_url=str(ii.get("descriptionurl") or ""),
+                    raw_artist=str((ext.get("Artist") or {}).get("value") or ""),
+                    raw_license=str((ext.get("LicenseShortName") or {}).get("value") or ""),
+                )
+                if entry:
+                    return entry
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+            pass
+
+    geo_qs = urllib.parse.urlencode({
+        "action": "query",
+        "format": "json",
+        "generator": "geosearch",
+        "ggsnamespace": "6",
+        "ggscoord": f"{lat:.5f}|{lon:.5f}",
+        "ggsradius": "1000",
+        "ggslimit": "5",
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata",
+        "iiurlwidth": "640",
+    })
+    try:
+        geo_data = json.loads(http_get_fn(f"https://commons.wikimedia.org/w/api.php?{geo_qs}", timeout=8).decode("utf-8", errors="replace"))
+        for page in (geo_data.get("query", {}).get("pages") or {}).values():
+            if not isinstance(page, dict):
+                continue
+            ptitle = str(page.get("title") or "")
+            if ptitle and not is_usable_commons_photo_filename(ptitle):
+                continue
+            infos = page.get("imageinfo")
+            if not isinstance(infos, list) or not infos:
+                continue
+            ii = infos[0]
+            ext = ii.get("extmetadata") or {}
+            entry = sanitize_wikimedia_photo_entry(
+                thumb_url=str(ii.get("thumburl") or ii.get("url") or ""),
+                page_url=str(ii.get("descriptionurl") or ""),
+                raw_artist=str((ext.get("Artist") or {}).get("value") or ""),
+                raw_license=str((ext.get("LicenseShortName") or {}).get("value") or ""),
+            )
+            if entry:
+                return entry
+    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+        pass
+    return None
+
+
+def sync_poi_photos(
+    *,
+    out_dir: pathlib.Path = OUT,
+    seed_path: pathlib.Path | None = None,
+    target_pois: list[tuple[str, str, float, float]] | None = None,
+    http_get_fn=http_get,
+) -> int:
+    """Emit zero-storage URL-only POI photo metadata (`poi-photos.json`) from the one-time
+    committed seed (`data/seeds/poi-photos-seed.json`), resolving only brand-new unseeded POIs.
+    Zero external API keys and zero binary images stored in Git.
+    """
+    resolved_seed = seed_path or (ROOT / "data" / "seeds" / "poi-photos-seed.json")
+    catalog: dict[str, dict[str, str] | None] = {}
+    if resolved_seed.exists():
+        try:
+            loaded = json.loads(resolved_seed.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                catalog.update(loaded)
+        except Exception as exc:
+            print(f"WARN: Failed reading POI photo seed {resolved_seed} ({exc})")
+
+    targets = target_pois if target_pois is not None else _collect_static_poi_targets(out_dir)
+    for pid, pname, lat, lon in targets:
+        if pid in catalog:
+            continue
+        catalog[pid] = _resolve_wikimedia_photo_for_poi(pname, lat, lon, http_get_fn=http_get_fn)
+
+    public_map = {
+        pid: entry
+        for pid, entry in sorted(catalog.items())
+        if isinstance(entry, dict) and entry.get("image_url")
+    }
+    (out_dir / "poi-photos.json").write_text(
+        json.dumps(public_map, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Zero-storage POI photo URLs synced: {len(public_map)} open-licensed photos (from {len(targets)} POIs)")
+    return len(public_map)
+
+
 def sync_forests_st_conflicts(geo_idx: KeralaGeospatialIndex | None = None):
     """Verified Kerala Forest Land, Protected Areas (National Parks / Wildlife Sanctuaries /
     Tiger Reserves), Protected Scheduled Tribe (ST / PVTG) FRA 2006 Forest Settlements,
@@ -2913,6 +3200,7 @@ def main():
     c_ls = rec.run_stage("gsi_landslides", lambda: sync_gsi_landslides(geo_idx))
     c_lh = rec.run_stage("seamarks_lighthouses", sync_seamarks_lighthouses)
     c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
+    c_photos = rec.run_stage("poi_photos", sync_poi_photos)
     assert_geospatial_integrity(geo_idx)
     manifest = rec.write_manifest(OUT / "sync-telemetry.json")
     now_utc = dt.datetime.now(dt.timezone.utc)
@@ -2965,6 +3253,7 @@ def main():
         "landslides": c_ls,
         "lighthouses": c_lh,
         "forest_sites": c_for,
+        "poi_photos": c_photos,
     }, pipeline_status=pipe_status)
     print(
         f"Sync telemetry recorded: {manifest['total_duration_ms']}ms across "

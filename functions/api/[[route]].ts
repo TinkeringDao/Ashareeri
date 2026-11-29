@@ -2,10 +2,12 @@ import {
   PINNED_POSTHOG_INGEST_HOSTS,
   buildEdgeApiIssueEvent,
   buildEdgeCacheHeaders,
+  canonicalizePoiPhotoParams,
   computeDistrictWeatherConsensus,
   fetchPinnedUpstream,
   handleImdRadarRequest,
   handleKeralaPwdRequest,
+  handlePoiPhotoRequest,
   handleSkycamRequest,
   normalizeImdRadarProduct,
   normalizeImdRadarStation,
@@ -67,6 +69,7 @@ const KNOWN_API_ROUTES = new Set([
   "/api/kerala-weather",
   "/api/imd-radar",
   "/api/skycam",
+  "/api/poi-photo",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",
@@ -109,6 +112,8 @@ export function buildCanonicalCacheKey(rawUrl: URL): Request {
     canon.searchParams.set("product", normalizeImdRadarProduct(searchParams.get("product")));
   } else if (pathname === "/api/skycam") {
     canon.searchParams.set("feed", normalizeSkycamFeed(searchParams.get("feed")));
+  } else if (pathname === "/api/poi-photo") {
+    canonicalizePoiPhotoParams(searchParams, canon.searchParams);
   } else if (pathname === "/api/flight-route") {
     const cs = (searchParams.get("callsign") ?? "")
       .trim()
@@ -1124,6 +1129,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/kerala-weather") response = await handleKeralaWeather();
   else if (pathname === "/api/imd-radar") response = await handleImdRadar(url);
   else if (pathname === "/api/skycam") response = await handleSkycam(url);
+  else if (pathname === "/api/poi-photo") response = await handlePoiPhotoRequest(url.searchParams);
   else if (pathname === "/api/flights") response = await handleFlights();
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
   else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);

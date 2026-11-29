@@ -545,7 +545,7 @@ export async function fetchPinnedUpstream(
       method: opts.method ?? "GET",
       ...(opts.body !== undefined ? { body: opts.body } : {}),
       headers: {
-        "User-Agent": "Ashareeri-CivicLedger/0.1 (Apache-2.0)",
+        "User-Agent": "Ashareeri-CivicLedger/0.1 (https://ashareeri.tinkeringdao.dev; Apache-2.0)",
         ...(opts.headers ?? {}),
       },
       redirect: "manual",
@@ -1674,7 +1674,7 @@ const SAFE_REGION_NAME_RE = /^[A-Za-z -]{2,48}$/;
 const SAFE_EDGE_COLO_RE = /^[A-Z]{3,4}$/;
 const SAFE_RELEASE_VERSION_RE = /^[A-Za-z0-9._-]{1,40}$/;
 const CLOSED_RESOURCE_BUCKET_PATTERN =
-  "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|skycam|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
+  "(?:\\/data\\/[a-z0-9._-]{1,48}\\.(?:json|geojson)|\\/api\\/(?:health|geocode|reverse|telemetry|radar|kerala-weather|imd-radar|skycam|poi-photo|flights|flight-route|airport-flights|marine|pwd\\/dlp|pwd\\/mvt)|tile:(?:openfreemap|pwd-mvt|satellite|terrain|openseamap|radar))";
 const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`);
 const CLOSED_KERALA_DISTRICT_PATTERN =
   "(?:thiruvananthapuram|kollam|pathanamthitta|alappuzha|kottayam|idukki|ernakulam|thrissur|palakkad|malappuram|kozhikode|wayanad|kannur|kasaragod)";
@@ -1732,6 +1732,7 @@ const ALLOWED_EDGE_API_BUCKETS = new Set([
   "/api/kerala-weather",
   "/api/imd-radar",
   "/api/skycam",
+  "/api/poi-photo",
   "/api/flights",
   "/api/flight-route",
   "/api/airport-flights",
@@ -2467,4 +2468,393 @@ export async function handleSkycamRequest(searchParams: URLSearchParams): Promis
   const feed = normalizeSkycamFeed(searchParams.get("feed"));
   const spec = SKYCAM_FEED_SPECS[feed];
   return proxyPinnedBinaryImage(spec.url, spec.contentType, 8500);
+}
+
+const PINNED_POI_PHOTO_HOSTS: ReadonlySet<string> = new Set([
+  "panoramax.openstreetmap.fr",
+  "www.wikidata.org",
+  "en.wikipedia.org",
+  "commons.wikimedia.org",
+]);
+
+const DISALLOWED_PHOTO_FILENAME_RE =
+  /\.(?:svg(?:\.png)?|tif|tiff|pdf|djvu|ogv|webm|ogg|mp3|wav)$/i;
+const DISALLOWED_PHOTO_SUBJECT_RE =
+  /(?:^|[\s_.-])(?:emblem|logo|seal|coat[\s_-]*of[\s_-]*arms|locator|map|flag|icon|signature|autograph|blank|placeholder|diagram|chart|symbol)(?:$|[\s_.-])/i;
+const ALLOWED_OPEN_PHOTO_LICENSE_RE =
+  /\b(?:cc0|cc[- ]by(?:-sa)?(?!-n[cd])\b|public\s+domain|pd\b|godl)/i;
+
+export function isUsableCommonsPhotoFilename(rawFilename: string): boolean {
+  const clean = rawFilename.replace(/^File:/i, "").trim();
+  if (clean.length < 5 || clean.length > 240) return false;
+  if (DISALLOWED_PHOTO_FILENAME_RE.test(clean)) return false;
+  if (DISALLOWED_PHOTO_SUBJECT_RE.test(clean)) return false;
+  return /\.(?:jpe?g|png|webp)$/i.test(clean);
+}
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const GENERIC_KERALA_PLACE_TOKENS = new Set([
+  "kerala",
+  "india",
+  "state",
+  "public",
+  "government",
+  "govt",
+  "district",
+  "department",
+  "board",
+  "authority",
+  "corporation",
+  "municipality",
+  "panchayat",
+  "thiruvananthapuram",
+  "trivandrum",
+  "kollam",
+  "pathanamthitta",
+  "alappuzha",
+  "kottayam",
+  "idukki",
+  "ernakulam",
+  "kochi",
+  "cochin",
+  "thrissur",
+  "palakkad",
+  "malappuram",
+  "kozhikode",
+  "calicut",
+  "wayanad",
+  "kannur",
+  "kasaragod",
+]);
+
+function extractDistinctiveTitleTokens(raw: string): string[] {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((tok) => tok.length >= 4 && !GENERIC_KERALA_PLACE_TOKENS.has(tok));
+}
+
+function titlesShareSubjectToken(queryTitle: string, candidatePageTitle: string): boolean {
+  const qTokens = extractDistinctiveTitleTokens(queryTitle);
+  if (qTokens.length === 0) return true;
+  const cSet = new Set(
+    candidatePageTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, " ")
+      .split(/\s+/)
+      .filter((t) => t.length >= 3),
+  );
+  return qTokens.some((qt) => cSet.has(qt));
+}
+
+export function canonicalizePoiPhotoParams(searchParams: URLSearchParams, target: URLSearchParams): void {
+  const rawQid = (searchParams.get("qid") ?? "").trim().toUpperCase();
+  if (/^Q\d{1,12}$/.test(rawQid)) {
+    target.set("qid", rawQid);
+  }
+  const rawTitle = (searchParams.get("title") ?? "").trim().toLowerCase();
+  if (rawTitle) {
+    target.set("title", rawTitle.slice(0, 100));
+  }
+  const rawLat = searchParams.get("lat");
+  const rawLon = searchParams.get("lon");
+  if (rawLat !== null && rawLat.trim() !== "" && rawLon !== null && rawLon.trim() !== "") {
+    const lat = Number(rawLat);
+    const lon = Number(rawLon);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 7.2 && lat <= 13.5 && lon >= 73.2 && lon <= 78.2) {
+      target.set("lat", lat.toFixed(4));
+      target.set("lon", lon.toFixed(4));
+    }
+  }
+}
+
+async function fetchPoiJson<T>(url: string, timeoutMs = 4500): Promise<{ ok: boolean; data: T | null }> {
+  try {
+    const res = await fetchPinnedUpstream(url, {
+      allowedHosts: PINNED_POI_PHOTO_HOSTS,
+      timeoutMs,
+      forbidHtmlContentType: true,
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { ok: false, data: null };
+    return { ok: true, data: JSON.parse(new TextDecoder().decode(res.bytes)) as T };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
+
+function parseCommonsImageInfoPage(page: Record<string, unknown>): {
+  imageUrl: string;
+  pageUrl: string;
+  author: string;
+  license: string;
+} | null {
+  const infos = Array.isArray(page.imageinfo) ? (page.imageinfo as Array<Record<string, unknown>>) : [];
+  const info = infos[0];
+  if (!info) return null;
+  const rawThumb = String(info.thumburl ?? info.url ?? "").split("?", 1)[0]?.trim() ?? "";
+  if (
+    !rawThumb.startsWith("https://upload.wikimedia.org/wikipedia/commons/") &&
+    !rawThumb.startsWith("https://thumb.wikimedia.org/wikipedia/commons/")
+  ) {
+    return null;
+  }
+  const rawTitle = String(page.title ?? rawThumb.split("/").pop() ?? "");
+  if (rawTitle && !isUsableCommonsPhotoFilename(rawTitle)) {
+    return null;
+  }
+  const ext = (info.extmetadata ?? {}) as Record<string, { value?: unknown }>;
+  const rawLicense = stripHtmlTags(String(ext.LicenseShortName?.value ?? ""));
+  if (!ALLOWED_OPEN_PHOTO_LICENSE_RE.test(rawLicense)) {
+    return null;
+  }
+  const rawArtist = stripHtmlTags(String(ext.Artist?.value ?? "Wikimedia Commons"));
+  const cleanAuthor = (scrubPiiText(rawArtist) || "Wikimedia Commons").slice(0, 80);
+  const rawPageUrl = String(info.descriptionurl ?? "").trim();
+  const pageUrl = rawPageUrl.startsWith("https://commons.wikimedia.org/")
+    ? rawPageUrl
+    : "https://commons.wikimedia.org/";
+  return {
+    imageUrl: rawThumb,
+    pageUrl,
+    author: cleanAuthor,
+    license: rawLicense.slice(0, 40),
+  };
+}
+
+export async function handlePoiPhotoRequest(searchParams: URLSearchParams): Promise<Response> {
+  const qidRaw = (searchParams.get("qid") ?? "").trim().toUpperCase();
+  const qid = /^Q\d{1,12}$/.test(qidRaw) ? qidRaw : "";
+  const titleRaw = (searchParams.get("title") ?? "").trim().slice(0, 100);
+  const lat = Number(searchParams.get("lat"));
+  const lon = Number(searchParams.get("lon"));
+  const hasValidCoords =
+    Number.isFinite(lat) && Number.isFinite(lon) && lat >= 7.2 && lat <= 13.5 && lon >= 73.2 && lon <= 78.2;
+
+  if (!qid && !titleRaw && !hasValidCoords) {
+    return Response.json(
+      { available: false },
+      { status: 400, headers: { "X-Content-Type-Options": "nosniff", ...buildEdgeCacheHeaders(400, 0) } },
+    );
+  }
+
+  const THIRTY_DAYS_SEC = 2_592_000;
+  const ONE_DAY_SEC = 86_400;
+  let anyUpstreamSucceeded = false;
+
+  // 1. Prefer blurred street-level ground frame on Panoramax OSM-FR within 180 m when coordinates exist
+  if (hasValidCoords) {
+    const pxRes = await fetchPoiJson<{
+      features?: Array<{ id?: string }>;
+    }>(
+      `https://panoramax.openstreetmap.fr/api/search?place_position=${lon.toFixed(5)},${lat.toFixed(5)}&place_distance=0-180&limit=1`,
+      3200,
+    );
+    if (pxRes.ok) {
+      anyUpstreamSucceeded = true;
+      const picId = String(pxRes.data?.features?.[0]?.id ?? "").trim();
+      if (UUID_V4_OR_GENERIC_RE.test(picId)) {
+        return Response.json(
+          {
+            available: true,
+            source: "panoramax",
+            imageUrl: `https://panoramax.openstreetmap.fr/api/pictures/${picId.toLowerCase()}/sd.jpg`,
+            pageUrl: `https://panoramax.openstreetmap.fr/#focus=pic&pic=${picId.toLowerCase()}`,
+            author: "Panoramax / OSM Contributor",
+            license: "CC BY-SA 4.0",
+          },
+          {
+            status: 200,
+            headers: { "X-Content-Type-Options": "nosniff", ...buildEdgeCacheHeaders(200, THIRTY_DAYS_SEC) },
+          },
+        );
+      }
+    }
+  }
+
+  let candidateFile = "";
+  let wikiTitle = titleRaw;
+
+  // 2. Resolve Wikidata P18 image claim or sitelink title
+  if (qid) {
+    const wdQs = new URLSearchParams({
+      action: "wbgetentities",
+      ids: qid,
+      props: "claims|sitelinks",
+      format: "json",
+    });
+    const wdRes = await fetchPoiJson<{
+      entities?: Record<
+        string,
+        {
+          claims?: { P18?: Array<{ mainsnak?: { datavalue?: { value?: unknown } } }> };
+          sitelinks?: { enwiki?: { title?: string } };
+        }
+      >;
+    }>(`https://www.wikidata.org/w/api.php?${wdQs.toString()}`, 4500);
+    if (wdRes.ok) {
+      anyUpstreamSucceeded = true;
+      const ent = wdRes.data?.entities?.[qid];
+      const p18List = ent?.claims?.P18 ?? [];
+      for (const claim of p18List) {
+        const val = String(claim?.mainsnak?.datavalue?.value ?? "").trim();
+        if (val && isUsableCommonsPhotoFilename(val)) {
+          candidateFile = val;
+          break;
+        }
+      }
+      if (!wikiTitle && ent?.sitelinks?.enwiki?.title) {
+        wikiTitle = ent.sitelinks.enwiki.title;
+      }
+    }
+  }
+
+  // 3. Resolve English Wikipedia pageimages / article images when P18 was absent or an emblem
+  if (!candidateFile && wikiTitle) {
+    const wpQs = new URLSearchParams({
+      action: "query",
+      format: "json",
+      titles: wikiTitle,
+      prop: "pageimages|images",
+      piprop: "name",
+      imlimit: "10",
+      redirects: "1",
+    });
+    const wpRes = await fetchPoiJson<{
+      query?: { pages?: Record<string, { title?: string; pageimage?: string; images?: Array<{ title?: string }> }> };
+    }>(`https://en.wikipedia.org/w/api.php?${wpQs.toString()}`, 4500);
+    if (wpRes.ok) {
+      anyUpstreamSucceeded = true;
+      for (const p of Object.values(wpRes.data?.query?.pages ?? {})) {
+        if (p.pageimage && isUsableCommonsPhotoFilename(p.pageimage)) {
+          candidateFile = p.pageimage;
+          break;
+        }
+        for (const im of p.images ?? []) {
+          const imName = String(im.title ?? "").replace(/^File:/i, "");
+          if (isUsableCommonsPhotoFilename(imName)) {
+            candidateFile = imName;
+            break;
+          }
+        }
+        if (candidateFile) break;
+      }
+    }
+
+    if (!candidateFile) {
+      const srQs = new URLSearchParams({
+        action: "query",
+        format: "json",
+        generator: "search",
+        gsrsearch: `${wikiTitle} Kerala`,
+        gsrlimit: "3",
+        prop: "pageimages",
+        piprop: "name",
+      });
+      const srRes = await fetchPoiJson<{
+        query?: { pages?: Record<string, { title?: string; pageimage?: string }> };
+      }>(`https://en.wikipedia.org/w/api.php?${srQs.toString()}`, 4500);
+      if (srRes.ok) {
+        anyUpstreamSucceeded = true;
+        for (const p of Object.values(srRes.data?.query?.pages ?? {})) {
+          if (
+            p.pageimage &&
+            p.title &&
+            titlesShareSubjectToken(wikiTitle, p.title) &&
+            isUsableCommonsPhotoFilename(p.pageimage)
+          ) {
+            candidateFile = p.pageimage;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Fetch Commons imageinfo + extmetadata for candidateFile
+  if (candidateFile) {
+    const cmQs = new URLSearchParams({
+      action: "query",
+      format: "json",
+      titles: `File:${candidateFile.replace(/^File:/i, "")}`,
+      prop: "imageinfo",
+      iiprop: "url|extmetadata",
+      iiurlwidth: "640",
+    });
+    const cmRes = await fetchPoiJson<{
+      query?: { pages?: Record<string, Record<string, unknown>> };
+    }>(`https://commons.wikimedia.org/w/api.php?${cmQs.toString()}`, 4500);
+    if (cmRes.ok) {
+      anyUpstreamSucceeded = true;
+      for (const page of Object.values(cmRes.data?.query?.pages ?? {})) {
+        const parsed = parseCommonsImageInfoPage(page);
+        if (parsed) {
+          return Response.json(
+            { available: true, source: "wikimedia", ...parsed },
+            {
+              status: 200,
+              headers: { "X-Content-Type-Options": "nosniff", ...buildEdgeCacheHeaders(200, THIRTY_DAYS_SEC) },
+            },
+          );
+        }
+      }
+    }
+  }
+
+  // 5. Coordinate-based Wikimedia Commons geosearch fallback within 1 km
+  if (hasValidCoords) {
+    const geoQs = new URLSearchParams({
+      action: "query",
+      format: "json",
+      generator: "geosearch",
+      ggsnamespace: "6",
+      ggscoord: `${lat.toFixed(5)}|${lon.toFixed(5)}`,
+      ggsradius: "1000",
+      ggslimit: "5",
+      prop: "imageinfo",
+      iiprop: "url|extmetadata",
+      iiurlwidth: "640",
+    });
+    const geoRes = await fetchPoiJson<{
+      query?: { pages?: Record<string, Record<string, unknown>> };
+    }>(`https://commons.wikimedia.org/w/api.php?${geoQs.toString()}`, 4500);
+    if (geoRes.ok) {
+      anyUpstreamSucceeded = true;
+      for (const page of Object.values(geoRes.data?.query?.pages ?? {})) {
+        const parsed = parseCommonsImageInfoPage(page);
+        if (parsed) {
+          return Response.json(
+            { available: true, source: "wikimedia", ...parsed },
+            {
+              status: 200,
+              headers: { "X-Content-Type-Options": "nosniff", ...buildEdgeCacheHeaders(200, THIRTY_DAYS_SEC) },
+            },
+          );
+        }
+      }
+    }
+  }
+
+  return Response.json(
+    { available: false },
+    {
+      status: 200,
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        ...(anyUpstreamSucceeded ? {} : { "X-Ashareeri-Upstream": "degraded" }),
+        ...buildEdgeCacheHeaders(200, anyUpstreamSucceeded ? ONE_DAY_SEC : 0),
+      },
+    },
+  );
 }
