@@ -1521,14 +1521,14 @@ export function App() {
         <div ref={mapHostRef} className="h-full w-full" />
 
         {/* Laptop/Desktop Hover-Pop Bilingual District Pill (14 Kerala Districts) */}
-        {hoverDistrict && !hasRightDrawer && (
+        {hoverDistrict && (
           <div
             aria-hidden="true"
             style={{
               left: `${Math.min(typeof window !== "undefined" ? window.innerWidth - 220 : hoverDistrict.x + 16, hoverDistrict.x + 16)}px`,
               top: `${Math.max(64, hoverDistrict.y - 36)}px`,
             }}
-            className="atlas-float pointer-events-none fixed z-20 hidden min-[900px]:inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--ink-primary)] shadow-md"
+            className="atlas-float pointer-events-none fixed z-20 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold text-[var(--ink-primary)] shadow-md"
           >
             <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
             <span>
