@@ -118,6 +118,7 @@ export interface MapEngineCallbacks {
   onSelect: (entity: SelectedEntity) => void;
   onBlankClick?: (lon: number, lat: number) => void;
   onCursorMove?: (coords: { lon: number; lat: number; zoom: number }) => void;
+  onHoverDistrict?: (hover: { name: string; x: number; y: number } | null) => void;
   onLiveStats?: (stats: LiveOsintStats) => void;
 }
 
@@ -155,6 +156,7 @@ export class AshareeriMapEngine {
   private pulseRaf: number | null = null;
   private pointerRaf: number | null = null;
   private hoverRaf: number | null = null;
+  private hoveredDistrictName = "";
   private pendingMoveCoords: { lon: number; lat: number; zoom: number } | null = null;
   private flightsTimer: number | null = null;
   private hydrateTimer: number | null = null;
@@ -917,6 +919,33 @@ export class AshareeriMapEngine {
             11.5,
             isDark ? 0.82 : 0.78,
           ],
+        },
+      });
+    }
+    // Desktop hover-pop highlight layers for Kerala's 14 districts (zero extra GeoJSON bytes)
+    if (!this.map.getLayer("district-hover-fill")) {
+      this.map.addLayer({
+        id: "district-hover-fill",
+        type: "fill",
+        source: "lsgi",
+        filter: ["==", ["get", "district"], this.hoveredDistrictName || "__none__"],
+        paint: {
+          "fill-color": isDark ? "#38d4de" : "#0b5d63",
+          "fill-opacity": isDark ? 0.24 : 0.2,
+          "fill-opacity-transition": { duration: 140 },
+        },
+      });
+    }
+    if (!this.map.getLayer("district-hover-outline")) {
+      this.map.addLayer({
+        id: "district-hover-outline",
+        type: "line",
+        source: "lsgi",
+        filter: ["==", ["get", "district"], this.hoveredDistrictName || "__none__"],
+        paint: {
+          "line-color": isDark ? "#5ee2e8" : "#0b5d63",
+          "line-width": 2.0,
+          "line-opacity": 0.78,
         },
       });
     }
@@ -2221,6 +2250,29 @@ export class AshareeriMapEngine {
     });
 
     let lastPoint: maplibregl.Point | null = null;
+    const supportsFineHover =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+    const applyDistrictHover = (districtName: string, pt: maplibregl.Point | null) => {
+      if (districtName !== this.hoveredDistrictName) {
+        this.hoveredDistrictName = districtName;
+        const filterExpr = ["==", ["get", "district"], districtName || "__none__"] as maplibregl.FilterSpecification;
+        if (this.map.getLayer("district-hover-fill")) {
+          this.map.setFilter("district-hover-fill", filterExpr);
+        }
+        if (this.map.getLayer("district-hover-outline")) {
+          this.map.setFilter("district-hover-outline", filterExpr);
+        }
+      }
+      if (districtName && pt) {
+        this.callbacks.onHoverDistrict?.({ name: districtName, x: pt.x, y: pt.y });
+      } else {
+        this.callbacks.onHoverDistrict?.(null);
+      }
+    };
+
     this.map.on("mousemove", (ev) => {
       lastPoint = ev.point;
       if (this.hoverRaf !== null || this.destroyed) return;
@@ -2232,8 +2284,28 @@ export class AshareeriMapEngine {
         );
         const hits = present.length > 0 ? this.map.queryRenderedFeatures(lastPoint, { layers: present }) : [];
         this.map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
+
+        if (supportsFineHover) {
+          const distHit = hits.find(
+            (f) => (f.layer.id === "lsgi-fill" || f.layer.id === "nilaavu-fill") && f.properties?.district,
+          );
+          let hoveredDist = distHit ? String(distHit.properties?.district ?? "") : "";
+          if (!hoveredDist && this.map.getLayer("lsgi-fill")) {
+            const polyHits = this.map.queryRenderedFeatures(lastPoint, { layers: ["lsgi-fill"] });
+            hoveredDist = polyHits[0]?.properties?.district ? String(polyHits[0].properties.district) : "";
+          }
+          applyDistrictHover(hoveredDist, lastPoint);
+        }
       });
     });
+
+    if (supportsFineHover) {
+      this.map.getCanvas().addEventListener("mouseleave", () => {
+        if (!this.destroyed) {
+          applyDistrictHover("", null);
+        }
+      });
+    }
   }
 
   public setDistricts(districts: DistrictMeta[]) {
