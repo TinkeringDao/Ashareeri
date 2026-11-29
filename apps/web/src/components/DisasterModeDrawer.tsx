@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CloudRain,
-  Download,
   Droplets,
   Mountain,
   PhoneCall,
@@ -12,13 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { fetchCivicJson } from "../lib/civicCache";
-import {
-  buildDisasterKmlExport,
-  buildDisasterTakCotXmlExport,
-  formatCount,
-  formatDistrictMl,
-  type DisasterExportPoint,
-} from "../lib/formatters";
+import { formatCount, formatDistrictMl } from "../lib/formatters";
 import type { Language, LiveWeatherSnapshot, SearchHit } from "../lib/types";
 
 interface PointGeoJson {
@@ -93,28 +86,7 @@ const KSDMA_BULLETINS = [
   },
 ];
 
-const MOBILIZATION_RESOURCES = [
-  {
-    labelEn: "OpenTAKServer (ATAK / iTAK / WinTAK)",
-    labelMl: "OpenTAKServer (ATAK / iTAK / WinTAK)",
-    noteEn: "Open-source TAK server for live field map & team sync",
-    noteMl: "ഫീൽഡ് ടീമുകൾക്കുള്ള ഓപ്പൺ സോഴ്‌സ് TAK സെർവർ",
-    url: "https://docs.opentakserver.io/",
-  },
-  {
-    labelEn: "Meshtastic Off-Grid Radio (IN865)",
-    labelMl: "Meshtastic ഓഫ്-ഗ്രിഡ് ലോറ റേഡിയോ (IN865)",
-    noteEn: "865–867 MHz license-free LoRa mesh when cell towers fail",
-    noteMl: "മൊബൈൽ ടവർ നിലച്ചാൽ 865–867 MHz ഓഫ്-ഗ്രിഡ് മെഷ് സന്ദേശങ്ങൾ",
-    url: "https://meshtastic.org/",
-  },
-  {
-    labelEn: "Organic Maps (Offline Kerala Maps)",
-    labelMl: "Organic Maps (ഓഫ്‌ലൈൻ കേരള മാപ്പ്)",
-    noteEn: "Offline vector maps & KML import with zero internet",
-    noteMl: "ഇന്റർനെറ്റില്ലാതെ പ്രവർത്തിക്കുന്ന ഓഫ്‌ലൈൻ ഭൂപടവും KML ഇമ്പോർട്ടും",
-    url: "https://organicmaps.app/",
-  },
+const NATIONAL_WARNING_PORTALS = [
   {
     labelEn: "NDMA Sachet (National CAP Alerts)",
     labelMl: "NDMA സചേത് (ദേശീയ ദുരന്ത മുന്നറിയിപ്പ്)",
@@ -159,18 +131,6 @@ const MOBILIZATION_RESOURCES = [
   },
 ];
 
-function triggerClientDownload(filename: string, content: string, mimeType: string): void {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
-
 export function DisasterModeDrawer({
   open,
   lang,
@@ -181,9 +141,6 @@ export function DisasterModeDrawer({
   const [districtsWx, setDistrictsWx] = useState<LiveWeatherSnapshot[]>([]);
   const [damsFc, setDamsFc] = useState<PointGeoJson | null>(null);
   const [landslidesFc, setLandslidesFc] = useState<PointGeoJson | null>(null);
-  const [universitiesFc, setUniversitiesFc] = useState<PointGeoJson | null>(null);
-  const [airportsFc, setAirportsFc] = useState<PointGeoJson | null>(null);
-  const [ksrtcFc, setKsrtcFc] = useState<PointGeoJson | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -206,87 +163,14 @@ export function DisasterModeDrawer({
     Promise.all([
       fetchCivicJson<PointGeoJson>("/data/dams.geojson", { features: [] }),
       fetchCivicJson<PointGeoJson>("/data/landslides.geojson", { features: [] }),
-      fetchCivicJson<PointGeoJson>("/data/universities.geojson", { features: [] }),
-      fetchCivicJson<PointGeoJson>("/data/airports.geojson", { features: [] }),
-      fetchCivicJson<PointGeoJson>("/data/ksrtc-hubs.geojson", { features: [] }),
-    ]).then(([dams, ls, univs, airports, ksrtc]) => {
+    ]).then(([dams, ls]) => {
       if (ac.signal.aborted) return;
       setDamsFc(dams);
       setLandslidesFc(ls);
-      setUniversitiesFc(univs);
-      setAirportsFc(airports);
-      setKsrtcFc(ksrtc);
     });
 
     return () => ac.abort();
   }, [open]);
-
-  const exportPoints = useMemo<DisasterExportPoint[]>(() => {
-    const pts: DisasterExportPoint[] = [];
-    for (const f of damsFc?.features ?? []) {
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      pts.push({
-        id: String(f.properties.id ?? f.properties.name ?? "dam"),
-        name: String(f.properties.name ?? "Dam"),
-        category: "dam",
-        district: String(f.properties.district ?? "Kerala"),
-        lat: Number(lat),
-        lon: Number(lon),
-        detail: String(f.properties.alert ?? "Monitored"),
-      });
-    }
-    for (const f of landslidesFc?.features ?? []) {
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      pts.push({
-        id: String(f.properties.id ?? f.properties.name ?? "ls"),
-        name: String(f.properties.name ?? f.properties.location ?? "Landslide Point"),
-        category: "landslide",
-        district: String(f.properties.district ?? "Kerala"),
-        lat: Number(lat),
-        lon: Number(lon),
-        detail: String(f.properties.year ?? f.properties.type ?? "GSI Hazard"),
-      });
-    }
-    for (const f of universitiesFc?.features ?? []) {
-      const cat = String(f.properties.category ?? "").toLowerCase();
-      if (!cat.includes("medical")) continue;
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      pts.push({
-        id: String(f.properties.id ?? f.properties.name ?? "med"),
-        name: String(f.properties.name ?? "Govt Medical College"),
-        category: "medical",
-        district: String(f.properties.district ?? "Kerala"),
-        lat: Number(lat),
-        lon: Number(lon),
-        detail: "Government Medical College",
-      });
-    }
-    for (const f of airportsFc?.features ?? []) {
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      pts.push({
-        id: String(f.properties.id ?? f.properties.iata ?? f.properties.name ?? "air"),
-        name: String(f.properties.name ?? "Airport"),
-        category: "airport",
-        district: String(f.properties.district ?? "Kerala"),
-        lat: Number(lat),
-        lon: Number(lon),
-        detail: String(f.properties.iata ?? f.properties.category ?? "Airfield"),
-      });
-    }
-    for (const f of ksrtcFc?.features ?? []) {
-      const [lon, lat] = f.geometry?.coordinates ?? [];
-      pts.push({
-        id: String(f.properties.id ?? f.properties.name ?? "ksrtc"),
-        name: String(f.properties.name ?? "KSRTC Hub"),
-        category: "ksrtc",
-        district: String(f.properties.district ?? "Kerala"),
-        lat: Number(lat),
-        lon: Number(lon),
-        detail: "KSRTC Mobility Hub",
-      });
-    }
-    return pts;
-  }, [damsFc, landslidesFc, universitiesFc, airportsFc, ksrtcFc]);
 
   const sortedWeather = useMemo(
     () =>
@@ -626,58 +510,19 @@ export function DisasterModeDrawer({
           </div>
         </section>
 
-        {/* 5. Field Mobilization & Off-Grid Coordination Kit (TAK / ATAK · Meshtastic · Offline Maps · National Feeds) */}
-        <section className="px-4 py-3 space-y-2.5">
-          <div>
-            <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-              <Radio className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              <span>
-                {isMl
-                  ? "ഫീൽഡ് മൊബിലൈസേഷൻ & ഓഫ്-ഗ്രിഡ് കിറ്റ് (TAK · Meshtastic)"
-                  : "Field Mobilization & Off-Grid Kit (TAK / ATAK · Meshtastic)"}
-              </span>
-            </h3>
-            <p className="mt-1 mb-0 text-[12px] leading-snug text-[var(--ink-secondary)]">
+        {/* 5. National & Satellite Early-Warning Portals */}
+        <section className="px-4 py-3 space-y-2">
+          <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
+            <Radio className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span>
               {isMl
-                ? `അണക്കെട്ടുകൾ, ഉരുൾപൊട്ടൽ മേഖലകൾ, മെഡിക്കൽ കോളേജുകൾ, വിമാനത്താവളങ്ങൾ, KSRTC ഹബ്ബുകൾ (${formatCount(exportPoints.length)} പോയിന്റുകൾ) ATAK / OpenTAKServer / Organic Maps എന്നിവയിലേക്ക് ഓഫ്‌ലൈനായി ഡൗൺലോഡ് ചെയ്യുക.`
-                : `Export ${formatCount(exportPoints.length)} verified dams, GSI landslide points, Govt Medical Colleges, airports & KSRTC hubs directly into ATAK / OpenTAKServer / Organic Maps for offline response.`}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                disabled={exportPoints.length === 0}
-                onClick={() =>
-                  triggerClientDownload(
-                    "ashareeri-kerala-disaster-overlay.kml",
-                    buildDisasterKmlExport(exportPoints),
-                    "application/vnd.google-earth.kml+xml;charset=utf-8",
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/10 px-2.5 py-1.5 text-[12px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--accent-primary)]/15 disabled:opacity-50 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{isMl ? "ATAK / ഓഫ്‌ലൈൻ .KML" : "Download ATAK / Offline .KML"}</span>
-              </button>
-              <button
-                type="button"
-                disabled={exportPoints.length === 0}
-                onClick={() =>
-                  triggerClientDownload(
-                    "ashareeri-kerala-tak-cot.xml",
-                    buildDisasterTakCotXmlExport(exportPoints),
-                    "application/xml;charset=utf-8",
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{isMl ? "TAK സെർവർ .CoT XML" : "Download TAK .CoT XML"}</span>
-              </button>
-            </div>
-          </div>
+                ? "ദേശീയ & ഉപഗ്രഹ ദുരന്ത മുന്നറിയിപ്പ് പോർട്ടലുകൾ"
+                : "National & Satellite Early-Warning Portals"}
+            </span>
+          </h3>
 
           <div className="space-y-1.5">
-            {MOBILIZATION_RESOURCES.map((res) => (
+            {NATIONAL_WARNING_PORTALS.map((res) => (
               <a
                 key={res.url}
                 href={res.url}
