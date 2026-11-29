@@ -1,4 +1,4 @@
-# Production Security & Privacy Headers for Cloudflare Pages (`apps/web/public/_headers`)
+# Production Security & Privacy Headers for Cloudflare Pages (`config/cloudflare/_headers`)
 # Enforces Zero Tracking, Zero Remote Google Fonts (LG Muenchen I Az. 3 O 17493/20),
 # and Zero Referer Leakage to upstream .gov.in portals.
 
@@ -15,6 +15,42 @@
 
 /index.html
   Cache-Control: no-cache, no-store, must-revalidate
+
+/kerala/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
+/guide/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
+/ml/*
+  Cache-Control: public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400
+
+/robots.txt
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/sitemap.xml
+  Content-Type: application/xml; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/llms.txt
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/llms-full.txt
+  Content-Type: text/markdown; charset=utf-8
+  Cache-Control: public, max-age=3600, s-maxage=3600
+
+/opensearch.xml
+  Content-Type: application/opensearchdescription+xml; charset=utf-8
+  Cache-Control: public, max-age=86400, s-maxage=86400
+
+/site.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: public, max-age=86400, s-maxage=86400
+
+/og-card.png
+  Cache-Control: public, max-age=86400, s-maxage=604800
 
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

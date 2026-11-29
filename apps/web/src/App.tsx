@@ -22,6 +22,7 @@ import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "
 import { fetchCivicJson } from "./lib/civicCache";
 import type { AshareeriMapEngine } from "./lib/mapEngine";
 import { normalizeMalayalamChillus, prewarmSearchCorpusSlice } from "./lib/plainLanguage";
+import { applyDocumentSeoMeta } from "./lib/seoHead";
 import { diagnostics } from "./lib/telemetry";
 import type {
   BasemapMode,
@@ -1571,6 +1572,12 @@ export function App() {
     if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
       window.history.replaceState(null, "", nextUrl);
     }
+    applyDocumentSeoMeta({
+      lang,
+      rightSheet,
+      district: rightSheet === "sitrep" ? sitrepDistrict : null,
+      selectedTitle: selected && "name" in selected && typeof selected.name === "string" ? selected.name : null,
+    });
   }, [rightSheet, sitrepDistrict, selected, lang]);
 
   return (
