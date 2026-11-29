@@ -7,6 +7,8 @@ import { resolveAccountabilityChain } from "../components/AccountabilityTree";
 import {
   assertFactualCopy,
   buildAtlasPermalink,
+  buildDisasterKmlExport,
+  buildDisasterTakCotXmlExport,
   buildIssueTelemetry,
   buildLayerPreset,
   buildPrintableRtiHtml,
@@ -895,5 +897,54 @@ describe("formatters & layman civic public seam", () => {
     expect(html).toContain("DEOC 1077");
     expect(html).toContain("dcidk.ker@nic.in");
     expect(() => assertFactualCopy(html)).not.toThrow();
+  });
+
+  it("exports valid, XML-escaped OGC KML 2.2 and TAK Cursor-on-Target (CoT) XML overlays for offline mobilization (#61)", () => {
+    const samplePoints = [
+      {
+        id: "dam-mullaperiyar",
+        name: "Mullaperiyar <Dam> & Spillway",
+        category: "dam" as const,
+        district: "Idukki",
+        lat: 9.5286,
+        lon: 77.1442,
+        detail: "SC Cap 142 ft",
+      },
+      {
+        id: "gmc-ekm",
+        name: "Government Medical College, Ernakulam",
+        category: "medical" as const,
+        district: "Ernakulam",
+        lat: 10.0534,
+        lon: 76.3552,
+        detail: "Government Medical College",
+      },
+      {
+        id: "bad-out-of-bounds",
+        name: "Offshore Noise",
+        category: "landslide" as const,
+        district: "Nowhere",
+        lat: 45.0,
+        lon: 10.0,
+      },
+    ];
+
+    const kml = buildDisasterKmlExport(samplePoints, "2026-11-29T08:00:00.000Z");
+    expect(kml).toContain('xmlns="http://www.opengis.net/kml/2.2"');
+    expect(kml).toContain("Mullaperiyar &lt;Dam&gt; &amp; Spillway");
+    expect(kml).toContain("<coordinates>77.14420,9.52860,0</coordinates>");
+    expect(kml).toContain("Government Medical Colleges");
+    expect(kml).not.toContain("Offshore Noise");
+    expect(() => assertFactualCopy(kml)).not.toThrow();
+
+    const cot = buildDisasterTakCotXmlExport(samplePoints, "2026-11-29T08:00:00.000Z");
+    expect(cot).toContain('version="2.0"');
+    expect(cot).toContain('uid="ashareeri-dam-dam-mullaperiyar"');
+    expect(cot).toContain('type="b-m-p-s-p-loc"');
+    expect(cot).toContain('type="a-f-G-I-H"');
+    expect(cot).toContain('callsign="Mullaperiyar &lt;Dam&gt; &amp; Spillway"');
+    expect(cot).toContain('lat="9.52860" lon="77.14420"');
+    expect(cot).not.toContain("Offshore Noise");
+    expect(() => assertFactualCopy(cot)).not.toThrow();
   });
 });

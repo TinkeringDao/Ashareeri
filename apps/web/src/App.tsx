@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Sun, X } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Sun, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
@@ -57,6 +57,34 @@ const LazyDistrictSitRepSheet = lazy(() =>
 const LazyCivicSlabsDrawer = lazy(() =>
   import("./components/CivicSlabsDrawer").then((m) => ({ default: m.CivicSlabsDrawer })),
 );
+
+const LazyDisasterModeDrawer = lazy(() =>
+  import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
+);
+
+const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
+  "rain-radar": true,
+  "live-flights": false,
+  airports: true,
+  maritime: true,
+  seamarks: false,
+  ksrtc: true,
+  lsgi: true,
+  taluks: false,
+  nilaavu: false,
+  "pwd-roads": true,
+  "nhai-highways": true,
+  "kiifb-corridors": false,
+  "kiifb-projects": false,
+  "public-industry": false,
+  universities: true,
+  ecology: false,
+  forests: false,
+  festivals: false,
+  "ai-cameras": false,
+  dams: true,
+  landslides: true,
+};
 
 // Prefetch mapEngine + maplibre chunks immediately in parallel with initial UI paint (saves 1 RTT on LCP)
 const mapEngineModulePromise =
@@ -175,9 +203,10 @@ export function App() {
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | null>(() =>
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | null>(() =>
     initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
   );
+  const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
@@ -198,6 +227,7 @@ export function App() {
   const narangamittayiOpen = rightSheet === "narangamittayi";
   const sitrepOpen = rightSheet === "sitrep";
   const slabsOpen = rightSheet === "slabs";
+  const disasterOpen = rightSheet === "disaster";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -231,6 +261,40 @@ export function App() {
       collapseLayersOnCompact();
     }
   };
+
+  const exitDisasterMode = useCallback(() => {
+    setRightSheet((curr) => (curr === "disaster" ? null : curr));
+    if (preDisasterLayersRef.current) {
+      const restored = preDisasterLayersRef.current;
+      preDisasterLayersRef.current = null;
+      visibleLayersRef.current = restored;
+      setVisibleLayers(restored);
+      for (const [lid, vis] of Object.entries(restored) as Array<[LayerId, boolean]>) {
+        engineRef.current?.setLayerVisibility(lid, vis);
+      }
+    }
+  }, []);
+
+  const toggleDisasterMode = useCallback(() => {
+    if (rightSheet === "disaster") {
+      exitDisasterMode();
+      return;
+    }
+    reverseAbortRef.current?.abort();
+    if (!preDisasterLayersRef.current) {
+      preDisasterLayersRef.current = { ...visibleLayersRef.current };
+    }
+    visibleLayersRef.current = { ...DISASTER_TRIAGE_LAYERS };
+    setVisibleLayers({ ...DISASTER_TRIAGE_LAYERS });
+    for (const [lid, vis] of Object.entries(DISASTER_TRIAGE_LAYERS) as Array<[LayerId, boolean]>) {
+      engineRef.current?.setLayerVisibility(lid, vis);
+    }
+    setTerrain(true);
+    setSelected(null);
+    engineRef.current?.clearFocusMarker();
+    setRightSheet("disaster");
+    collapseLayersOnCompact();
+  }, [rightSheet, exitDisasterMode]);
 
   const openCivicSlabTab = useCallback((tab: CivicSlabTab) => {
     reverseAbortRef.current?.abort();
@@ -1379,6 +1443,23 @@ export function App() {
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
       >
+        {/* One-Click Disaster & Flood Recovery Mode Trigger */}
+        <button
+          type="button"
+          onClick={toggleDisasterMode}
+          aria-pressed={disasterOpen}
+          aria-label={lang === "ml" ? "ദുരന്തനിവാരണ & പ്രളയ മോഡ്" : "Disaster & Flood Recovery Mode"}
+          title={lang === "ml" ? "ദുരന്തനിവാരണ മോഡ് — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster & Flood Recovery Mode (KSDMA · Rain · Dams · Landslides · Roads)"}
+          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+            disasterOpen
+              ? "bg-amber-600 text-white"
+              : "bg-transparent text-amber-700 dark:text-amber-400 hover:bg-amber-500/15"
+          }`}
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          <span className="hidden lg:inline">{lang === "ml" ? "ദുരന്ത മോഡ്" : "Disaster"}</span>
+        </button>
+
         {/* Per-District SitRep Drawer Trigger */}
         <button
           type="button"
@@ -1781,6 +1862,18 @@ export function App() {
             onChangeDistrict={openDistrictSitRep}
             onJumpTo={handleSelectHit}
             onClose={() => setRightSheet(null)}
+          />
+        </Suspense>
+      )}
+
+      {/* One-Click KSDMA Disaster & Flood Recovery Command Drawer */}
+      {disasterOpen && (
+        <Suspense fallback={null}>
+          <LazyDisasterModeDrawer
+            open={disasterOpen}
+            lang={lang}
+            onJumpTo={handleSelectHit}
+            onExitDisasterMode={exitDisasterMode}
           />
         </Suspense>
       )}
