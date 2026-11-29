@@ -1022,7 +1022,7 @@ export function CivicInspector({
                   className="inline-flex items-center gap-1 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
                 >
                   <ShieldCheck className="h-3 w-3" />
-                  <span>{isMl ? `${formatDistrictMl(entity.district)} SitRep` : `${entity.district} SitRep`}</span>
+                  <span>{isMl ? `${formatDistrictMl(entity.district)} സ്ഥിതിവിവരം` : `${entity.district} SitRep`}</span>
                 </button>
               )}
           </div>

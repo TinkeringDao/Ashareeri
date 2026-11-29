@@ -499,6 +499,7 @@ export interface CivicBarMetric {
   label_en: string;
   label_ml: string;
   value_text: string;
+  value_text_ml?: string;
   pct: number;
   benchmark_en: string;
   benchmark_ml: string;
@@ -510,6 +511,7 @@ export interface CivicSlabsPayload {
   statutory_orders: StatutoryOrderItem[];
   migration_kms: {
     authority: string;
+    authority_ml?: string;
     source_url: string;
     summary_en: string;
     summary_ml: string;
@@ -517,18 +519,22 @@ export interface CivicSlabsPayload {
   };
   police_safety_scrb: {
     authority: string;
+    authority_ml?: string;
     source_url: string;
     helplines: string;
+    helplines_ml?: string;
     explainer_en: string;
     explainer_ml: string;
     bars: CivicBarMetric[];
   };
   vigilance_audit_cag: {
     authority: string;
+    authority_ml?: string;
     vacb_live: boolean;
     vacb_url: string;
     cag_url: string;
     helpline: string;
+    helpline_ml?: string;
     summary_en: string;
     summary_ml: string;
     vacb_bars: CivicBarMetric[];

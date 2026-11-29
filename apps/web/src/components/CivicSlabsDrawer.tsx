@@ -19,7 +19,7 @@ function LaymanBarCard({ bar, isMl }: { bar: CivicBarMetric; isMl: boolean }) {
           {isMl ? bar.label_ml : bar.label_en}
         </div>
         <div className="shrink-0 tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
-          {bar.value_text}
+          {isMl && bar.value_text_ml ? bar.value_text_ml : bar.value_text}
         </div>
       </div>
       <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
@@ -50,7 +50,7 @@ export function CivicSlabsDrawer({
     { id: "policies", labelEn: "Policies & G.O.s", labelMl: "ഉത്തരവുകൾ", icon: FileText },
     { id: "migration", labelEn: "Migration", labelMl: "പ്രവാസികൾ", icon: Globe2 },
     { id: "police", labelEn: "Police & Safety", labelMl: "പോലീസ്", icon: Shield },
-    { id: "vigilance", labelEn: "Vigilance & Audit", labelMl: "വിജിലൻസ് & CAG", icon: Scale },
+    { id: "vigilance", labelEn: "Vigilance & Audit", labelMl: "വിജിലൻസ് & ഓഡിറ്റ്", icon: Scale },
   ];
 
   return (
@@ -151,7 +151,7 @@ export function CivicSlabsDrawer({
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
               <div className="text-[11px] font-semibold text-[var(--accent-primary)]">
-                {data.migration_kms.authority}
+                {isMl && data.migration_kms.authority_ml ? data.migration_kms.authority_ml : data.migration_kms.authority}
               </div>
               <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--ink-primary)]">
                 {isMl ? data.migration_kms.summary_ml : data.migration_kms.summary_en}
@@ -178,13 +178,19 @@ export function CivicSlabsDrawer({
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
-                <span>{data.police_safety_scrb.authority}</span>
+                <span>
+                  {isMl && data.police_safety_scrb.authority_ml
+                    ? data.police_safety_scrb.authority_ml
+                    : data.police_safety_scrb.authority}
+                </span>
               </div>
               <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
                 {isMl ? data.police_safety_scrb.explainer_ml : data.police_safety_scrb.explainer_en}
               </p>
               <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
-                {data.police_safety_scrb.helplines}
+                {isMl && data.police_safety_scrb.helplines_ml
+                  ? data.police_safety_scrb.helplines_ml
+                  : data.police_safety_scrb.helplines}
               </div>
             </div>
             <div className="space-y-2.5">
@@ -208,13 +214,19 @@ export function CivicSlabsDrawer({
           <>
             <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[var(--accent-primary)]">
-                <span>{data.vigilance_audit_cag.authority}</span>
+                <span>
+                  {isMl && data.vigilance_audit_cag.authority_ml
+                    ? data.vigilance_audit_cag.authority_ml
+                    : data.vigilance_audit_cag.authority}
+                </span>
               </div>
               <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
                 {isMl ? data.vigilance_audit_cag.summary_ml : data.vigilance_audit_cag.summary_en}
               </p>
               <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
-                {data.vigilance_audit_cag.helpline}
+                {isMl && data.vigilance_audit_cag.helpline_ml
+                  ? data.vigilance_audit_cag.helpline_ml
+                  : data.vigilance_audit_cag.helpline}
               </div>
             </div>
 

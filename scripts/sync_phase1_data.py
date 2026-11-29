@@ -2886,6 +2886,7 @@ def sync_statutory_civic_slabs(
         "statutory_orders": statutory_orders,
         "migration_kms": {
             "authority": "Kerala Migration Survey 2023 (CDS / NORKA Roots)",
+            "authority_ml": "കേരള മൈഗ്രേഷൻ സർവേ 2023 (CDS / നോർക്ക റൂട്ട്സ്)",
             "source_url": "https://norkaroots.kerala.gov.in/",
             "summary_en": "2.2 million Keralites work or study abroad and send home ₹2,16,893 Cr/yr — nearly matching the entire ₹2,27,567 Cr Kerala State Budget.",
             "summary_ml": "22 ലക്ഷം പ്രവാസികൾ പ്രതിവർഷം ₹2,16,893 കോടി നാട്ടിലേക്ക് അയയ്ക്കുന്നു — ഇത് സംസ്ഥാന ബജറ്റിന് (₹2,27,567 കോടി) ഏകദേശം തുല്യമാണ്.",
@@ -2921,8 +2922,10 @@ def sync_statutory_civic_slabs(
         },
         "police_safety_scrb": {
             "authority": "Kerala Police SCRB (2020–Sep 2026) & NCRB Crime in India",
+            "authority_ml": "കേരള പോലീസ് SCRB (2020–സെപ്റ്റംബർ 2026) & എൻ.സി.ആർ.ബി",
             "source_url": "https://keralapolice.gov.in/crime/total-cases",
             "helplines": "ERSS Emergency 112 · Cyber Financial Helpline 1930",
+            "helplines_ml": "അടിയന്തര സഹായം 112 · സൈബർ തട്ടിപ്പ് ഹെൽപ്‌ലൈൻ 1930",
             "explainer_en": "High FIR registration in Kerala reflects 100% open police reporting + India's #1 charge-sheeting rate (95.6%), while proactive Special Law enforcement (NDPS/Abkari/traffic) drives 68.7% of cases and the murder rate (0.92/lakh) is under half the national average.",
             "explainer_ml": "കേരളത്തിലെ ഉയർന്ന എഫ്.ഐ.ആർ നിരക്ക് സുതാര്യമായ കേസ് രജിസ്ട്രേഷനും രാജ്യത്തെ ഒന്നാം സ്ഥാനത്തുള്ള കുറ്റപത്ര നിരക്കും (95.6%) സൂചിപ്പിക്കുന്നു; 68.7% കേസുകളും ലഹരി-ഗതാഗത വിരുദ്ധ പരിശോധനകളാണ്.",
             "bars": [
@@ -2966,10 +2969,12 @@ def sync_statutory_civic_slabs(
         },
         "vigilance_audit_cag": {
             "authority": "Kerala Vigilance Bureau (VACB) & CAG Kerala Reports (2024–2026)",
+            "authority_ml": "കേരള വിജിലൻസ് ബ്യൂറോ (VACB) & സി.എ.ജി ഓഡിറ്റ് റിപ്പോർട്ടുകൾ (2024–2026)",
             "vacb_live": vacb_live,
             "vacb_url": "https://vigilance.kerala.gov.in/",
             "cag_url": "https://cag.gov.in/ag1/kerala/en",
             "helpline": "VACB Toll-Free 1064",
+            "helpline_ml": "വിജിലൻസ് ടോൾ-ഫ്രീ ഹെൽപ്‌ലൈൻ: 1064",
             "summary_en": "Strictly institutional statistics from VACB statutory enforcement logs and tabled Constitutional CAG audit reports (zero individual accusations).",
             "summary_ml": "വിജിലൻസ് ഔദ്യോഗിക സ്ഥിതിവിവരക്കണക്കുകളും നിയമസഭയിൽ വെച്ച സി.എ.ജി ഓഡിറ്റ് റിപ്പോർട്ടുകളും മാത്രം.",
             "vacb_bars": [
