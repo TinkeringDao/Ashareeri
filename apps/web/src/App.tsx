@@ -1289,7 +1289,13 @@ export function App() {
         {/* Map vs Hybrid Satellite (with crisp street labels) */}
         <button
           type="button"
-          onClick={() => setBasemap((b) => (b === "vector" ? "satellite" : "vector"))}
+          onClick={() =>
+            setBasemap((b) => {
+              const next: BasemapMode = b === "vector" ? "satellite" : "vector";
+              diagnostics.captureViewChange({ viewToggle: "basemap", basemap: next, locale: lang });
+              return next;
+            })
+          }
           aria-pressed={basemap === "satellite"}
           aria-label={lang === "ml" ? "ഉപഗ്രഹ ദൃശ്യം (ഹൈബ്രിഡ്)" : "Hybrid satellite view"}
           title={basemap === "vector" ? t.satellite : t.vector}
@@ -1306,7 +1312,13 @@ export function App() {
         {/* Western Ghats 3D Terrain (hidden on narrow phones to preserve wordmark clearance) */}
         <button
           type="button"
-          onClick={() => setTerrain((v) => !v)}
+          onClick={() =>
+            setTerrain((v) => {
+              const next = !v;
+              diagnostics.captureViewChange({ viewToggle: "terrain", enabled: next, locale: lang });
+              return next;
+            })
+          }
           aria-pressed={terrain}
           aria-label={t.terrain}
           title={t.terrain}
@@ -1323,7 +1335,13 @@ export function App() {
         {/* 3D Globe (hidden on narrow phones to preserve wordmark clearance) */}
         <button
           type="button"
-          onClick={() => setGlobe((g) => !g)}
+          onClick={() =>
+            setGlobe((g) => {
+              const next = !g;
+              diagnostics.captureViewChange({ viewToggle: "globe", enabled: next, locale: lang });
+              return next;
+            })
+          }
           aria-pressed={globe}
           aria-label={t.globe}
           title={globe ? t.flat : t.globe}
@@ -1339,7 +1357,13 @@ export function App() {
         {/* Civic Daylight <-> Tactical OSINT */}
         <button
           type="button"
-          onClick={() => setTheme((prev) => (prev === "daylight" ? "tactical" : "daylight"))}
+          onClick={() =>
+            setTheme((prev) => {
+              const next: ThemeMode = prev === "daylight" ? "tactical" : "daylight";
+              diagnostics.captureViewChange({ viewToggle: "theme", theme: next, locale: lang });
+              return next;
+            })
+          }
           aria-label={theme === "daylight" ? t.tactical : t.daylight}
           title={theme === "daylight" ? t.tactical : t.daylight}
           className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2 sm:px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"

@@ -1054,5 +1054,50 @@ describe("@ashareeri/compliance public seam", () => {
       expect(dfEv.properties.max_fetch_ms).toBe(210);
       expect(dfEv.properties.slowest_resource).toBe("/data/kiifb-projects.geojson");
     });
+
+    it("sanitizes ashareeri_view_changed for dark mode, satellite, and 3D toggles while stripping unknown keys", () => {
+      const res = sanitizeClientTelemetryBatch(
+        JSON.stringify({
+          events: [
+            {
+              event: "ashareeri_view_changed",
+              view_toggle: "theme",
+              theme: "tactical",
+              locale: "ml",
+              userEmail: "leak@example.com",
+            },
+            {
+              event: "ashareeri_view_changed",
+              view_toggle: "basemap",
+              basemap: "satellite",
+              locale: "en",
+            },
+            {
+              event: "ashareeri_view_changed",
+              view_toggle: "terrain",
+              enabled: true,
+              locale: "en",
+            },
+          ],
+        }),
+        { countryCode: "IN", regionCode: "KL", edgeColo: "MAA" },
+      );
+
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+      expect(res.events.length).toBe(3);
+      expect(res.summary.interactions).toBe(3);
+
+      expect(res.events[0]!.properties.view_toggle).toBe("theme");
+      expect(res.events[0]!.properties.theme).toBe("tactical");
+      expect(res.events[0]!.properties.locale).toBe("ml");
+      expect("userEmail" in res.events[0]!.properties).toBe(false);
+
+      expect(res.events[1]!.properties.view_toggle).toBe("basemap");
+      expect(res.events[1]!.properties.basemap).toBe("satellite");
+
+      expect(res.events[2]!.properties.view_toggle).toBe("terrain");
+      expect(res.events[2]!.properties.enabled).toBe(true);
+    });
   });
 });

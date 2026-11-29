@@ -1616,7 +1616,8 @@ export type AllowedClientTelemetryEvent =
   | "ashareeri_jank_summary"
   | "ashareeri_search_health"
   | "ashareeri_district_explored"
-  | "ashareeri_data_fetch_summary";
+  | "ashareeri_data_fetch_summary"
+  | "ashareeri_view_changed";
 
 export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetryEvent> = new Set([
   "$exception",
@@ -1630,6 +1631,7 @@ export const ALLOWED_CLIENT_TELEMETRY_EVENTS: ReadonlySet<AllowedClientTelemetry
   "ashareeri_search_health",
   "ashareeri_district_explored",
   "ashareeri_data_fetch_summary",
+  "ashareeri_view_changed",
 ]);
 
 export interface SanitizedPostHogEvent {
@@ -1679,7 +1681,7 @@ const SAFE_RESOURCE_BUCKET_RE = new RegExp(`^${CLOSED_RESOURCE_BUCKET_PATTERN}$`
 const CLOSED_KERALA_DISTRICT_PATTERN =
   "(?:thiruvananthapuram|kollam|pathanamthitta|alappuzha|kottayam|idukki|ernakulam|thrissur|palakkad|malappuram|kozhikode|wayanad|kannur|kasaragod)";
 const SAFE_BREADCRUMB_STEP_RE = new RegExp(
-  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
+  `^(?:map:ready:(?:vector|satellite)|layer:[a-z0-9-]{2,40}:(?:on|off)|preset:(?:all|none|default)|locale:(?:en|ml)|view:(?:daylight|tactical|vector|satellite|terrain|globe)|rti:print:(?:en|ml)|district:${CLOSED_KERALA_DISTRICT_PATTERN}|fetch_err:${CLOSED_RESOURCE_BUCKET_PATTERN}:\\d{1,3})$`,
 );
 const SAFE_ISO_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
 const SAFE_CSP_DIRECTIVE_RE = /^[a-z-]{3,40}$/;
@@ -1932,6 +1934,14 @@ export function sanitizeClientTelemetryBatch(
     }
     if (ev.basemap === "vector" || ev.basemap === "satellite") {
       props.basemap = ev.basemap;
+    }
+    if (
+      ev.view_toggle === "theme" ||
+      ev.view_toggle === "basemap" ||
+      ev.view_toggle === "terrain" ||
+      ev.view_toggle === "globe"
+    ) {
+      props.view_toggle = ev.view_toggle;
     }
     if (
       ev.metric_name === "LCP" ||
