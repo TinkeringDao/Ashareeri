@@ -1121,6 +1121,30 @@ export function buildCivicIntelligenceSearchHits(
       zoom: 7.2,
       action: { type: "disaster" },
     },
+    {
+      id: "policy-citizen-finance-safety",
+      title: "Citizen Finance: Deposit Safety (DICGC ₹5L vs Post Office / Treasury / PACS)",
+      titleMl: "പൊതുജന ധനകാര്യം: നിക്ഷേപ സുരക്ഷ (DICGC ₹5 ലക്ഷം · പോസ്റ്റ് ഓഫീസ് · ട്രഷറി · PACS)",
+      subtitle: "PPF, SCSS 8.2%, SSY, Kerala Treasury TSB, KSFE & Kerala Bank Rates",
+      subtitleMl: "PPF, SCSS, സുകന്യ സമൃദ്ധി, ട്രഷറി, KSFE, കേരള ബാങ്ക് പലിശ നിരക്കുകൾ",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac", tab: "finance" },
+    },
+    {
+      id: "policy-gold-loan-stamp-duty",
+      title: "Gold Loan Rights (RBI KFS · Ombudsman 14448) & Kerala Stamp Duty (8% + 2%)",
+      titleMl: "സ്വർണപ്പണയ അവകാശങ്ങൾ (RBI 14448) & കേരള സ്റ്റാമ്പ് ഡ്യൂട്ടി / ഫെയർ വാല്യു",
+      subtitle: "KSFE Gold Loan, Fair Value (IGR), KSEB Tariff & MVD Road Tax",
+      subtitleMl: "KSFE സ്വർണപ്പണയം, ഭൂമി ന്യായവില, KSEB നിരക്ക്, വാഹന റോഡ് നികുതി",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac", tab: "finance" },
+    },
   );
 
   return hits;

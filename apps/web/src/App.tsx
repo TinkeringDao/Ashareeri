@@ -293,7 +293,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes">("budget");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "finance">("budget");
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );
@@ -1434,6 +1434,7 @@ export function App() {
         if (hit.action.type === "almanac") {
           setSelected(null);
           engineRef.current?.clearFocusMarker();
+          setAlmanacInitialTab(hit.action.tab ?? "budget");
           setRightSheet("almanac");
           return;
         }
