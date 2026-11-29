@@ -198,7 +198,7 @@ def build_form_page(
         f"""
       <section class="card">
         <h2>{esc(t_title)}</h2>
-        <pre style="white-space:pre-wrap;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.88rem;overflow-x:auto;">{esc(t_body)}</pre>
+        <pre style="white-space:pre-wrap;background:var(--bg-ground);border:1px solid var(--border-subtle);border-radius:4px;padding:16px;font-family:var(--font-mono);font-size:13px;line-height:1.55;overflow-x:auto;color:var(--ink-primary);">{esc(t_body)}</pre>
       </section>"""
         for t_title, t_body in form.get("templates", [])
     )
@@ -389,7 +389,7 @@ def build_collectors_directory_page(
         <h2>All 14 Kerala District Collectorates</h2>
         <table style="width:100%;border-collapse:collapse;font-size:0.92rem;">
           <thead>
-            <tr style="text-align:left;border-bottom:2px solid var(--border);">
+            <tr style="text-align:left;border-bottom:2px solid var(--border-hairline);">
               <th style="padding:10px 8px;">District</th>
               <th style="padding:10px 8px;">District Collector (IAS)</th>
               <th style="padding:10px 8px;">Official Email</th>
@@ -398,7 +398,7 @@ def build_collectors_directory_page(
             </tr>
           </thead>
           <tbody>
-            {"".join(rows_html).replace("<td>", '<td style="padding:10px 8px;border-bottom:1px solid var(--border);">')}
+            {"".join(rows_html).replace("<td>", '<td style="padding:10px 8px;border-bottom:1px solid var(--border-hairline);">')}
           </tbody>
         </table>
       </section>
@@ -446,7 +446,7 @@ def build_go_directory_page(
         if not otitle:
             continue
         link_html = f' — <a href="{esc(ourl)}" rel="noopener noreferrer">Official Source</a>' if ourl.startswith("https://") else ""
-        order_items.append(f"<li><strong><code>{esc(oid)}</code> · {esc(otitle)}</strong>{link_html}<br/><span style=\"color:var(--muted);\">{esc(osumm)}</span></li>")
+        order_items.append(f"<li><strong><code>{esc(oid)}</code> · {esc(otitle)}</strong>{link_html}<br/><span style=\"color:var(--ink-muted);\">{esc(osumm)}</span></li>")
 
     if not order_items:
         order_items = [
@@ -540,9 +540,9 @@ def build_dams_directory_page(
         dslug = slugify(dist)
         rows_html.append(
             f"<tr>"
-            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border);\"><strong>{esc(name)}</strong></td>"
-            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border);\"><a href=\"/kerala/{esc(dslug)}/\">{esc(dist)}</a></td>"
-            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border);\">{esc(agency)}</td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\"><strong>{esc(name)}</strong></td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\"><a href=\"/kerala/{esc(dslug)}/\">{esc(dist)}</a></td>"
+            f"<td style=\"padding:9px 8px;border-bottom:1px solid var(--border-hairline);\">{esc(agency)}</td>"
             f"</tr>"
         )
 
@@ -550,7 +550,7 @@ def build_dams_directory_page(
         f"""
         <table style="width:100%;border-collapse:collapse;font-size:0.92rem;">
           <thead>
-            <tr style="text-align:left;border-bottom:2px solid var(--border);">
+            <tr style="text-align:left;border-bottom:2px solid var(--border-hairline);">
               <th style="padding:9px 8px;">Dam / Reservoir</th>
               <th style="padding:9px 8px;">District</th>
               <th style="padding:9px 8px;">Agency</th>
@@ -646,7 +646,8 @@ def build_lsgi_ward_pages(
         lat = row.get("lat")
         lon = row.get("lon")
 
-        base_slug = slugify(f"{name}-{lsg_type}")
+        label_full = f"{name} {lsg_type}" if lsg_type.lower() not in name.lower() else name
+        base_slug = slugify(label_full)
         rel_key = f"{d_slug}/{base_slug}"
         if rel_key in used_slugs:
             base_slug = f"{base_slug}-{slugify(lsg_id)}"
@@ -655,7 +656,6 @@ def build_lsgi_ward_pages(
 
         path = f"/lsgi/{d_slug}/{base_slug}/"
         rel_file = f"lsgi/{d_slug}/{base_slug}/index.html"
-        label_full = f"{name} {lsg_type}" if lsg_type.lower() not in name.lower() else name
         links_by_district[d_slug].append((label_full, path))
 
         # Gather wards belonging to this LSGI
@@ -686,9 +686,9 @@ def build_lsgi_ward_pages(
             wml = str(w.get("ml") or "")
             ward_rows_html.append(
                 f"<tr>"
-                f"<td style=\"padding:8px;border-bottom:1px solid var(--border);font-weight:700;\">Ward {esc(wnum)}</td>"
-                f"<td style=\"padding:8px;border-bottom:1px solid var(--border);\">{esc(wname)}</td>"
-                f"<td style=\"padding:8px;border-bottom:1px solid var(--border);\">{esc(wml)}</td>"
+                f"<td style=\"padding:8px;border-bottom:1px solid var(--border-hairline);font-weight:700;\">Ward {esc(wnum)}</td>"
+                f"<td style=\"padding:8px;border-bottom:1px solid var(--border-hairline);\">{esc(wname)}</td>"
+                f"<td style=\"padding:8px;border-bottom:1px solid var(--border-hairline);\">{esc(wml)}</td>"
                 f"</tr>"
             )
 
@@ -698,7 +698,7 @@ def build_lsgi_ward_pages(
         <h2>Delimited Wards in {esc(label_full)} ({ward_count} Wards)</h2>
         <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
           <thead>
-            <tr style="text-align:left;border-bottom:2px solid var(--border);">
+            <tr style="text-align:left;border-bottom:2px solid var(--border-hairline);">
               <th style="padding:8px;">Ward No.</th>
               <th style="padding:8px;">Ward Name (English)</th>
               <th style="padding:8px;">വാർഡ് പേര് (Malayalam)</th>
