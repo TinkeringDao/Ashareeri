@@ -867,6 +867,12 @@ export interface LiveOsintStats {
   totalWeatherDistricts: number;
 }
 
+export type SearchHitAction =
+  | { type: "sitrep"; district: string }
+  | { type: "slabs"; tab: CivicSlabTab }
+  | { type: "disaster" }
+  | { type: "almanac" };
+
 export interface SearchHit {
   id: string;
   title: string;
@@ -892,11 +898,15 @@ export interface SearchHit {
     | "kiifb-corridor"
     | "ai-camera"
     | "dam"
-    | "landslide";
+    | "landslide"
+    | "office"
+    | "spv"
+    | "policy";
   lon: number;
   lat: number;
   zoom: number;
   payload?: SelectedEntity;
+  action?: SearchHitAction;
 }
 
 export type KiifbBlockerKey = "la" | "utility_shift" | "clearance" | "retender" | "court_stay" | "none";

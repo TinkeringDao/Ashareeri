@@ -30,7 +30,7 @@ export const COPY: Record<
 > = {
   en: {
     subtitle: "Kerala Civic, Infrastructure & Accountability Map",
-    searchPlaceholder: "Search ward, road, place...",
+    searchPlaceholder: "Search ward, dam, collector, G.O., road...",
     searchingStreets: "Searching Kerala streets, wards & addresses...",
     noMatches: "No matching Kerala ward, street, or project found.",
     daylight: "Civic Daylight",
@@ -99,7 +99,7 @@ export const COPY: Record<
   },
   ml: {
     subtitle: "കേരള ഓപ്പൺ സിവിക് & അടിസ്ഥാന സൗകര്യ ഭൂപടം",
-    searchPlaceholder: "വാർഡ്, റോഡ് തിരയുക...",
+    searchPlaceholder: "വാർഡ്, അണക്കെട്ട്, കളക്ടർ, ഉത്തരവ്...",
     searchingStreets: "കേരളത്തിലെ തെരുവുകളും വാർഡുകളും തിരയുന്നു...",
     noMatches: "യോജിച്ച വാർഡോ തെരുവോ പദ്ധതിയോ കണ്ടെത്താനായില്ല.",
     daylight: "സിവിക് ഡേലൈറ്റ്",

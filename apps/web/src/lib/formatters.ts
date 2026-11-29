@@ -1,12 +1,15 @@
 import type {
   BasemapMode,
+  CivicSlabsPayload,
   CivicStatusKey,
   DistrictMeta,
   Language,
   LayerId,
   LiveOsintStats,
   LiveWeatherSnapshot,
+  SearchHit,
   SelectedEntity,
+  StateSummary,
   ThemeMode,
 } from "./types";
 
@@ -927,4 +930,198 @@ export function buildPrintableSitRepHtml(data: PrintableSitRepData): string {
 
 export function openPrintableSitRep(data: PrintableSitRepData): void {
   openPrintableHtmlDocument(buildPrintableSitRepHtml(data), "ashareeri-print-sitrep-btn");
+}
+
+const CORE_SPV_SEARCH_DIRECTORY: ReadonlyArray<{
+  id: string;
+  acronym: string;
+  fullName: string;
+  nameMl: string;
+  focusEn: string;
+  focusMl: string;
+}> = [
+  { id: "krfb", acronym: "KRFB", fullName: "Kerala Road Fund Board", nameMl: "കേരള റോഡ് ഫണ്ട് ബോർഡ് (KRFB)", focusEn: "KIIFB Highways & Road Corridors", focusMl: "കിഫ്ബി റോഡ് ഇടനാഴികൾ" },
+  { id: "kwa", acronym: "KWA", fullName: "Kerala Water Authority", nameMl: "കേരള വാട്ടർ അതോറിറ്റി (KWA)", focusEn: "Drinking Water & Utility Shifting", focusMl: "കുടിവെള്ളം & പൈപ്പ് മാറ്റിസ്ഥാപിക്കൽ" },
+  { id: "kite", acronym: "KITE", fullName: "Kerala Infrastructure and Technology for Education", nameMl: "കൈറ്റ് (KITE) — പൊതുവിദ്യാഭ്യാസ സാങ്കേതികവിദ്യ", focusEn: "Hi-Tech Public Schools & KIIFB Works", focusMl: "പൊതുവിദ്യാലയ നവീകരണം" },
+  { id: "kila", acronym: "KILA", fullName: "Kerala Institute of Local Administration", nameMl: "കില (KILA) — തദ്ദേശ സ്വയംഭരണ പരിശീലനം", focusEn: "Local Self-Government Works & Training", focusMl: "തദ്ദേശ സ്വയംഭരണ പദ്ധതികൾ" },
+  { id: "kscc", acronym: "KSCC", fullName: "Kerala State Construction Corporation", nameMl: "കേരള സ്റ്റേറ്റ് കൺസ്ട്രക്ഷൻ കോർപറേഷൻ (KSCC)", focusEn: "Public Buildings & Bridges", focusMl: "പൊതുകെട്ടിടങ്ങളും പാലങ്ങളും" },
+  { id: "hites", acronym: "HITES / HLL", fullName: "HLL Infra Tech Services Ltd", nameMl: "എച്ച്.എൽ.എൽ ഇൻഫ്രാ ടെക് (HITES)", focusEn: "Government Medical Colleges & Hospitals", focusMl: "മെഡിക്കൽ കോളേജ് & ആശുപത്രി നിർമ്മാണം" },
+  { id: "kitco", acronym: "KITCO", fullName: "KITCO Ltd", nameMl: "കിറ്റ്കോ (KITCO)", focusEn: "Public Infrastructure & Consultancy", focusMl: "അടിസ്ഥാന സൗകര്യ നിർമ്മാണ ഏജൻസി" },
+  { id: "kseb", acronym: "KSEB", fullName: "Kerala State Electricity Board", nameMl: "കെ.എസ്.ഇ.ബി (KSEB)", focusEn: "Power Grid, TransGrid 2.0 & Nilaavu LED", focusMl: "വൈദ്യുതി വിതരണം & നിലാവ് തെരുവുവിളക്ക്" },
+  { id: "pwd", acronym: "PWD", fullName: "Kerala Public Works Department", nameMl: "പൊതുമരാമത്ത് വകുപ്പ് (PWD)", focusEn: "State Roads, Bridges & Pothole DLP", focusMl: "സംസ്ഥാന റോഡുകളും ഡി.എൽ.പി വാറന്റിയും" },
+  { id: "kstp", acronym: "KSTP", fullName: "Kerala State Transport Project", nameMl: "കേരള സ്റ്റേറ്റ് ട്രാൻസ്പോർട്ട് പ്രോജക്ട് (KSTP)", focusEn: "State Highway Upgrades", focusMl: "സംസ്ഥാന പാതാ വികസനം" },
+  { id: "rbdck", acronym: "RBDCK", fullName: "Roads and Bridges Development Corporation of Kerala", nameMl: "റോഡ്സ് & ബ്രിഡ്ജസ് കോർപറേഷൻ (RBDCK)", focusEn: "Rail Overbridges & Bypasses", focusMl: "റെയിൽവേ മേൽപ്പാലങ്ങളും ബൈപ്പാസുകളും" },
+];
+
+/**
+ * Builds instant client-side search hits for:
+ * 1. Senior Public Offices & all 14 District Collectors (from auto-synced state-summary.json; zero personal PII)
+ * 2. Executing Agencies / SPVs (KRFB, KWA, KITE, KILA, KSCC, HITES, KITCO, KSEB, PWD, KSTP, RBDCK)
+ * 3. Landmark G.O.s, Bills, Civic Slabs & 24x7 Emergency Helplines (from civic-slabs.json)
+ */
+export function buildCivicIntelligenceSearchHits(
+  summary: StateSummary | null,
+  civicSlabs: CivicSlabsPayload | null,
+): SearchHit[] {
+  const hits: SearchHit[] = [];
+
+  // 1. All 14 District Collectors (live auto-synced from GoK / NIC directories) -> District SitRep
+  const distCoordByKey = new Map<string, { lat: number; lon: number; name: string; nameMl: string }>();
+  for (const d of summary?.districts ?? []) {
+    distCoordByKey.set(d.name.trim().toLowerCase(), {
+      lat: d.lat,
+      lon: d.lon,
+      name: d.name,
+      nameMl: d.name_ml,
+    });
+  }
+
+  for (const col of summary?.civic_indicators?.public_servants?.district_collectors ?? []) {
+    const dist = canonicalDistrictName(col.district) ?? col.district;
+    const coord = distCoordByKey.get(dist.toLowerCase()) ?? { lat: 10.45, lon: 76.2711, name: dist, nameMl: formatDistrictMl(dist) };
+    const safeOfficer = col.collector ? scrubPiiText(col.collector) : "";
+    const title = safeOfficer
+      ? `${safeOfficer} — District Collector, ${dist}`
+      : `District Collector, ${dist}`;
+    const titleMl = safeOfficer
+      ? `${safeOfficer} — ജില്ലാ കളക്ടർ, ${coord.nameMl}`
+      : `ജില്ലാ കളക്ടർ, ${coord.nameMl}`;
+    hits.push({
+      id: `office-collector-${dist.toLowerCase()}`,
+      title,
+      titleMl,
+      subtitle: `${dist} Collector · DDC / DDMA Chair · Open District SitRep`,
+      subtitleMl: `${coord.nameMl} കളക്ടറേറ്റ് · ജില്ലാ സ്ഥിതിവിവരം തുറക്കുക`,
+      kind: "office",
+      lon: coord.lon,
+      lat: coord.lat,
+      zoom: 10.8,
+      action: { type: "sitrep", district: dist },
+    });
+  }
+
+  // State Apex Constitutional & Statutory Public Offices
+  hits.push(
+    {
+      id: "office-chief-secretary",
+      title: "Chief Secretary, Government of Kerala (Secretariat)",
+      titleMl: "ചീഫ് സെക്രട്ടറി, കേരള സർക്കാർ (സെക്രട്ടേറിയറ്റ്)",
+      subtitle: "State Administration · G.O.s, Bills & Public Accountability",
+      subtitleMl: "സംസ്ഥാന ഭരണസിരാകേന്ദ്രം · ഉത്തരവുകൾ & നയരേഖകൾ",
+      kind: "office",
+      lon: 76.9492,
+      lat: 8.5067,
+      zoom: 13.5,
+      action: { type: "slabs", tab: "policies" },
+    },
+    {
+      id: "office-dgp-kerala-police",
+      title: "State Police Chief (DGP), Kerala Police & SCRB",
+      titleMl: "സംസ്ഥാന പോലീസ് മേധാവി (DGP) · കേരള പോലീസ് & SCRB",
+      subtitle: "Police Safety, Crime Statistics & ERSS 112",
+      subtitleMl: "പോലീസ് സുരക്ഷാ വിവരങ്ങൾ & അടിയന്തര സഹായം 112",
+      kind: "office",
+      lon: 76.9609,
+      lat: 8.5142,
+      zoom: 13.5,
+      action: { type: "slabs", tab: "police" },
+    },
+    {
+      id: "office-vacb-cag",
+      title: "Vigilance & Anti-Corruption Bureau (VACB) & CAG Kerala",
+      titleMl: "വിജിലൻസ് (VACB) & സി.എ.ജി (CAG) ഓഡിറ്റ്",
+      subtitle: "Public Audit Reports, Trap Statistics & Vigilance Helpline 1064",
+      subtitleMl: "പൊതു ഓഡിറ്റ് റിപ്പോർട്ടുകൾ & വിജിലൻസ് ഹെൽപ്‌ലൈൻ 1064",
+      kind: "office",
+      lon: 76.9562,
+      lat: 8.5105,
+      zoom: 13.5,
+      action: { type: "slabs", tab: "vigilance" },
+    },
+    {
+      id: "office-ksdma-seoc",
+      title: "KSDMA State Emergency Operations Centre (SEOC 1070 · DEOC 1077)",
+      titleMl: "സംസ്ഥാന ദുരന്തനിവാരണ അതോറിറ്റി (SEOC 1070 · DEOC 1077)",
+      subtitle: "Open Disaster Recon — Rain Radar, Dams, Landslides & Flood Bulletins",
+      subtitleMl: "ദുരന്ത നിരീക്ഷണ മോഡ് — മഴ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ മുന്നറിയിപ്പുകൾ",
+      kind: "office",
+      lon: 76.9569,
+      lat: 8.5112,
+      zoom: 7.4,
+      action: { type: "disaster" },
+    },
+  );
+
+  // 2. Executing Agencies / SPVs -> District SitRep
+  for (const spv of CORE_SPV_SEARCH_DIRECTORY) {
+    hits.push({
+      id: `spv-${spv.id}`,
+      title: `${spv.acronym} — ${spv.fullName}`,
+      titleMl: spv.nameMl,
+      subtitle: `${spv.focusEn} · Filter works in District SitRep`,
+      subtitleMl: `${spv.focusMl} · ജില്ലാ സ്ഥിതിവിവരത്തിൽ കാണുക`,
+      kind: "spv",
+      lon: 76.9492,
+      lat: 8.5067,
+      zoom: 7.4,
+      action: { type: "sitrep", district: "Ernakulam" },
+    });
+  }
+
+  // 3. Landmark G.O.s, Bills, Civic Slabs & 24x7 Helplines
+  for (const order of civicSlabs?.statutory_orders ?? []) {
+    hits.push({
+      id: `policy-go-${order.id}`,
+      title: `${order.title_en}${order.citation ? ` (${order.citation})` : ""}`,
+      titleMl: order.title_ml || order.title_en,
+      subtitle: `${order.dept} · ${order.citation} · ${order.date}`,
+      subtitleMl: `${order.dept} · സർക്കാർ ഉത്തരവ് / ബിൽ`,
+      kind: "policy",
+      lon: 76.9492,
+      lat: 8.5067,
+      zoom: 7.2,
+      action: { type: "slabs", tab: "policies" },
+    });
+  }
+
+  hits.push(
+    {
+      id: "policy-nilaavu-led",
+      title: "Nilaavu LED Streetlight Mission (KSEB / LSGD)",
+      titleMl: "നിലാവ് എൽ.ഇ.ഡി തെരുവുവിളക്ക് പദ്ധതി",
+      subtitle: "Statewide LED Streetlight Progress & District SitRep",
+      subtitleMl: "ജില്ലാതല തെരുവുവിളക്ക് പുരോഗതി & സ്ഥിതിവിവരം",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac" },
+    },
+    {
+      id: "policy-kms-migration",
+      title: "Kerala Migration Survey (KMS 2023) & Pravasi Remittances",
+      titleMl: "കേരള പ്രവാസി സർവേ (KMS 2023) & പ്രവാസി വരുമാനം",
+      subtitle: "22 Lakh Emigrants · ₹2.16 Lakh Cr Remittances · Open Migration Slab",
+      subtitleMl: "22 ലക്ഷം പ്രവാസികൾ · ₹2.16 ലക്ഷം കോടി — പ്രവാസി വിവരങ്ങൾ കാണുക",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "slabs", tab: "migration" },
+    },
+    {
+      id: "policy-disaster-helplines",
+      title: "Emergency Helplines: SEOC 1070 · DEOC 1077 · ERSS 112 · Ambulance 108",
+      titleMl: "അടിയന്തര ഹെൽപ്‌ലൈനുകൾ: SEOC 1070 · DEOC 1077 · 112 · ആംബുലൻസ് 108",
+      subtitle: "Open Disaster Recon — Live Rainfall, Dams & KSDMA Alerts",
+      subtitleMl: "ദുരന്ത നിരീക്ഷണ മോഡ് തുറക്കുക — മഴ, അണക്കെട്ട്, KSDMA അറിയിപ്പുകൾ",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "disaster" },
+    },
+  );
+
+  return hits;
 }

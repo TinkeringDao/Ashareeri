@@ -149,6 +149,9 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
     "ai-camera": "AI Cam",
     dam: "Dam",
     landslide: "Landslide",
+    office: "Public Office",
+    spv: "Agency / SPV",
+    policy: "G.O. / Civic",
   },
   ml: {
     ward: "വാർഡ്",
@@ -170,6 +173,9 @@ const KIND_BADGE: Record<Language, Record<SearchHit["kind"], string>> = {
     "ai-camera": "AI ക്യാമറ",
     dam: "അണക്കെട്ട്",
     landslide: "ഉരുൾപൊട്ടൽ",
+    office: "പൊതുഓഫീസ്",
+    spv: "ഏജൻസി (SPV)",
+    policy: "ഉത്തരവ് / സഹായം",
   },
 };
 
