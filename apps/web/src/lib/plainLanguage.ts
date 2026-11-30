@@ -446,6 +446,8 @@ export function buildCitizenBrief(
     const kindNote =
       entity.subKind === "waste"
         ? isMl ? "പൊതു മാലിന്യ സംസ്കരണ കേന്ദ്രം" : "Taxpayer-funded public waste management facility"
+        : entity.subKind === "substation"
+          ? isMl ? "KSEB വൈദ്യുതി സബ്‌സ്റ്റേഷൻ" : "KSEB electrical substation"
         : entity.subKind === "solar-farm"
           ? isMl ? "പൊതുമേഖലാ സോളാർ / പുനരുപയോഗ ഊർജ പാർക്ക്" : "Public utility-scale solar / renewable energy farm"
           : entity.subKind === "industrial-park"
@@ -461,12 +463,19 @@ export function buildCitizenBrief(
           label: isMl ? "നികുതിദായക പ്രാധാന്യം" : "Taxpayer & public impact",
           text: entity.notes,
         },
-        {
-          label: isMl ? "ഓഡിറ്റും മലിനീകരണ നിരീക്ഷണവും" : "Public audit & pollution oversight",
-          text: isMl
-            ? "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകൾ സി.എ.ജിയും (CAG) സാമ്പത്തിക അവലോകനവും പരിശോധിക്കുന്നു; മാലിന്യ/വായു നിലവാരം KSPCB നിരീക്ഷിക്കുന്നു."
-            : "Subject to RTI Act 2005, CAG / State Economic Review financial audits, and Kerala State Pollution Control Board (KSPCB) environmental compliance.",
-        },
+        entity.subKind === "substation"
+          ? {
+              label: isMl ? "പരാതി & നിയന്ത്രണം" : "Complaints & regulation",
+              text: isMl
+                ? "വൈദ്യുതി മുടക്കം 1912-ൽ അറിയിക്കാം; പരിഹാരമില്ലെങ്കിൽ CGRF, തുടർന്ന് ഇലക്ട്രിസിറ്റി ഓംബുഡ്സ്മാൻ. സേവന നിലവാരം KSERC നിയന്ത്രിക്കുന്നു."
+                : "Report outages on 1912; unresolved complaints go to the CGRF, then the Electricity Ombudsman. Supply standards are regulated by KSERC.",
+            }
+          : {
+              label: isMl ? "ഓഡിറ്റും മലിനീകരണ നിരീക്ഷണവും" : "Public audit & pollution oversight",
+              text: isMl
+                ? "പൊതുമേഖലാ ഫാക്ടറികളുടെ ലാഭ-നഷ്ട കണക്കുകൾ സി.എ.ജിയും (CAG) സാമ്പത്തിക അവലോകനവും പരിശോധിക്കുന്നു; മാലിന്യ/വായു നിലവാരം KSPCB നിരീക്ഷിക്കുന്നു."
+                : "Subject to RTI Act 2005, CAG / State Economic Review financial audits, and Kerala State Pollution Control Board (KSPCB) environmental compliance.",
+            },
       ],
       jargonTerms: [],
     };

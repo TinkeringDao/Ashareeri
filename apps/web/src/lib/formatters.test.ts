@@ -247,6 +247,37 @@ describe("formatters & layman civic public seam", () => {
     }, "en").tier).toBe("central");
   });
 
+  it("routes KSEB substations through the electricity grievance ladder instead of the PSU factory chain", () => {
+    const chain = resolveAccountabilityChain(
+      {
+        kind: "public-industry",
+        id: "kseb-220-pallom",
+        name: "220 kV Substation Pallom (Kottayam)",
+        nameMl: "",
+        subKind: "substation",
+        category: "220 kV Substation",
+        authority: "KSEB SBU-Transmission",
+        district: "Kottayam",
+        notes: "",
+        sourceUrl: "https://sldckerala.com/",
+        lon: 76.5335,
+        lat: 9.5462,
+      },
+      null,
+      null,
+    );
+    expect(chain).toHaveLength(4);
+    expect(chain[0]?.helpline).toContain("1912");
+    expect(chain[3]?.portalUrl).toBe("https://cgrf.kseb.in/");
+    expect(chain.map((n) => n.role).join(" ")).not.toContain("KINFRA");
+    for (const node of chain) {
+      expect(assertFactualCopy(node.duty)).toBe(true);
+      expect(assertFactualCopy(node.dutyMl)).toBe(true);
+      expect(scrubPiiText(node.incumbent ?? "")).toBe(node.incumbent ?? "");
+    }
+  });
+
+
   it("omits irrelevant RTI drafting on live flights, airports, maritime, KSRTC & ecology while keeping accountable civic records", () => {
     expect(
       isRtiApplicable({
