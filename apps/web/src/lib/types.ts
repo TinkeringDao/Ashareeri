@@ -101,6 +101,14 @@ export interface PortalUptimeEntry {
   checked_at_utc: string;
 }
 
+export interface SldcReservoirStorage {
+  name: string;
+  frl_m: number | null;
+  level_m: number | null;
+  storage_pct: number | null;
+  generation_capability_mu: number | null;
+}
+
 export interface SldcPowerGridSnapshot {
   available: boolean;
   source_url: string;
@@ -117,6 +125,7 @@ export interface SldcPowerGridSnapshot {
   hydro_storage_mu: number | null;
   hydro_capacity_mu: number | null;
   idukki_storage_pct: number | null;
+  reservoirs?: SldcReservoirStorage[];
 }
 
 export interface StateSummary {
