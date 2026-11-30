@@ -140,6 +140,26 @@ const PUBLIC_RATE_BARS: readonly SafeRateBar[] = [
   },
 ];
 
+/** Malayalam names for KSEB hydel reservoirs published in the SLDC Kerala storage bulletin. */
+const RESERVOIR_NAMES_ML: Record<string, string> = {
+  Idukki: "ഇടുക്കി",
+  Pamba: "പമ്പ (ശബരിഗിരി)",
+  Kakki: "കക്കി",
+  Sholayar: "ഷോളയാർ",
+  Idamalayar: "ഇടമലയാർ",
+  Kundala: "കുണ്ടള",
+  Maduppatty: "മാട്ടുപ്പെട്ടി",
+  Kuttiadi: "കുറ്റ്യാടി",
+  Thariode: "ബാണാസുര സാഗർ",
+  Anayirankal: "ആനയിറങ്കൽ",
+  Ponmudi: "പൊന്മുടി",
+  Neriamangalam: "നേര്യമംഗലം",
+  Poringal: "പൊരിങ്ങൽ",
+  Sengulam: "ചെങ്കുളം",
+  "Lower Periyar": "ലോവർ പെരിയാർ",
+  Kakkad: "കക്കാട്",
+};
+
 const KSEB_DOMESTIC_SLABS = [
   { unitsEn: "BPL (≤40 u/mo)", unitsMl: "BPL (≤40 യൂണിറ്റ്)", rate: "₹1.50/u", fixed: "₹0" },
   { unitsEn: "0 – 50 u/mo", unitsMl: "0 – 50 യൂണിറ്റ്", rate: "₹3.35/u", fixed: "₹50" },
@@ -155,6 +175,7 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
   const isMl = lang === "ml";
   const [biMonthlyUnits, setBiMonthlyUnits] = useState(320);
   const ksebEstimate = estimateKsebBiMonthlyBill(biMonthlyUnits);
+  const reservoirs = (powerGrid?.reservoirs ?? []).filter((r) => r.storage_pct !== null);
 
   return (
     <div className="space-y-4">
@@ -442,9 +463,35 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
             {(powerGrid.hydel_mu !== null || powerGrid.idukki_storage_pct !== null) && (
               <div className="mt-1.5 text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                 {isMl
-                  ? `ജലവൈദ്യുതി: ${powerGrid.hydel_mu ?? "—"} MU · ബാറ്ററി (BESS): ${powerGrid.bess_mu ?? 0} MU · ഇടുക്കി സംഭരണം: ${powerGrid.idukki_storage_pct ?? "—"}%`
-                  : `Hydel: ${powerGrid.hydel_mu ?? "—"} MU · BESS: ${powerGrid.bess_mu ?? 0} MU · Idukki Reservoir: ${powerGrid.idukki_storage_pct ?? "—"}%`}
+                  ? `ജലവൈദ്യുതി: ${powerGrid.hydel_mu ?? "—"} MU · ബാറ്ററി (BESS): ${powerGrid.bess_mu ?? "—"} MU · ഇടുക്കി സംഭരണം: ${powerGrid.idukki_storage_pct ?? "—"}%`
+                  : `Hydel: ${powerGrid.hydel_mu ?? "—"} MU · BESS: ${powerGrid.bess_mu ?? "—"} MU · Idukki Reservoir: ${powerGrid.idukki_storage_pct ?? "—"}%`}
               </div>
+            )}
+            {reservoirs.length > 0 && (
+              <details className="mt-1.5 text-[10.5px]">
+                <summary className="cursor-pointer font-semibold text-[var(--ink-secondary)]">
+                  {isMl ? `KSEB അണക്കെട്ടുകളിലെ സംഭരണം (${reservoirs.length})` : `KSEB reservoir storage (${reservoirs.length})`}
+                </summary>
+                <ul className="m-0 mt-1 list-none space-y-1 p-0">
+                  {reservoirs.map((r) => (
+                    <li key={r.name} className="grid grid-cols-[minmax(0,7.5rem)_1fr_2.75rem] items-center gap-1.5 tabular-nums">
+                      <span className="truncate text-[var(--ink-primary)]">{isMl ? (RESERVOIR_NAMES_ML[r.name] ?? r.name) : r.name}</span>
+                      <span className="h-1.5 overflow-hidden rounded-full bg-[var(--border-hairline)]" aria-hidden="true">
+                        <span
+                          className="block h-full rounded-full bg-emerald-600 dark:bg-emerald-400"
+                          style={{ width: `${Math.min(100, Math.max(0, r.storage_pct ?? 0))}%` }}
+                        />
+                      </span>
+                      <span className="text-right font-semibold text-[var(--ink-primary)]">{`${r.storage_pct}%`}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="m-0 mt-1 text-[10px] text-[var(--ink-muted)]">
+                  {isMl
+                    ? "ശതമാനം = ഫലപ്രദ സംഭരണം (SLDC പ്രതിദിന ബുള്ളറ്റിൻ). കക്കി പമ്പയോടൊപ്പം റിപ്പോർട്ട് ചെയ്യുന്നു."
+                    : "Percent of effective storage per SLDC daily bulletin. Kakki is reported together with Pamba (Sabarigiri)."}
+                </p>
+              </details>
             )}
           </div>
         )}
