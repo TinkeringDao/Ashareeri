@@ -1022,4 +1022,29 @@ describe("formatters & layman civic public seam", () => {
     expect(searchKeralaCorpus(hits, "Karunya")[0]?.action).toEqual({ type: "almanac", tab: "welfare" });
     expect(searchKeralaCorpus(hits, "Aawaz")[0]?.action).toEqual({ type: "almanac", tab: "welfare" });
   });
+
+  it("drafts KSEB substation RTI questions on capacity, grid upgrades and interruptions instead of PSU finances", () => {
+    const route = buildRtiRoute(
+      {
+        kind: "public-industry",
+        id: "kseb-220-pallom",
+        name: "220 kV Substation Pallom (Kottayam)",
+        nameMl: "",
+        subKind: "substation",
+        category: "220 kV Substation",
+        authority: "KSEB SBU-Transmission",
+        district: "Kottayam",
+        notes: "",
+        sourceUrl: "https://sldckerala.com/",
+        lon: 76.5335,
+        lat: 9.5462,
+      },
+      "en",
+    );
+    expect(route.tier).toBe("state");
+    expect(route.draftText).toContain("TransGrid 2.0");
+    expect(route.draftText).toContain("RDSS");
+    expect(route.draftText).toContain("feeder interruptions");
+    expect(route.draftText).not.toContain("net profit/loss");
+  });
 });
