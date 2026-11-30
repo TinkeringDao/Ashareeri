@@ -6,15 +6,19 @@ import {
   Check,
   CloudRain,
   Droplets,
+  FileText,
   Link2,
   Printer,
   Radar,
   Route,
+  Scale,
+  Shield,
   ShieldCheck,
   X,
 } from "lucide-react";
 import { fetchCivicJson } from "../lib/civicCache";
 import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
+import { CivicSlabTabPanel } from "./CivicSlabsDrawer";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import {
   buildAtlasPermalink,
@@ -26,6 +30,7 @@ import {
   openPrintableSitRep,
 } from "../lib/formatters";
 import type {
+  CivicSlabsPayload,
   KiifbBlockerKey,
   KiifbCorridorIndexRow,
   KiifbSector,
@@ -36,6 +41,8 @@ import type {
   StateSummary,
   TalukIndexItem,
 } from "../lib/types";
+
+export type GovOpsTabId = "district" | "orders" | "police" | "vigilance";
 
 interface PointGeoJson {
   features: Array<{
@@ -49,6 +56,8 @@ interface DistrictSitRepSheetProps {
   district: string;
   lang: Language;
   summary: StateSummary | null;
+  civicSlabs?: CivicSlabsPayload | null;
+  initialTab?: GovOpsTabId;
   weatherSnapshots: LiveWeatherSnapshot[];
   onChangeDistrict: (district: string) => void;
   onJumpTo: (hit: SearchHit) => void;
@@ -154,14 +163,23 @@ export function DistrictSitRepSheet({
   district,
   lang,
   summary,
+  civicSlabs = null,
+  initialTab = "district",
   weatherSnapshots,
   onChangeDistrict,
   onJumpTo,
   onClose,
 }: DistrictSitRepSheetProps) {
   const isMl = lang === "ml";
+  const [govTab, setGovTab] = useState<GovOpsTabId>(initialTab);
   const [projectsFc, setProjectsFc] = useState<PointGeoJson | null>(null);
   const [corridors, setCorridors] = useState<KiifbCorridorIndexRow[]>([]);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setGovTab(initialTab);
+    }
+  }, [open, initialTab]);
   const [damsFc, setDamsFc] = useState<PointGeoJson | null>(null);
   const [landslidesFc, setLandslidesFc] = useState<PointGeoJson | null>(null);
   const [camerasFc, setCamerasFc] = useState<PointGeoJson | null>(null);
@@ -494,38 +512,61 @@ export function DistrictSitRepSheet({
     });
   };
 
+  const govTabs: Array<{ id: GovOpsTabId; labelEn: string; labelMl: string; icon: typeof ShieldCheck }> = [
+    { id: "district", labelEn: "District", labelMl: "ജില്ല", icon: ShieldCheck },
+    { id: "orders", labelEn: "G.O.s", labelMl: "ഉത്തരവുകൾ", icon: FileText },
+    { id: "police", labelEn: "Police", labelMl: "പോലീസ്", icon: Shield },
+    { id: "vigilance", labelEn: "Audit", labelMl: "ഓഡിറ്റ്", icon: Scale },
+  ];
+
   return (
     <aside
-      aria-label={isMl ? `${districtMl} ജില്ലാ സ്ഥിതിവിവരം` : `${district} District SitRep`}
-      className="atlas-float animate-dock fixed bottom-[72px] xl:bottom-3 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      aria-label={isMl ? `ഭരണകൂടം & ജില്ലാ അവലോകനം — ${districtMl}` : `District & GovOps Brief — ${district}`}
+      lang={lang}
+      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
-      {/* Header with 14-District Switcher + Shareable Permalink + Printable A4 SitRep */}
+      {/* Header with GovOps Badge + 14-District Switcher + Shareable Permalink + Printable A4 SitRep */}
       <header className="flex flex-col gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-[4px] bg-[var(--accent-primary-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-primary)]">
                 <ShieldCheck className="h-3 w-3" />
-                <span>{isMl ? "ജില്ലാ സ്ഥിതിവിവരം" : "District SitRep"}</span>
+                <span>{isMl ? "ഭരണം & ജില്ലാ അവലോകനം" : "District & GovOps"}</span>
               </span>
               <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                {isMl ? "വികസനം · ദുരന്തനിവാരണം · സുരക്ഷ" : "DDC · DDMA · DRSC"}
+                {isMl ? "DDC · DDMA · G.O. · ഓഡിറ്റ്" : "DDC · DDMA · G.O. · Audit"}
               </span>
             </div>
             <h2 className="mt-1 mb-0 truncate text-[17px] font-semibold tracking-tight text-[var(--ink-primary)]">
-              {isMl ? districtMl : `${district} · ${districtMl}`}
+              {govTab === "district"
+                ? isMl
+                  ? districtMl
+                  : `${district} · ${districtMl}`
+                : govTab === "orders"
+                  ? isMl
+                    ? "സർക്കാർ ഉത്തരവുകൾ & നിയമസഭാ ബില്ലുകൾ"
+                    : "Statutory G.O.s & Passed Bills"
+                  : govTab === "police"
+                    ? isMl
+                      ? "കേരള പോലീസ് (SCRB) സ്ഥിതിവിവരം"
+                      : "Kerala Police (SCRB) Safety"
+                    : isMl
+                      ? "വിജിലൻസ് (VACB) & സി.എ.ജി ഓഡിറ്റ്"
+                      : "Vigilance (VACB) & CAG Audit"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={isMl ? "അടയ്ക്കുക" : "Close District SitRep"}
+            aria-label={isMl ? "അടയ്ക്കുക" : "Close District & GovOps"}
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
+        {govTab === "district" && (
         <div className="flex flex-wrap items-center gap-1.5">
           <select
             aria-label={isMl ? "ജില്ല തിരഞ്ഞെടുക്കുക" : "Select Kerala district"}
@@ -556,6 +597,7 @@ export function DistrictSitRepSheet({
             <span>{isMl ? "A4 പ്രിന്റ്" : "A4 SitRep"}</span>
           </button>
         </div>
+        )}
         <WhatsAppShareBar
           payload={buildDrawerWhatsAppShare("sitrep", lang, {
             district,
@@ -564,12 +606,56 @@ export function DistrictSitRepSheet({
           })}
           lang={lang}
           compact
-          labelEn={`Share ${district} SitRep on WhatsApp`}
-          labelMl={`${districtMl} റിപ്പോർട്ട് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ`}
+          labelEn={govTab === "district" ? `Share ${district} Brief on WhatsApp` : "Share Official Kerala Disclosures"}
+          labelMl={govTab === "district" ? `${districtMl} റിപ്പോർട്ട് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ` : "ഔദ്യോഗിക രേഖകൾ വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"}
         />
       </header>
 
-      <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
+      <div
+        role="tablist"
+        aria-label={isMl ? "ഭരണകൂട വിഭാഗങ്ങൾ" : "District & GovOps sections"}
+        className="grid grid-cols-4 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+      >
+        {govTabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
+          const active = govTab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setGovTab(id)}
+              className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "border-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--accent-primary)]"
+                  : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="truncate">{isMl ? labelMl : labelEn}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto overscroll-contain">
+        {govTab === "orders" && (
+          <div className="p-4">
+            <CivicSlabTabPanel data={civicSlabs} lang={lang} tab="policies" />
+          </div>
+        )}
+        {govTab === "police" && (
+          <div className="p-4">
+            <CivicSlabTabPanel data={civicSlabs} lang={lang} tab="police" />
+          </div>
+        )}
+        {govTab === "vigilance" && (
+          <div className="p-4">
+            <CivicSlabTabPanel data={civicSlabs} lang={lang} tab="vigilance" />
+          </div>
+        )}
+        {govTab === "district" && (
+        <>
         {/* 1. Operational KPI Strip */}
         <section className="grid grid-cols-2 gap-2 px-4 py-3">
           <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
@@ -931,6 +1017,8 @@ export function DistrictSitRepSheet({
             </a>
           </div>
         </section>
+        </>
+        )}
       </div>
     </aside>
   );

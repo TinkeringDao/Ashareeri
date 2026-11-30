@@ -36,6 +36,215 @@ function LaymanBarCard({ bar, isMl }: { bar: CivicBarMetric; isMl: boolean }) {
   );
 }
 
+export function CivicSlabTabPanel({
+  data,
+  lang,
+  tab,
+}: {
+  data: CivicSlabsPayload | null;
+  lang: Language;
+  tab: CivicSlabTab;
+}) {
+  const isMl = lang === "ml";
+  if (!data) {
+    return (
+      <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 text-[12px] text-[var(--ink-muted)]">
+        {isMl ? "ഔദ്യോഗിക രേഖകൾ ലോഡ് ചെയ്യുന്നു…" : "Loading official Kerala disclosures…"}
+      </div>
+    );
+  }
+  const syncedLabel = formatLastRefreshed(data.updated_at, lang);
+
+  return (
+    <div className="space-y-3">
+      {tab === "policies" && (
+        <>
+          <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+            {isMl
+              ? "നിയമസഭ പാസാക്കിയ ബില്ലുകളും പൊതുജനങ്ങളെ നേരിട്ട് ബാധിക്കുന്ന സർക്കാർ ഉത്തരവുകളും (G.O.s) ഔദ്യോഗിക ലിങ്കുകളോടെ."
+              : "High-impact Kerala Legislative Assembly Passed Bills and Government Orders (G.O.s) affecting everyday citizens, linked directly to official portals."}
+          </p>
+          <div className="space-y-2.5">
+            {data.statutory_orders.map((ord) => (
+              <article
+                key={ord.id}
+                className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                  <span className="rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono font-semibold text-[var(--accent-primary)]">
+                    {ord.citation}
+                  </span>
+                  <span className="tabular-nums text-[var(--ink-muted)]">
+                    {ord.date} · {ord.dept}
+                  </span>
+                </div>
+                <h3 className="mt-1.5 mb-1 text-[13px] font-semibold text-[var(--ink-primary)]">
+                  {isMl ? ord.title_ml : ord.title_en}
+                </h3>
+                <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                  {isMl ? ord.layman_ml : ord.layman_en}
+                </p>
+                <div className="mt-2">
+                  <a
+                    href={ord.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    <span>{isMl ? "ഔദ്യോഗിക രേഖ പരിശോധിക്കുക" : "Verify Primary Source"}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
+      )}
+
+      {tab === "migration" && (
+        <>
+          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="font-semibold text-[var(--accent-primary)]">
+                {isMl && data.migration_kms.authority_ml ? data.migration_kms.authority_ml : data.migration_kms.authority}
+              </span>
+              <span className="font-mono text-[var(--ink-muted)]">
+                {isMl ? `രേഖ: KMS 2023 · ${syncedLabel}` : `Edition: KMS 2023 · Synced ${syncedLabel}`}
+              </span>
+            </div>
+            <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--ink-primary)]">
+              {isMl ? data.migration_kms.summary_ml : data.migration_kms.summary_en}
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            {data.migration_kms.bars.map((bar) => (
+              <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
+            ))}
+          </div>
+          <a
+            href={data.migration_kms.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>{isMl ? "NORKA Roots ഔദ്യോഗിക പോർട്ടൽ" : "NORKA Roots Official Portal"}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
+        </>
+      )}
+
+      {tab === "police" && (
+        <>
+          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[var(--accent-primary)]">
+                {isMl && data.police_safety_scrb.authority_ml
+                  ? data.police_safety_scrb.authority_ml
+                  : data.police_safety_scrb.authority}
+              </span>
+              <span className="font-mono text-[var(--ink-muted)]">
+                {isMl ? `പുതുക്കിയത്: ${syncedLabel}` : `Synced: ${syncedLabel}`}
+              </span>
+            </div>
+            <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
+              {isMl ? data.police_safety_scrb.explainer_ml : data.police_safety_scrb.explainer_en}
+            </p>
+            <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {isMl && data.police_safety_scrb.helplines_ml
+                ? data.police_safety_scrb.helplines_ml
+                : data.police_safety_scrb.helplines}
+            </div>
+          </div>
+          <div className="space-y-2.5">
+            {data.police_safety_scrb.bars.map((bar) => (
+              <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
+            ))}
+          </div>
+          <a
+            href={data.police_safety_scrb.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>{isMl ? "കേരള പോലീസ് SCRB സ്ഥിതിവിവരക്കണക്ക്" : "Verify on Kerala Police SCRB"}</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </a>
+        </>
+      )}
+
+      {tab === "vigilance" && (
+        <>
+          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-[var(--accent-primary)]">
+                {isMl && data.vigilance_audit_cag.authority_ml
+                  ? data.vigilance_audit_cag.authority_ml
+                  : data.vigilance_audit_cag.authority}
+              </span>
+              <span className="font-mono text-[var(--ink-muted)]">
+                {data.vigilance_audit_cag.vacb_live
+                  ? isMl
+                    ? `VACB ലൈവ് · ${syncedLabel}`
+                    : `VACB Live · ${syncedLabel}`
+                  : isMl
+                    ? `പുതുക്കിയത്: ${syncedLabel}`
+                    : `Synced: ${syncedLabel}`}
+              </span>
+            </div>
+            <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
+              {isMl ? data.vigilance_audit_cag.summary_ml : data.vigilance_audit_cag.summary_en}
+            </p>
+            <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
+              {isMl && data.vigilance_audit_cag.helpline_ml
+                ? data.vigilance_audit_cag.helpline_ml
+                : data.vigilance_audit_cag.helpline}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
+              {isMl ? "വിജിലൻസ് (VACB) എൻഫോഴ്സ്മെന്റ് കണക്കുകൾ" : "Vigilance (VACB) Enforcement Metrics"}
+            </h3>
+            {data.vigilance_audit_cag.vacb_bars.map((bar) => (
+              <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
+            ))}
+          </div>
+
+          <div className="space-y-2 pt-1">
+            <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
+              {isMl ? "സി.എ.ജി (CAG) പൊതു ഓഡിറ്റ് കണ്ടെത്തലുകൾ" : "Constitutional CAG Kerala Public Audit Bars"}
+            </h3>
+            {data.vigilance_audit_cag.cag_bars.map((bar) => (
+              <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-1 text-[12px]">
+            <a
+              href={data.vigilance_audit_cag.vacb_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+            >
+              <span>VACB Kerala</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+            <a
+              href={data.vigilance_audit_cag.cag_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+            >
+              <span>CAG Kerala Reports</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function CivicSlabsDrawer({
   open,
   tab,
@@ -58,7 +267,7 @@ export function CivicSlabsDrawer({
   return (
     <aside
       aria-label={isMl ? "ഔദ്യോഗിക നയങ്ങളും പൊതു സൂചികകളും" : "Statutory policies and public accountability slabs"}
-      className="atlas-float animate-dock fixed bottom-[72px] xl:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">
@@ -107,191 +316,8 @@ export function CivicSlabsDrawer({
         </div>
       </header>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {tab === "policies" && (
-          <>
-            <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
-              {isMl
-                ? "നിയമസഭ പാസാക്കിയ ബില്ലുകളും പൊതുജനങ്ങളെ നേരിട്ട് ബാധിക്കുന്ന സർക്കാർ ഉത്തരവുകളും (G.O.s) ഔദ്യോഗിക ലിങ്കുകളോടെ."
-                : "High-impact Kerala Legislative Assembly Passed Bills and Government Orders (G.O.s) affecting everyday citizens, linked directly to official portals."}
-            </p>
-            <div className="space-y-2.5">
-              {data.statutory_orders.map((ord) => (
-                <article
-                  key={ord.id}
-                  className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                    <span className="rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono font-semibold text-[var(--accent-primary)]">
-                      {ord.citation}
-                    </span>
-                    <span className="tabular-nums text-[var(--ink-muted)]">
-                      {ord.date} · {ord.dept}
-                    </span>
-                  </div>
-                  <h3 className="mt-1.5 mb-1 text-[13px] font-semibold text-[var(--ink-primary)]">
-                    {isMl ? ord.title_ml : ord.title_en}
-                  </h3>
-                  <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
-                    {isMl ? ord.layman_ml : ord.layman_en}
-                  </p>
-                  <div className="mt-2">
-                    <a
-                      href={ord.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                    >
-                      <span>{isMl ? "ഔദ്യോഗിക രേഖ പരിശോധിക്കുക" : "Verify Primary Source"}</span>
-                      <ArrowUpRight className="h-3 w-3" />
-                    </a>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </>
-        )}
-
-        {tab === "migration" && (
-          <>
-            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                <span className="font-semibold text-[var(--accent-primary)]">
-                  {isMl && data.migration_kms.authority_ml ? data.migration_kms.authority_ml : data.migration_kms.authority}
-                </span>
-                <span className="font-mono text-[var(--ink-muted)]">
-                  {isMl ? `രേഖ: KMS 2023 · ${syncedLabel}` : `Edition: KMS 2023 · Synced ${syncedLabel}`}
-                </span>
-              </div>
-              <p className="mt-1 mb-0 text-[12px] leading-relaxed text-[var(--ink-primary)]">
-                {isMl ? data.migration_kms.summary_ml : data.migration_kms.summary_en}
-              </p>
-            </div>
-            <div className="space-y-2.5">
-              {data.migration_kms.bars.map((bar) => (
-                <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
-              ))}
-            </div>
-            <a
-              href={data.migration_kms.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-            >
-              <span>{isMl ? "NORKA Roots ഔദ്യോഗിക പോർട്ടൽ" : "NORKA Roots Official Portal"}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-          </>
-        )}
-
-        {tab === "police" && (
-          <>
-            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[var(--accent-primary)]">
-                  {isMl && data.police_safety_scrb.authority_ml
-                    ? data.police_safety_scrb.authority_ml
-                    : data.police_safety_scrb.authority}
-                </span>
-                <span className="font-mono text-[var(--ink-muted)]">
-                  {isMl ? `പുതുക്കിയത്: ${syncedLabel}` : `Synced: ${syncedLabel}`}
-                </span>
-              </div>
-              <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
-                {isMl ? data.police_safety_scrb.explainer_ml : data.police_safety_scrb.explainer_en}
-              </p>
-              <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
-                {isMl && data.police_safety_scrb.helplines_ml
-                  ? data.police_safety_scrb.helplines_ml
-                  : data.police_safety_scrb.helplines}
-              </div>
-            </div>
-            <div className="space-y-2.5">
-              {data.police_safety_scrb.bars.map((bar) => (
-                <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
-              ))}
-            </div>
-            <a
-              href={data.police_safety_scrb.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-            >
-              <span>{isMl ? "കേരള പോലീസ് SCRB സ്ഥിതിവിവരക്കണക്ക്" : "Verify on Kerala Police SCRB"}</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-          </>
-        )}
-
-        {tab === "vigilance" && (
-          <>
-            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[var(--accent-primary)]">
-                  {isMl && data.vigilance_audit_cag.authority_ml
-                    ? data.vigilance_audit_cag.authority_ml
-                    : data.vigilance_audit_cag.authority}
-                </span>
-                <span className="font-mono text-[var(--ink-muted)]">
-                  {data.vigilance_audit_cag.vacb_live
-                    ? isMl
-                      ? `VACB ലൈവ് · ${syncedLabel}`
-                      : `VACB Live · ${syncedLabel}`
-                    : isMl
-                      ? `പുതുക്കിയത്: ${syncedLabel}`
-                      : `Synced: ${syncedLabel}`}
-                </span>
-              </div>
-              <p className="mt-1 mb-1.5 text-[12px] leading-relaxed text-[var(--ink-primary)]">
-                {isMl ? data.vigilance_audit_cag.summary_ml : data.vigilance_audit_cag.summary_en}
-              </p>
-              <div className="text-[11px] font-semibold text-[var(--ink-secondary)]">
-                {isMl && data.vigilance_audit_cag.helpline_ml
-                  ? data.vigilance_audit_cag.helpline_ml
-                  : data.vigilance_audit_cag.helpline}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
-                {isMl ? "വിജിലൻസ് (VACB) എൻഫോഴ്സ്മെന്റ് കണക്കുകൾ" : "Vigilance (VACB) Enforcement Metrics"}
-              </h3>
-              {data.vigilance_audit_cag.vacb_bars.map((bar) => (
-                <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
-              ))}
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
-                {isMl ? "സി.എ.ജി (CAG) പൊതു ഓഡിറ്റ് കണ്ടെത്തലുകൾ" : "Constitutional CAG Kerala Public Audit Bars"}
-              </h3>
-              {data.vigilance_audit_cag.cag_bars.map((bar) => (
-                <LaymanBarCard key={bar.label_en} bar={bar} isMl={isMl} />
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-3 pt-1 text-[12px]">
-              <a
-                href={data.vigilance_audit_cag.vacb_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-              >
-                <span>VACB Kerala</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-              <a
-                href={data.vigilance_audit_cag.cag_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-              >
-                <span>CAG Kerala Reports</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          </>
-        )}
+      <div className="flex-1 overflow-y-auto p-4">
+        <CivicSlabTabPanel data={data} lang={lang} tab={tab} />
       </div>
     </aside>
   );

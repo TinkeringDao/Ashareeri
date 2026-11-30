@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, FileText, Globe, IndianRupee, Info, Languages, Map as MapIcon, Moon, Satellite, ShieldCheck, Siren, Sun, Wallet, X } from "lucide-react";
+import { ArrowUpRight, Globe, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, ShieldCheck, Siren, Sun, Wallet, X } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
-import { CivicPulseStrip } from "./components/CivicPulseStrip";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
+import type { MoneyTabId } from "./components/CitizenFinanceDrawer";
+import type { GovOpsTabId } from "./components/DistrictSitRepSheet";
 import {
   buildAtlasPermalink,
   buildCivicIntelligenceSearchHits,
@@ -18,7 +19,7 @@ import {
   parseAtlasPermalink,
 } from "./lib/formatters";
 import { COPY } from "./lib/i18n";
-import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "./lib/keralaCalendar";
+import { evaluatePipelineFreshness, formatLastRefreshed } from "./lib/keralaCalendar";
 import { fetchCivicJson } from "./lib/civicCache";
 import type { AshareeriMapEngine } from "./lib/mapEngine";
 import { normalizeMalayalamChillus, prewarmSearchCorpusSlice } from "./lib/plainLanguage";
@@ -313,15 +314,23 @@ export function App() {
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() =>
-    initialPermalink.view ? initialPermalink.view : null,
-  );
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() => {
+    if (initialPermalink.view === "slabs") return "sitrep";
+    if (initialPermalink.view === "almanac") return "finance";
+    return initialPermalink.view ? initialPermalink.view : null;
+  });
   const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
   const preDisasterTerrainRef = useRef<boolean | null>(null);
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"budget" | "changes" | "welfare">("budget");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"report" | "changes" | "welfare" | "pravasi">("report");
+  const [moneyInitialTab, setMoneyInitialTab] = useState<MoneyTabId>(() =>
+    initialPermalink.view === "almanac" ? "budget" : "prices",
+  );
+  const [govInitialTab, setGovInitialTab] = useState<GovOpsTabId>(() =>
+    initialPermalink.view === "slabs" ? "orders" : "district",
+  );
   const [visibleLayers, setVisibleLayers] = useState<Record<LayerId, boolean>>(() =>
     loadInitialVisibleLayers(),
   );
@@ -358,12 +367,18 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "budget" | "changes") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "changes" | "welfare" | "pravasi") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
     if (target === "almanac") {
-      setAlmanacInitialTab(initialTab ?? "budget");
+      setAlmanacInitialTab(initialTab ?? "report");
+    }
+    if (target === "finance" && rightSheet !== "finance") {
+      setMoneyInitialTab("prices");
+    }
+    if (target === "sitrep" && rightSheet !== "sitrep") {
+      setGovInitialTab("district");
     }
     const next = shouldSwitchAlmanacTab ? "almanac" : rightSheet === target ? null : target;
     setRightSheet(next);
@@ -423,7 +438,13 @@ export function App() {
   const openCivicSlabTab = useCallback((tab: CivicSlabTab) => {
     reverseAbortRef.current?.abort();
     setSlabsTab(tab);
-    setRightSheet("slabs");
+    if (tab === "migration") {
+      setAlmanacInitialTab("pravasi");
+      setRightSheet("almanac");
+    } else {
+      setGovInitialTab(tab === "policies" ? "orders" : tab);
+      setRightSheet("sitrep");
+    }
     setSelected(null);
     engineRef.current?.clearFocusMarker();
     collapseLayersOnCompact();
@@ -433,6 +454,7 @@ export function App() {
     const canonical = canonicalDistrictName(districtName) ?? "Idukki";
     reverseAbortRef.current?.abort();
     setSitrepDistrict(canonical);
+    setGovInitialTab("district");
     setRightSheet("sitrep");
     setSelected(null);
     engineRef.current?.clearFocusMarker();
@@ -468,7 +490,6 @@ export function App() {
   const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
 
   const t = COPY[lang];
-  const kollavarsham = useMemo(() => toKollavarsham(new Date()), []);
   const hoveredDistrict = useMemo(
     () => findNearestKeralaDistrict(cursor.lat, cursor.lon, summary?.districts ?? []),
     [cursor.lat, cursor.lon, summary?.districts],
@@ -1471,8 +1492,13 @@ export function App() {
         if (hit.action.type === "almanac") {
           setSelected(null);
           engineRef.current?.clearFocusMarker();
-          setAlmanacInitialTab(hit.action.tab ?? "budget");
-          setRightSheet("almanac");
+          if (hit.action.tab === "budget" || !hit.action.tab) {
+            setMoneyInitialTab("budget");
+            setRightSheet("finance");
+          } else {
+            setAlmanacInitialTab(hit.action.tab);
+            setRightSheet("almanac");
+          }
           return;
         }
       }
@@ -1702,113 +1728,11 @@ export function App() {
         onOpenDistrictSitRep={openDistrictSitRep}
       />
 
-      {/* Top-Right Single Unified Instrument Dock (SitRep + Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
+      {/* Top-Right Ultra-Slim Map Utility Dock (Map/Sat + 3D + Globe + Theme + Lang + Narangamittayi + About) */}
       <nav
-        aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
+        aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങൾ" : "Map view and language controls"}
         className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-400px)] lg:max-w-[calc(100vw-428px)] items-center divide-x divide-[var(--border-hairline)] overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-[10px]"
       >
-        {/* Citizen Finance & Deposit Safety Main Trigger (left of Disaster Recon; moves to labeled bottom dock on < xl) */}
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("finance")}
-          aria-pressed={financeOpen}
-          aria-label={lang === "ml" ? "പൊതുജന ധനകാര്യം & പലിശ നിരക്കുകൾ" : "Citizen Finance & Deposit Safety"}
-          title={lang === "ml" ? "പൊതുജന ധനകാര്യം — നിക്ഷേപ സുരക്ഷ, പോസ്റ്റ് ഓഫീസ്/ട്രഷറി/KSFE പലിശ, സ്റ്റാമ്പ് ഡ്യൂട്ടി" : "Citizen Finance — Deposit Safety (DICGC), Safe Govt Rates, Gold Loan Rights & Stamp Duty"}
-          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
-            financeOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Wallet className="h-3.5 w-3.5 shrink-0" />
-          <span className="2xl:hidden">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
-          <span className="hidden 2xl:inline">{lang === "ml" ? "ധനകാര്യം" : "Citizen Finance"}</span>
-        </button>
-
-        {/* One-Click Disaster Recon Mode Trigger */}
-        <button
-          type="button"
-          onClick={toggleDisasterMode}
-          aria-pressed={disasterOpen}
-          aria-label={lang === "ml" ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Disaster Recon"}
-          title={lang === "ml" ? "ദുരന്ത നിരീക്ഷണം — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster Recon (KSDMA · Rain · Dams · Landslides · Highways)"}
-          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
-            disasterOpen
-              ? "bg-amber-700 text-white"
-              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
-          }`}
-        >
-          <Siren className="h-3.5 w-3.5 shrink-0" />
-          <span className="2xl:hidden">{lang === "ml" ? "ദുരന്തം" : "Disaster"}</span>
-          <span className="hidden 2xl:inline">{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
-        </button>
-
-        {/* Per-District SitRep Drawer Trigger */}
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("sitrep")}
-          aria-pressed={sitrepOpen}
-          aria-label={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (വികസനം · ദുരന്തനിവാരണം)" : "District SitRep (DDC · DDMA)"}
-          title={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
-          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
-            sitrepOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-          <span>{lang === "ml" ? "സ്ഥിതിവിവരം" : "SitRep"}</span>
-        </button>
-
-        {/* Statutory G.O.s, Migration, Police & Vigilance/Audit Slabs Trigger */}
-        <button
-          type="button"
-          onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
-          aria-pressed={slabsOpen}
-          aria-label={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & ഓഡിറ്റ്" : "Government Orders, Migration, Police & Audit Slabs"}
-          title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & വിജിലൻസ് ഓഡിറ്റ്" : "Policies & G.O.s · Migration · Police · Vigilance & Audit"}
-          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
-            slabsOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <FileText className="h-3.5 w-3.5 shrink-0" />
-          <span className="2xl:hidden">{lang === "ml" ? "ഉത്തരവുകൾ" : "Slabs"}</span>
-          <span className="hidden 2xl:inline">{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
-        </button>
-        {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("almanac")}
-          aria-pressed={almanacOpen}
-          aria-label={
-            lang === "ml"
-              ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
-              : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
-          }
-          title={
-            lang === "ml"
-              ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
-              : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
-          }
-          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
-            almanacOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <IndianRupee className="h-3.5 w-3.5 shrink-0" />
-          <span className="min-[1720px]:hidden">
-            {lang === "ml" ? "ബജറ്റ്" : "Budget"}
-          </span>
-          <span className="hidden min-[1720px]:inline">
-            {lang === "ml"
-              ? `ബജറ്റ് · ${kollavarsham.monthMl} ${kollavarsham.day}`
-              : `Taxpayer Budget · ${kollavarsham.monthEn} ${kollavarsham.day}`}
-          </span>
-        </button>
-
         {/* Map vs Hybrid Satellite (with crisp street labels) */}
         <button
           type="button"
@@ -1972,83 +1896,139 @@ export function App() {
           }`}
         >
           <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
-          <span className="hidden sm:inline xl:hidden 2xl:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
+          <span className="hidden sm:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
         </button>
       </nav>
 
-      {/* Mobile & Compact Desktop (< xl) Persistent Labeled Thumb-Zone Civic Dock — always visible for 1-tap switching */}
+      {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — 3 Citizen Pillars + Hairline Divider + 1 GovOps Pillar */}
       <nav
-        aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
-        className="atlas-float animate-dock fixed inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[520px] bottom-3 z-50 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] xl:hidden"
+        aria-label={lang === "ml" ? "പ്രധാന വിഭാഗങ്ങൾ (പൊതുജനം · ഭരണം)" : "Primary OSINT workspace rail (Citizen & GovOps)"}
+        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[56px] flex-col items-center gap-1 rounded-[12px] p-1.5"
       >
         <button
           type="button"
           onClick={() => toggleRightSheet("finance")}
           aria-pressed={financeOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+          title={lang === "ml" ? "പണവും ബില്ലും — വിലകൾ, KSEB വൈദ്യുതി, നിക്ഷേപം, സംസ്ഥാന ബജറ്റ്" : "Money & Bills — Daily Prices, KSEB Power, Savings & State Budget"}
+          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             financeOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Wallet className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
+          <span className="max-w-full truncate">{lang === "ml" ? "പണം" : "Money"}</span>
         </button>
 
         <button
           type="button"
           onClick={toggleDisasterMode}
           aria-pressed={disasterOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+          title={lang === "ml" ? "സുരക്ഷയും അണക്കെട്ടും — മഴ, മുന്നറിയിപ്പുകൾ, മുല്ലപ്പെരിയാർ & 38 അണക്കെട്ടുകൾ, ഹെൽപ്പ്‌ലൈൻ" : "Safety & Dams — Live Rain, Alerts, Mullaperiyar & 38 Dams, Helplines"}
+          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             disasterOpen
               ? "bg-amber-700 text-white"
               : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
           <Siren className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ദുരന്തം" : "Recon"}</span>
+          <span className="max-w-full truncate">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
         </button>
 
         <button
           type="button"
-          onClick={() => toggleRightSheet("sitrep")}
-          aria-pressed={sitrepOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            sitrepOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <ShieldCheck className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "സ്ഥിതി" : "SitRep"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => (slabsOpen ? setRightSheet(null) : openCivicSlabTab("policies"))}
-          aria-pressed={slabsOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            slabsOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <FileText className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("almanac")}
+          onClick={() => toggleRightSheet("almanac", "report")}
           aria-pressed={almanacOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+          title={lang === "ml" ? "പരാതിയും അവകാശവും — പരാതി നൽകുക, RTI, ക്ഷേമം, പ്രവാസി സേവനങ്ങൾ" : "Report & Rights — What's Broken Near Me, RTI, Welfare & Pravasi"}
+          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             almanacOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <IndianRupee className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ബജറ്റ്" : "Budget"}</span>
+          <Megaphone className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
+        </button>
+
+        <div className="my-0.5 w-full border-t border-[var(--border-hairline)] pt-1 text-center text-[8px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+          {lang === "ml" ? "ഭരണം" : "GOV"}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("sitrep")}
+          aria-pressed={sitrepOpen || slabsOpen}
+          title={lang === "ml" ? "ഭരണം & ജില്ല — ജില്ലാ അവലോകനം (DDC/DDMA), സർക്കാർ ഉത്തരവുകൾ, പോലീസ് & ഓഡിറ്റ്" : "District & GovOps — 14-District DDC/DDMA Brief, Statutory G.O.s, Police SCRB & VACB/CAG Audit"}
+          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen || slabsOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Landmark className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ജില്ല" : "GovOps"}</span>
+        </button>
+      </nav>
+
+      {/* Mobile & Tablet (< lg) Persistent 4-Pillar Labeled Thumb-Zone Dock */}
+      <nav
+        aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
+        className="atlas-float animate-dock fixed inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[460px] bottom-3 z-50 grid grid-cols-4 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("finance")}
+          aria-pressed={financeOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Wallet className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "പണം & ബിൽ" : "Money"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={toggleDisasterMode}
+          aria-pressed={disasterOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            disasterOpen
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+          }`}
+        >
+          <Siren className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac", "report")}
+          aria-pressed={almanacOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Megaphone className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("sitrep")}
+          aria-pressed={sitrepOpen || slabsOpen}
+          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen || slabsOpen
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Landmark className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ഭരണം · ജില്ല" : "GovOps"}</span>
         </button>
       </nav>
 
@@ -2058,7 +2038,7 @@ export function App() {
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] xl:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2215,7 +2195,7 @@ export function App() {
         onClose={() => setRightSheet(null)}
       />
 
-      {/* Kerala Taxpayer Budget, Change-Log & Civic Almanac Sheet */}
+      {/* Pillar 3: Report & Rights (Complaints, RTI, Welfare, Pravasi) */}
       {almanacOpen && (
         <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
           <Suspense fallback={null}>
@@ -2223,6 +2203,7 @@ export function App() {
               open={almanacOpen}
               lang={lang}
               summary={summary}
+              civicSlabs={civicSlabs}
               changelog={changelog}
               festivals={festivalHits}
               dams={damHits}
@@ -2236,7 +2217,7 @@ export function App() {
         </DrawerErrorBoundary>
       )}
 
-      {/* Per-District SitRep & DDC Alignment Sheet */}
+      {/* Pillar 4: District & GovOps (14-District DDC/DDMA Brief, G.O.s, Police SCRB & VACB/CAG Audit) */}
       {sitrepOpen && (
         <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
           <Suspense fallback={null}>
@@ -2245,6 +2226,8 @@ export function App() {
               district={sitrepDistrict}
               lang={lang}
               summary={summary}
+              civicSlabs={civicSlabs}
+              initialTab={govInitialTab}
               weatherSnapshots={liveStats?.activeRainDistricts ?? []}
               onChangeDistrict={openDistrictSitRep}
               onJumpTo={handleSelectHit}
@@ -2254,7 +2237,7 @@ export function App() {
         </DrawerErrorBoundary>
       )}
 
-      {/* One-Click Citizen Finance & Deposit Safety Drawer */}
+      {/* Pillar 1: Money & Bills (Daily Prices, KSEB Power, Savings & Loans, State Budget) */}
       {financeOpen && (
         <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
           <Suspense fallback={null}>
@@ -2263,19 +2246,23 @@ export function App() {
               lang={lang}
               asOfDate={summary?.as_of_date}
               powerGrid={summary?.power_grid}
+              summary={summary}
+              initialTab={moneyInitialTab}
               onClose={() => setRightSheet(null)}
             />
           </Suspense>
         </DrawerErrorBoundary>
       )}
 
-      {/* One-Click KSDMA Disaster Recon Command Drawer */}
+      {/* Pillar 2: Safety & Dams (Live Rain & Alerts, Mullaperiyar & 38 Dams, KSEB Reservoirs, Helplines) */}
       {disasterOpen && (
         <DrawerErrorBoundary lang={lang} onClose={exitDisasterMode}>
           <Suspense fallback={null}>
             <LazyDisasterModeDrawer
               open={disasterOpen}
               lang={lang}
+              dams={damHits}
+              powerGrid={summary?.power_grid}
               onJumpTo={handleSelectHit}
               onExitDisasterMode={exitDisasterMode}
             />
@@ -2283,7 +2270,7 @@ export function App() {
         </DrawerErrorBoundary>
       )}
 
-      {/* Statutory G.O. / Bill Policy, Migration, Police SCRB & Vigilance/CAG Slabs Drawer */}
+      {/* Legacy Direct Slabs Fallback */}
       {slabsOpen && (
         <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
           <Suspense fallback={null}>
@@ -2298,14 +2285,6 @@ export function App() {
           </Suspense>
         </DrawerErrorBoundary>
       )}
-
-      {/* Compact Statutory G.O. Ticker & 4-Slab Quick-Open Strip */}
-      <CivicPulseStrip
-        lang={lang}
-        data={civicSlabs}
-        hidden={hasRightDrawer}
-        onOpenTab={openCivicSlabTab}
-      />
 
       {/* Right Contextual Editorial Dossier */}
       {rightSheet === null && selected !== null && (
