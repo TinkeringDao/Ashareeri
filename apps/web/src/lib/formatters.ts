@@ -523,7 +523,11 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
   } else if (entity.kind === "public-industry") {
     subject = `${entity.name} (${entity.authority}, ${entity.district} District)`;
     queries =
-      entity.subKind === "waste"
+      entity.subKind === "substation"
+        ? "1. Installed transformer capacity (MVA), peak loading recorded during the last 12 months, and sanctioned capacity augmentation or new feeder works for this substation.\n" +
+          "2. Status, sanctioned cost, contractor name, and scheduled completion of any TransGrid 2.0 or RDSS (Revamped Distribution Sector Scheme) works linked to this substation.\n" +
+          "3. Month-wise count and total duration of planned and unplanned feeder interruptions from this substation during the last financial year."
+        : entity.subKind === "waste"
         ? "1. Daily tonnage processed, bio-mining / leachate treatment status, and KSPCB air/water emission monitoring reports.\n" +
           "2. Total public funds sanctioned and paid to contractors for waste processing at this facility over the last 3 years."
         : "1. Latest audited annual turnover, net profit/loss, taxpayer equity infusion, and CAG / State Audit status.\n" +
