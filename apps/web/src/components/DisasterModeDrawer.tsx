@@ -12,9 +12,11 @@ import {
 } from "lucide-react";
 import { fetchCivicJson } from "../lib/civicCache";
 import { formatCount, formatDistrictMl } from "../lib/formatters";
-import type { Language, LiveWeatherSnapshot, SearchHit } from "../lib/types";
+import type { Language, LiveWeatherSnapshot, SearchHit, SldcPowerGridSnapshot } from "../lib/types";
 import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
+
+export type SafetyTabId = "alerts" | "dams" | "helplines";
 
 interface PointGeoJson {
   features: Array<{
@@ -31,6 +33,9 @@ interface WeatherApiResponse {
 interface DisasterModeDrawerProps {
   open: boolean;
   lang: Language;
+  dams?: SearchHit[];
+  powerGrid?: SldcPowerGridSnapshot;
+  initialTab?: SafetyTabId;
   onJumpTo: (hit: SearchHit) => void;
   onExitDisasterMode: () => void;
 }
@@ -136,13 +141,24 @@ const NATIONAL_WARNING_PORTALS = [
 export function DisasterModeDrawer({
   open,
   lang,
+  dams = [],
+  powerGrid,
+  initialTab = "alerts",
   onJumpTo,
   onExitDisasterMode,
 }: DisasterModeDrawerProps) {
   const isMl = lang === "ml";
+  const [tab, setTab] = useState<SafetyTabId>(initialTab);
+  const [showAllDams, setShowAllDams] = useState(false);
   const [districtsWx, setDistrictsWx] = useState<LiveWeatherSnapshot[]>([]);
   const [damsFc, setDamsFc] = useState<PointGeoJson | null>(null);
   const [landslidesFc, setLandslidesFc] = useState<PointGeoJson | null>(null);
+
+  useEffect(() => {
+    if (open && initialTab) {
+      setTab(initialTab);
+    }
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (!open) return;
@@ -217,26 +233,36 @@ export function DisasterModeDrawer({
 
   if (!open) return null;
 
+  const mullaperiyarHit = dams.find((d) => d.id === "mullaperiyar-watch");
+  const visibleDams = showAllDams ? dams : dams.slice(0, 18);
+  const reservoirs = (powerGrid?.reservoirs ?? []).filter((r) => r.storage_pct !== null);
+  const safetyTabs: Array<{ id: SafetyTabId; labelEn: string; labelMl: string; icon: typeof CloudRain }> = [
+    { id: "alerts", labelEn: "Alerts & Rain", labelMl: "മുന്നറിയിപ്പ്", icon: CloudRain },
+    { id: "dams", labelEn: "Dams & Storage", labelMl: "അണക്കെട്ടുകൾ", icon: Droplets },
+    { id: "helplines", labelEn: "Helplines", labelMl: "ഹെൽപ്പ്‌ലൈൻ", icon: PhoneCall },
+  ];
+
   return (
     <aside
-      aria-label={isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Kerala Disaster Recon Mode"}
-      className="atlas-float animate-dock fixed bottom-[72px] xl:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
+      aria-label={isMl ? "സുരക്ഷയും അണക്കെട്ടും" : "Safety, Weather & Dams"}
+      lang={lang}
+      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
     >
       <header className="border-b border-amber-600/30 bg-amber-500/10 px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="inline-flex items-center gap-1.5 rounded-[4px] bg-amber-700 px-2 py-0.5 text-[11px] font-bold text-white">
               <Siren className="h-3 w-3" />
-              <span>{isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ് സജീവം" : "DISASTER RECON MODE ACTIVE"}</span>
+              <span>{isMl ? "സുരക്ഷാ മോഡ് സജീവം" : "SAFETY & WEATHER MODE ACTIVE"}</span>
             </div>
             <h2 className="mt-1 mb-0 text-[16px] font-semibold text-[var(--ink-primary)]">
-              {isMl ? "കേരള ദുരന്ത നിരീക്ഷണ · പ്രളയ · അണക്കെട്ട് കേന്ദ്രം" : "Kerala Disaster Recon & Flood Command"}
+              {isMl ? "സുരക്ഷയും അണക്കെട്ടും" : "Safety, Weather & Dams"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onExitDisasterMode}
-            aria-label={isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ് അടയ്ക്കുക" : "Exit Disaster Recon Mode"}
+            aria-label={isMl ? "സുരക്ഷാ മോഡ് അടയ്ക്കുക" : "Close Safety & Dams"}
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <X className="h-4 w-4" />
@@ -246,8 +272,8 @@ export function DisasterModeDrawer({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
           <span className="text-[var(--ink-secondary)]">
             {isMl
-              ? "മഴ റഡാർ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, ദേശീയപാത, മെഡിക്കൽ കോളേജ്, KSRTC & 3D സജീവം"
-              : "Active: Rain Radar, Dams, Landslides, Highways, Medical Colleges, KSRTC & 3D"}
+              ? "മഴ റഡാർ, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, ദേശീയപാത & മെഡിക്കൽ കോളേജ് സജീവം"
+              : "Active: Rain Radar, Dams, Landslides, Highways & Medical Colleges"}
           </span>
           <button
             type="button"
@@ -269,8 +295,36 @@ export function DisasterModeDrawer({
         />
       </header>
 
-      <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
-        {/* 1. Emergency Helplines */}
+      <div
+        role="tablist"
+        aria-label={isMl ? "സുരക്ഷാ വിഭാഗങ്ങൾ" : "Safety & Dams sections"}
+        className="grid grid-cols-3 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+      >
+        {safetyTabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
+          const active = tab === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(id)}
+              className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "border-amber-600 bg-[var(--bg-surface)] text-amber-700 dark:text-amber-400"
+                  : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span className="truncate">{isMl ? labelMl : labelEn}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto overscroll-contain">
+        {/* 1. Emergency Helplines (Always pinned in Alerts & Helplines) */}
+        {(tab === "alerts" || tab === "helplines") && (
         <section className="bg-[var(--bg-ground)]/50 px-4 py-2.5">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--st-pending-fg)]">
             <PhoneCall className="h-3.5 w-3.5" />
@@ -294,8 +348,10 @@ export function DisasterModeDrawer({
             </span>
           </div>
         </section>
+        )}
 
         {/* 2. All 14 Districts Live Rainfall & IMD Severity Grid */}
+        {tab === "alerts" && (
         <section className="px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
@@ -362,8 +418,101 @@ export function DisasterModeDrawer({
             })}
           </div>
         </section>
+        )}
 
-        {/* 3. Dams & Landslide Hotspots */}
+        {/* 2b. GSI Landslide Hotspots (in Alerts tab) */}
+        {tab === "alerts" && topLandslideDistricts.length > 0 && (
+          <section className="px-4 py-3">
+            <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
+              <Mountain className="h-3.5 w-3.5 text-[var(--st-pending-fg)]" />
+              <span>{isMl ? "ഉരുൾപൊട്ടൽ സാധ്യതാ മേഖലകൾ (GSI)" : "GSI Landslide Hazard Hotspots"}</span>
+            </h3>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {topLandslideDistricts.map(([dist, cnt]) => (
+                <span
+                  key={dist}
+                  className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] tabular-nums"
+                >
+                  {isMl ? formatDistrictMl(dist) : dist}: {cnt}
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 3. Dams & Hydel Reservoirs (Unified in Dams tab — no more Dams inside Budget!) */}
+        {tab === "dams" && (
+        <>
+          <section className="px-4 py-3.5">
+            <div className="border-l-2 border-[var(--accent-earth-vivid)] pl-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-bold text-[var(--ink-primary)]">
+                  {isMl ? "മുല്ലപ്പെരിയാർ അണക്കെട്ട് നിരീക്ഷണം" : "Mullaperiyar Dam Focus Watch"}
+                </span>
+                <span className="status-pill status-bill_pending">{isMl ? "പരിധി 142 അടി" : "SC Cap 142 ft"}</span>
+              </div>
+              <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                {isMl
+                  ? "1895-ൽ നിർമിച്ച അണക്കെട്ട് (FRL 152 അടി; സുപ്രീം കോടതി പരിധി 142 അടി). വള്ളക്കടവ്, വണ്ടിപ്പെരിയാർ, ഇടുക്കി അണക്കെട്ട്, ചെറുതോണി, നേര്യമംഗലം, ആലുവ എന്നിവിടങ്ങളാണ് പെരിയാർ താഴ്‌വര."
+                  : "1895 masonry dam on the Periyar River (FRL 152 ft, Supreme Court permissible cap 142 ft). Downstream corridor: Vallakkadavu, Vandiperiyar, Idukki, Cheruthoni, Neriamangalam, Aluva."}
+              </p>
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {mullaperiyarHit && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpTo(mullaperiyarHit)}
+                    className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] border-0 cursor-pointer"
+                  >
+                    <Droplets className="h-3.5 w-3.5" />
+                    {isMl ? "മാപ്പിൽ മുല്ലപ്പെരിയാർ കാണുക" : "Focus Mullaperiyar on Map"}
+                  </button>
+                )}
+                <a
+                  href="https://sdma.kerala.gov.in/dam-water-level/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+                >
+                  <span>{isMl ? "KSDMA തത്സമയ ബുള്ളറ്റിൻ" : "KSDMA Live Bulletin"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+          </section>
+
+          {reservoirs.length > 0 && (
+            <section className="px-4 py-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
+                  {isMl ? "KSEB ജലവൈദ്യുത റിസർവോയർ സംഭരണം (SLDC)" : "KSEB Hydel Reservoir Storage (SLDC)"}
+                </h3>
+                {typeof powerGrid?.hydro_storage_pct === "number" && (
+                  <span className="tabular-nums text-[11px] font-bold text-[var(--accent-primary)]">
+                    {powerGrid.hydro_storage_pct}% {isMl ? "ആകെ" : "total"}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                {reservoirs.map((r) => (
+                  <div key={r.name} className="space-y-0.5 text-[11.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[var(--ink-primary)]">{r.name}</span>
+                      <span className="tabular-nums shrink-0 font-semibold text-[var(--ink-secondary)]">
+                        {r.storage_pct}%{typeof r.generation_capability_mu === "number" ? ` · ${r.generation_capability_mu} MU` : ""}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent-primary)]"
+                        style={{ width: `${Math.min(100, Math.max(0, r.storage_pct ?? 0))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
         <section className="px-4 py-3 space-y-2.5">
           <div>
             <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
@@ -480,27 +629,57 @@ export function DisasterModeDrawer({
             </div>
           </div>
 
-          {topLandslideDistricts.length > 0 && (
-            <div>
-              <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-                <Mountain className="h-3.5 w-3.5 text-[var(--st-pending-fg)]" />
-                <span>{isMl ? "ഉരുൾപൊട്ടൽ സാധ്യതാ മേഖലകൾ (GSI)" : "GSI Landslide Hazard Hotspots"}</span>
-              </h3>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {topLandslideDistricts.map(([dist, cnt]) => (
-                  <span
-                    key={dist}
-                    className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] tabular-nums"
+          {dams.length > 0 && (
+            <div className="pt-2 border-t border-[var(--border-hairline)]">
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-[12px] font-semibold text-[var(--ink-primary)]">
+                <span>
+                  {isMl ? `കേരളത്തിലെ അണക്കെട്ടുകൾ (${dams.length})` : `All Mapped Kerala Dams (${dams.length})`}
+                </span>
+                {dams.length > 18 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllDams((v) => !v)}
+                    className="border-0 bg-transparent p-0 text-[11px] font-semibold text-[var(--accent-primary)] hover:underline cursor-pointer"
                   >
-                    {isMl ? formatDistrictMl(dist) : dist}: {cnt}
-                  </span>
+                    {showAllDams
+                      ? isMl
+                        ? "ചുരുക്കി കാണുക"
+                        : "Show top 18"
+                      : isMl
+                        ? `എല്ലാം കാണുക (${dams.length})`
+                        : `Show all ${dams.length}`}
+                  </button>
+                )}
+              </div>
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {visibleDams.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => onJumpTo(d)}
+                    className="flex w-full items-center justify-between gap-2 py-2 text-left hover:bg-[var(--bg-hover)] bg-transparent border-0 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-[12px] font-semibold text-[var(--ink-primary)]">
+                        {isMl && d.titleMl ? d.titleMl : d.title}
+                      </div>
+                      <div className="truncate text-[11px] text-[var(--ink-secondary)]">
+                        {isMl && d.subtitleMl ? d.subtitleMl : d.subtitle}
+                      </div>
+                    </div>
+                    <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+                  </button>
                 ))}
               </div>
             </div>
           )}
         </section>
+        </>
+        )}
 
         {/* 4. Official KSDMA Live Bulletins */}
+        {tab === "helplines" && (
+        <>
         <section className="px-4 py-3">
           <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
             {isMl ? "ഔദ്യോഗിക KSDMA തത്സമയ മുന്നറിയിപ്പുകൾ" : "Official KSDMA Live Bulletins (sdma.kerala.gov.in)"}
@@ -554,6 +733,8 @@ export function DisasterModeDrawer({
             ))}
           </div>
         </section>
+        </>
+        )}
       </div>
     </aside>
   );

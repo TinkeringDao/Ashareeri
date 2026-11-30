@@ -7,6 +7,7 @@ interface CitizenFinancePanelProps {
   lang: Language;
   asOfDate?: string;
   powerGrid?: SldcPowerGridSnapshot;
+  section?: "all" | "savings" | "power";
 }
 
 /**
@@ -184,8 +185,10 @@ function formatShortDate(iso: string, isMl: boolean, withYear = false): string {
   });
 }
 
-export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinancePanelProps) {
+export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all" }: CitizenFinancePanelProps) {
   const isMl = lang === "ml";
+  const showSavings = section === "all" || section === "savings";
+  const showPower = section === "all" || section === "power";
   const peak = powerGrid?.peak_demand;
   const [biMonthlyUnits, setBiMonthlyUnits] = useState(320);
   const ksebEstimate = estimateKsebBiMonthlyBill(biMonthlyUnits);
@@ -195,11 +198,19 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-1.5 text-[11px] font-mono text-[var(--ink-muted)]">
         <span>
-          {isMl ? "സ്രോതസ്സ്: RBI · GoI · ട്രഷറി · KSFE · KSERC" : "Sources: RBI · GoI · Treasury · KSFE · KSERC"}
+          {showPower && !showSavings
+            ? isMl
+              ? "സ്രോതസ്സ്: KSERC · SLDC കേരള · Vidyut PRAVAH"
+              : "Sources: KSERC · SLDC Kerala · Vidyut PRAVAH"
+            : isMl
+              ? "സ്രോതസ്സ്: RBI · GoI · ട്രഷറി · KSFE · KSERC"
+              : "Sources: RBI · GoI · Treasury · KSFE · KSERC"}
         </span>
         <span>{asOfDate ? (isMl ? `പരിശോധിച്ചത്: ${asOfDate}` : `Verified: ${asOfDate}`) : "FY 2026–27"}</span>
       </div>
 
+      {showSavings && (
+        <>
       {/* 1. Layman 3-Colour Deposit Safety Ladder */}
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -362,8 +373,11 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
           </li>
         </ul>
       </section>
+        </>
+      )}
 
-      {/* 4. KSEB Domestic Electricity Slabs (Displayed Directly) */}
+      {showPower && (
+      /* 4. KSEB Domestic Electricity Slabs (Displayed Directly) */
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
@@ -575,8 +589,10 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
 
         <KeralaPowerLiveStrip lang={lang} />
       </section>
+      )}
 
-      {/* 5. Everyday Kerala Statutory Fees (Land Registration & Vehicle Road Tax) */}
+      {showSavings && (
+      /* 5. Everyday Kerala Statutory Fees (Land Registration & Vehicle Road Tax) */
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
           <Landmark className="h-4 w-4 text-[var(--accent-primary)]" />
@@ -635,6 +651,7 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
             : "Reference public disclosures only — not financial advice. Verify live circulars directly via the source links above."}
         </p>
       </section>
+      )}
     </div>
   );
 }

@@ -8,21 +8,21 @@ import {
   Factory,
   Gauge,
   Github,
+  Globe2,
   History,
-  IndianRupee,
   Landmark,
   Leaf,
   Megaphone,
   Scale,
-  Store,
   Trees,
   UserCheck,
   X,
 } from "lucide-react";
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
-import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
+import type { CivicChangeEntry, CivicSlabsPayload, Language, SearchHit, StateSummary } from "../lib/types";
 import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
+import { CivicSlabTabPanel } from "./CivicSlabsDrawer";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
 
@@ -92,6 +92,7 @@ interface CivicAlmanacProps {
   open: boolean;
   lang: Language;
   summary: StateSummary | null;
+  civicSlabs?: CivicSlabsPayload | null;
   changelog: CivicChangeEntry[];
   festivals: SearchHit[];
   dams: SearchHit[];
@@ -102,7 +103,7 @@ interface CivicAlmanacProps {
   onJumpTo: (hit: SearchHit) => void;
 }
 
-export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report";
+export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report" | "pravasi";
 
 const REPO_URL = "https://github.com/TinkeringDao/Ashareeri";
 
@@ -110,6 +111,7 @@ export function CivicAlmanac({
   open,
   lang,
   summary,
+  civicSlabs = null,
   changelog,
   festivals,
   dams,
@@ -119,7 +121,7 @@ export function CivicAlmanac({
   onClose,
   onJumpTo,
 }: CivicAlmanacProps) {
-  const [tab, setTab] = useState<TabId>(initialTab === "welfare" ? "stats" : (initialTab ?? "budget"));
+  const [tab, setTab] = useState<TabId>(initialTab === "welfare" ? "stats" : (initialTab ?? "report"));
   const [civicView, setCivicView] = useState<"indicators" | "welfare">(initialTab === "welfare" ? "welfare" : "indicators");
   const [showAllDams, setShowAllDams] = useState(false);
   const [copiedTel, setCopiedTel] = useState(false);
@@ -158,13 +160,11 @@ export function CivicAlmanac({
     `Map position: ${cursor.lat.toFixed(4)}°N, ${cursor.lon.toFixed(4)}°E (z${cursor.zoom.toFixed(1)})`,
   );
 
-  const tabs: Array<{ id: TabId; labelEn: string; labelMl: string; icon: typeof IndianRupee }> = [
-    { id: "budget", labelEn: "Budget", labelMl: "ബജറ്റ്", icon: IndianRupee },
+  const tabs: Array<{ id: TabId; labelEn: string; labelMl: string; icon: typeof Megaphone }> = [
+    { id: "report", labelEn: "Report & RTI", labelMl: "പരാതി & RTI", icon: Megaphone },
+    { id: "stats", labelEn: "Welfare & Health", labelMl: "ക്ഷേമം & ആരോഗ്യം", icon: Scale },
+    { id: "pravasi", labelEn: "Pravasi", labelMl: "പ്രവാസികൾ", icon: Globe2 },
     { id: "changes", labelEn: "Changes", labelMl: "മാറ്റങ്ങൾ", icon: History },
-    { id: "mullaperiyar", labelEn: "Dams", labelMl: "അണക്കെട്ട്", icon: Droplets },
-    { id: "markets", labelEn: "Prices", labelMl: "വിലകൾ", icon: Store },
-    { id: "stats", labelEn: "Civic", labelMl: "സൂചികകൾ", icon: Scale },
-    { id: "report", labelEn: "RTI", labelMl: "പരാതി", icon: Megaphone },
   ];
 
   const totalBudgetCr = budget?.total_net_expenditure_cr ?? 227567;
@@ -173,30 +173,29 @@ export function CivicAlmanac({
   return (
     <aside
       role="dialog"
-      aria-label={isMl ? "കേരള നികുതിദായക ബജറ്റ് & പൊതുവിവര പഞ്ചാംഗം" : "Kerala Taxpayer Ledger & Civic Almanac"}
+      aria-label={isMl ? "പരാതിയും അവകാശവും — പരാതി, RTI, ക്ഷേമം, പ്രവാസികൾ" : "Report & Rights — Complaints, RTI, Welfare and Pravasi"}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] xl:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header + Malayalam Kollavarsham Date */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
         <div>
           <div className="text-[11px] font-semibold text-[var(--accent-primary)]">
-            {isMl ? "കേരള നികുതിദായക ബജറ്റ് & പൊതുവിവര പഞ്ചാംഗം" : "Kerala Taxpayer Ledger & Civic Almanac"}
+            {isMl ? "പൊതുജന പരാതി · RTI · ക്ഷേമം · പ്രവാസി സേവനങ്ങൾ" : "Citizen Complaints · RTI · Welfare & Pravasi Rights"}
           </div>
           <div className="mt-0.5 text-[15.5px] font-bold text-[var(--ink-primary)]">
-            {isMl
-              ? `കൊല്ലവർഷം ${kDate.year} · ${kDate.monthMl} ${kDate.day}`
-              : `Kollavarsham ${kDate.year} · ${kDate.monthEn} ${kDate.day}`}
+            {isMl ? "പരാതിയും അവകാശവും" : "Report & Rights"}
           </div>
           <div className="tabular-nums text-[11px] text-[var(--ink-muted)]">
-            {isMl ? "അവസാനം പുതുക്കിയത്: " : "Auto-synced: "}
-            {formatLastRefreshed(summary?.retrieved_at, lang)}
+            {isMl
+              ? `കൊല്ലവർഷം ${kDate.year} · ${kDate.monthMl} ${kDate.day} · പുതുക്കിയത്: ${formatLastRefreshed(summary?.retrieved_at, lang)}`
+              : `Kollavarsham ${kDate.year} · ${kDate.monthEn} ${kDate.day} · Synced ${formatLastRefreshed(summary?.retrieved_at, lang)}`}
           </div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label={isMl ? "അടയ്ക്കുക" : "Close almanac"}
+          aria-label={isMl ? "അടയ്ക്കുക" : "Close Report & Rights"}
           className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
         >
           <X className="h-4 w-4" />
@@ -207,16 +206,16 @@ export function CivicAlmanac({
           payload={buildDrawerWhatsAppShare("almanac", lang)}
           lang={lang}
           compact
-          labelEn="Share Budget & Welfare on WhatsApp"
-          labelMl="ബജറ്റും ക്ഷേമവും വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+          labelEn="Share Citizen Rights & Complaint Router"
+          labelMl="പരാതിയും അവകാശവും വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
         />
       </div>
 
-      {/* 6-Tab Hairline Navigation */}
+      {/* 4-Tab Hairline Navigation */}
       <div
         role="tablist"
-        aria-label={isMl ? "പഞ്ചാംഗ വിഭാഗങ്ങൾ" : "Almanac sections"}
-        className="grid grid-cols-6 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+        aria-label={isMl ? "പരാതിയും അവകാശവും വിഭാഗങ്ങൾ" : "Report & Rights sections"}
+        className="grid grid-cols-4 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
       >
         {tabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
           const active = tab === id;
@@ -1447,6 +1446,12 @@ export function CivicAlmanac({
               </div>
             </section>
           </>
+        )}
+
+        {tab === "pravasi" && (
+          <div className="p-4">
+            <CivicSlabTabPanel data={civicSlabs} lang={lang} tab="migration" />
+          </div>
         )}
       </div>
     </aside>
