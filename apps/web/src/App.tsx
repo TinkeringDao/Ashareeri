@@ -1705,23 +1705,24 @@ export function App() {
       {/* Top-Right Single Unified Instrument Dock (SitRep + Almanac + Map/Hybrid Sat + 3D + Globe + Theme + Lang) */}
       <nav
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങളും ബജറ്റ് പഞ്ചാംഗവും" : "Map view and almanac controls"}
-        className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] items-center divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[10px]"
+        className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-400px)] lg:max-w-[calc(100vw-428px)] items-center divide-x divide-[var(--border-hairline)] overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-[10px]"
       >
-        {/* Citizen Finance & Deposit Safety Main Trigger (left of Disaster Recon; moves to labeled bottom dock on < lg) */}
+        {/* Citizen Finance & Deposit Safety Main Trigger (left of Disaster Recon; moves to labeled bottom dock on < xl) */}
         <button
           type="button"
           onClick={() => toggleRightSheet("finance")}
           aria-pressed={financeOpen}
           aria-label={lang === "ml" ? "പൊതുജന ധനകാര്യം & പലിശ നിരക്കുകൾ" : "Citizen Finance & Deposit Safety"}
           title={lang === "ml" ? "പൊതുജന ധനകാര്യം — നിക്ഷേപ സുരക്ഷ, പോസ്റ്റ് ഓഫീസ്/ട്രഷറി/KSFE പലിശ, സ്റ്റാമ്പ് ഡ്യൂട്ടി" : "Citizen Finance — Deposit Safety (DICGC), Safe Govt Rates, Gold Loan Rights & Stamp Duty"}
-          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             financeOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Wallet className="h-3.5 w-3.5" />
-          <span>{lang === "ml" ? "ധനകാര്യം" : "Citizen Finance"}</span>
+          <Wallet className="h-3.5 w-3.5 shrink-0" />
+          <span className="2xl:hidden">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
+          <span className="hidden 2xl:inline">{lang === "ml" ? "ധനകാര്യം" : "Citizen Finance"}</span>
         </button>
 
         {/* One-Click Disaster Recon Mode Trigger */}
@@ -1731,14 +1732,15 @@ export function App() {
           aria-pressed={disasterOpen}
           aria-label={lang === "ml" ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Disaster Recon"}
           title={lang === "ml" ? "ദുരന്ത നിരീക്ഷണം — മഴ, പ്രളയം, അണക്കെട്ട്, ഉരുൾപൊട്ടൽ, മെഡിക്കൽ കോളേജ്" : "Disaster Recon (KSDMA · Rain · Dams · Landslides · Highways)"}
-          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             disasterOpen
               ? "bg-amber-700 text-white"
               : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
-          <Siren className="h-3.5 w-3.5" />
-          <span>{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
+          <Siren className="h-3.5 w-3.5 shrink-0" />
+          <span className="2xl:hidden">{lang === "ml" ? "ദുരന്തം" : "Disaster"}</span>
+          <span className="hidden 2xl:inline">{lang === "ml" ? "ദുരന്ത നിരീക്ഷണം" : "Disaster Recon"}</span>
         </button>
 
         {/* Per-District SitRep Drawer Trigger */}
@@ -1748,13 +1750,13 @@ export function App() {
           aria-pressed={sitrepOpen}
           aria-label={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം (വികസനം · ദുരന്തനിവാരണം)" : "District SitRep (DDC · DDMA)"}
           title={lang === "ml" ? "ജില്ലാ സ്ഥിതിവിവരം — 14 ജില്ലകളുടെ ഏകീകൃത അവലോകനം" : "District SitRep — 14-District DDC & DDMA Brief"}
-          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             sitrepOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <ShieldCheck className="h-3.5 w-3.5" />
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
           <span>{lang === "ml" ? "സ്ഥിതിവിവരം" : "SitRep"}</span>
         </button>
 
@@ -1765,14 +1767,15 @@ export function App() {
           aria-pressed={slabsOpen}
           aria-label={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & ഓഡിറ്റ്" : "Government Orders, Migration, Police & Audit Slabs"}
           title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ, പ്രവാസികൾ, പോലീസ് & വിജിലൻസ് ഓഡിറ്റ്" : "Policies & G.O.s · Migration · Police · Vigilance & Audit"}
-          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             slabsOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <FileText className="h-3.5 w-3.5" />
-          <span>{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
+          <FileText className="h-3.5 w-3.5 shrink-0" />
+          <span className="2xl:hidden">{lang === "ml" ? "ഉത്തരവുകൾ" : "Slabs"}</span>
+          <span className="hidden 2xl:inline">{lang === "ml" ? "ഉത്തരവുകൾ" : "G.O.s & Slabs"}</span>
         </button>
         {/* Kerala Taxpayer Budget & Civic Almanac Drawer Trigger */}
         <button
@@ -1789,17 +1792,17 @@ export function App() {
               ? `കേരള നികുതിദായക ബജറ്റ് & പഞ്ചാംഗം (${kollavarsham.monthMl} ${kollavarsham.day})`
               : `Kerala Taxpayer Budget & Almanac (${kollavarsham.monthEn} ${kollavarsham.day})`
           }
-          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden xl:inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2.5 2xl:px-3 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             almanacOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <IndianRupee className="h-3.5 w-3.5" />
-          <span className="2xl:hidden">
+          <IndianRupee className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-[1720px]:hidden">
             {lang === "ml" ? "ബജറ്റ്" : "Budget"}
           </span>
-          <span className="hidden 2xl:inline">
+          <span className="hidden min-[1720px]:inline">
             {lang === "ml"
               ? `ബജറ്റ് · ${kollavarsham.monthMl} ${kollavarsham.day}`
               : `Taxpayer Budget · ${kollavarsham.monthEn} ${kollavarsham.day}`}
@@ -1819,17 +1822,17 @@ export function App() {
           aria-pressed={basemap === "satellite"}
           aria-label={lang === "ml" ? "ഉപഗ്രഹ ദൃശ്യം (ഹൈബ്രിഡ്)" : "Hybrid satellite view"}
           title={basemap === "vector" ? t.satellite : t.vector}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             basemap === "satellite"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           {basemap === "vector" ? <Satellite className="h-3.5 w-3.5 shrink-0" /> : <MapIcon className="h-3.5 w-3.5 shrink-0" />}
-          <span className="hidden min-[400px]:inline xl:hidden">
+          <span className="hidden min-[400px]:inline 2xl:hidden">
             {basemap === "vector" ? (lang === "ml" ? "ഉപഗ്രഹം" : "Sat") : lang === "ml" ? "ഭൂപടം" : "Map"}
           </span>
-          <span className="hidden xl:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
+          <span className="hidden 2xl:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
         </button>
 
         {/* Clear 3D / 2D Map Terrain Toggle (hidden on narrow phones to preserve wordmark clearance) */}
@@ -1950,7 +1953,7 @@ export function App() {
             <span className="nm-beacon-ring" aria-hidden="true" />
             <NarangamittayiCandyIcon active={narangamittayiOpen} className="relative z-10 h-[18px] w-auto shrink-0" />
           </span>
-          <span className="hidden xl:inline">
+          <span className="hidden 2xl:inline">
             {lang === "ml" ? "നാരങ്ങമിഠായി" : "Narangamittayi"}
           </span>
         </button>
@@ -1962,21 +1965,21 @@ export function App() {
           aria-pressed={aboutOpen}
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
           title={lang === "ml" ? "അശരീരിയെക്കുറിച്ച്" : "About Ashareeri & TinkeringDao Labs"}
-          className={`inline-flex h-full items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`inline-flex h-full shrink-0 items-center gap-1.5 border-0 px-2 sm:px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             aboutOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
-          <span className="hidden sm:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
+          <span className="hidden sm:inline xl:hidden 2xl:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
         </button>
       </nav>
 
-      {/* Mobile & Tablet (< lg) Persistent Labeled Thumb-Zone Civic Dock — always visible for 1-tap switching */}
+      {/* Mobile & Compact Desktop (< xl) Persistent Labeled Thumb-Zone Civic Dock — always visible for 1-tap switching */}
       <nav
         aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
-        className="atlas-float animate-dock fixed inset-x-3 bottom-3 z-50 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
+        className="atlas-float animate-dock fixed inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[520px] bottom-3 z-50 grid grid-cols-5 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] xl:hidden"
       >
         <button
           type="button"
@@ -2055,7 +2058,7 @@ export function App() {
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 top-[102px] min-[900px]:top-[60px] bottom-[72px] xl:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2448,7 +2451,7 @@ export function App() {
       {theme === "tactical" && (
         <div
           aria-label={lang === "ml" ? "തത്സമയ ടാക്ടിക്കൽ നിരീക്ഷണ കൺസോൾ" : "Live Tactical OSINT telemetry console"}
-          className="tactical-hud-bar animate-dock fixed bottom-3 min-[900px]:left-[388px] lg:left-[412px] 2xl:left-1/2 z-20 hidden 2xl:-translate-x-1/2 max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] 2xl:max-w-[calc(100vw-880px)] items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-[7px] px-3 py-1 min-[900px]:flex"
+          className="tactical-hud-bar animate-dock fixed bottom-3 xl:left-[412px] 2xl:left-1/2 z-20 hidden 2xl:-translate-x-1/2 max-w-[calc(100vw-476px)] 2xl:max-w-[calc(100vw-880px)] items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-[7px] px-3 py-1 xl:flex"
         >
           <div className="flex flex-col leading-tight">
             <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#6e8aa8]">

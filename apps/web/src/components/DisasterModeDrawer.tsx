@@ -220,7 +220,7 @@ export function DisasterModeDrawer({
   return (
     <aside
       aria-label={isMl ? "ദുരന്ത നിരീക്ഷണ മോഡ്" : "Kerala Disaster Recon Mode"}
-      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
+      className="atlas-float animate-dock fixed bottom-[72px] xl:bottom-12 right-3 top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
     >
       <header className="border-b border-amber-600/30 bg-amber-500/10 px-4 py-3">
         <div className="flex items-start justify-between gap-2">
