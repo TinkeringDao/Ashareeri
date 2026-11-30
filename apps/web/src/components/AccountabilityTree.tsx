@@ -553,6 +553,69 @@ export function resolveAccountabilityChain(
     ];
   }
 
+  if (entity.kind === "public-industry" && entity.subKind === "substation") {
+    // KSEB grid assets follow the electricity-sector ladder, not the PSU factory / BPT chain.
+    return [
+      {
+        tier: "Level 1 · KSEB Section / Division",
+        tierMl: "തലം 1 · KSEB സെക്ഷൻ / ഡിവിഷൻ",
+        role: "Assistant Engineer (Electrical Section) / Executive Engineer (Transmission Division)",
+        roleMl: "അസിസ്റ്റന്റ് എൻജിനീയർ (ഇലക്ട്രിക്കൽ സെക്ഷൻ) / എക്സിക്യൂട്ടീവ് എൻജിനീയർ (ട്രാൻസ്മിഷൻ ഡിവിഷൻ)",
+        incumbent: scrubPiiText(entity.authority),
+        duty: "Handles local supply interruptions, line and transformer faults, and planned maintenance shutdowns.",
+        dutyMl: "പ്രാദേശിക വൈദ്യുതി മുടക്കം, ലൈൻ/ട്രാൻസ്ഫോർമർ തകരാർ, ആസൂത്രിത അറ്റകുറ്റപ്പണി എന്നിവ കൈകാര്യം ചെയ്യുന്നു.",
+        helpline: "1912 (KSEB 24×7)",
+        portalLabel: "Know Your Section",
+        portalLabelMl: "സെക്ഷൻ ഓഫീസ് കണ്ടെത്തുക",
+        portalUrl: "https://kseb.in/knowsection",
+      },
+      {
+        tier: "Level 2 · KSEB Circle / Zone",
+        tierMl: "തലം 2 · KSEB സർക്കിൾ / സോൺ",
+        role: "Deputy Chief Engineer (Electrical Circle) / Chief Engineer (Transmission)",
+        roleMl: "ഡെപ്യൂട്ടി ചീഫ് എൻജിനീയർ (ഇലക്ട്രിക്കൽ സർക്കിൾ) / ചീഫ് എൻജിനീയർ (ട്രാൻസ്മിഷൻ)",
+        incumbent: null,
+        incumbentNote: "Approves substation capacity augmentation, TransGrid 2.0 and RDSS works",
+        incumbentNoteMl: "സബ്‌സ്റ്റേഷൻ ശേഷി വർധന, ട്രാൻസ്ഗ്രിഡ് 2.0, RDSS പ്രവൃത്തികൾ അംഗീകരിക്കുന്നു",
+        duty: "Plans feeder and substation upgrades and reviews repeated interruptions across the circle.",
+        dutyMl: "ഫീഡർ/സബ്‌സ്റ്റേഷൻ നവീകരണം ആസൂത്രണം ചെയ്യുകയും ആവർത്തിക്കുന്ന മുടക്കങ്ങൾ അവലോകനം ചെയ്യുകയും ചെയ്യുന്നു.",
+        portalLabel: "Know Your Outage",
+        portalLabelMl: "വൈദ്യുതി മുടക്കം അറിയുക",
+        portalUrl: "https://kseb.in/knowoutage",
+      },
+      {
+        tier: "Level 3 · KSEB Ltd Corporate Office",
+        tierMl: "തലം 3 · KSEB ലിമിറ്റഡ് കോർപ്പറേറ്റ് ഓഫീസ്",
+        role: "Chairman & Managing Director, KSEB Ltd (Vydyuthi Bhavanam, Thiruvananthapuram)",
+        roleMl: "ചെയർമാൻ & മാനേജിംഗ് ഡയറക്ടർ, KSEB ലിമിറ്റഡ് (വൈദ്യുതി ഭവനം, തിരുവനന്തപുരം)",
+        incumbent: "Kerala State Electricity Board Ltd",
+        incumbentMl: "കേരള സംസ്ഥാന വൈദ്യുതി ബോർഡ് ലിമിറ്റഡ്",
+        duty: "Sets statewide capital investment, power purchase and grid reliability targets.",
+        dutyMl: "സംസ്ഥാനതല മൂലധന നിക്ഷേപം, വൈദ്യുതി വാങ്ങൽ, ഗ്രിഡ് വിശ്വാസ്യത ലക്ഷ്യങ്ങൾ നിശ്ചയിക്കുന്നു.",
+        portalLabel: "KSEB Official",
+        portalLabelMl: "KSEB വെബ്സൈറ്റ്",
+        portalUrl: "https://kseb.in/",
+      },
+      {
+        tier: "Level 4 · Grievance & Regulator",
+        tierMl: "തലം 4 · പരാതി പരിഹാരം & റെഗുലേറ്റർ",
+        role: "CGRF → Electricity Ombudsman → Kerala State Electricity Regulatory Commission (KSERC)",
+        roleMl: "CGRF → ഇലക്ട്രിസിറ്റി ഓംബുഡ്സ്മാൻ → കേരള സംസ്ഥാന വൈദ്യുതി റെഗുലേറ്ററി കമ്മീഷൻ (KSERC)",
+        incumbent: null,
+        incumbentNote: "Statutory consumer grievance forum, appellate ombudsman and tariff regulator",
+        incumbentNoteMl: "നിയമപരമായ ഉപഭോക്തൃ പരാതി ഫോറം, അപ്പീൽ ഓംബുഡ്സ്മാൻ, താരിഫ് റെഗുലേറ്റർ",
+        duty: "Hears unresolved supply complaints and enforces Supply Code standards of performance.",
+        dutyMl: "പരിഹരിക്കാത്ത വൈദ്യുതി പരാതികൾ കേൾക്കുകയും സപ്ലൈ കോഡ് സേവന നിലവാരം ഉറപ്പാക്കുകയും ചെയ്യുന്നു.",
+        portalLabel: "CGRF (KSEB)",
+        portalLabelMl: "CGRF (KSEB)",
+        portalUrl: "https://cgrf.kseb.in/",
+        rosterUrl: "https://keralaeo.org/",
+        rosterLabel: "Electricity Ombudsman",
+        rosterLabelMl: "ഇലക്ട്രിസിറ്റി ഓംബുഡ്സ്മാൻ",
+      },
+    ];
+  }
+
   if (entity.kind === "public-industry") {
     return [
       {
