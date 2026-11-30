@@ -3264,6 +3264,71 @@ def probe_kerala_citizen_portals(now_utc: dt.datetime) -> list[dict[str, object]
     return results
 
 
+def _sldc_row_cells(html: str) -> list[list[str]]:
+    """Splits an SLDC Kerala HTML table into rows of cleaned cell text, keeping empty cells
+    so column positions stay stable when a reservoir omits a figure."""
+    rows: list[list[str]] = []
+    for r in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c).replace("&nbsp;", " ")).strip()
+            for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)
+        ]
+        rows.append(cells)
+    return rows
+
+
+def _sldc_float(val: str) -> float | None:
+    m = re.search(r"-?\d+(?:\.\d+)?", val.replace(",", ""))
+    return float(m.group(0)) if m else None
+
+
+def parse_sldc_storage_html(html: str) -> dict[str, object]:
+    """Parses the SLDC Kerala daily reservoir storage page (index.php?id=7).
+
+    Reservoir rows are laid out as: MDDL (m), FRL (m), gross storage (mcm), gross storage (mu),
+    RESERVOIR, level (m), effective storage (mcm), storage (%), generation capability (mu), ...
+    Kakki is reported jointly with Pamba (Sabarigiri), so a row with 0 % and 0 mu capability
+    is kept with null figures instead of a fabricated empty reservoir.
+    """
+    out: dict[str, object] = {
+        "as_of_date": None,
+        "hydro_storage_pct": None,
+        "hydro_storage_mu": None,
+        "hydro_capacity_mu": None,
+        "idukki_storage_pct": None,
+        "reservoirs": [],
+    }
+    dm = re.search(r"AS\s+ON\s+(\d{2})\.(\d{2})\.(\d{4})", html, re.I)
+    if dm:
+        out["as_of_date"] = f"{dm.group(3)}-{dm.group(2)}-{dm.group(1)}"
+    reservoirs: list[dict[str, object]] = []
+    for cells in _sldc_row_cells(html):
+        non_empty = [c for c in cells if c]
+        if len(non_empty) >= 4 and non_empty[1].upper() == "TOTAL":
+            out["hydro_capacity_mu"] = _sldc_float(non_empty[0])
+            out["hydro_storage_pct"] = _sldc_float(non_empty[2])
+            out["hydro_storage_mu"] = _sldc_float(non_empty[3])
+            continue
+        if len(cells) < 9 or not re.fullmatch(r"[A-Z][A-Z .()]+", cells[4]):
+            continue
+        name = re.sub(r"\s*\(.*?\)", "", cells[4]).strip().title()
+        pct = _sldc_float(cells[7])
+        capability = _sldc_float(cells[8])
+        if pct == 0 and not capability:
+            pct, capability = None, None
+        reservoirs.append({
+            "name": name,
+            "frl_m": _sldc_float(cells[1]),
+            "level_m": _sldc_float(cells[5]),
+            "storage_pct": pct,
+            "generation_capability_mu": capability,
+        })
+        if name == "Idukki":
+            out["idukki_storage_pct"] = pct
+    out["reservoirs"] = reservoirs
+    return out
+
+
 def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
     """Fetches live Kerala daily power generation, imports & hydro reservoir storage from SLDC Kerala
     (https://sldckerala.com/index.php?id=1 and id=7) with graceful static fallback.
@@ -3284,6 +3349,7 @@ def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
         "hydro_storage_mu": None,
         "hydro_capacity_mu": None,
         "idukki_storage_pct": None,
+        "reservoirs": [],
     }
 
     def _to_float(val: str) -> float | None:
@@ -3320,19 +3386,10 @@ def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
 
     try:
         stg_html = http_get("https://sldckerala.com/index.php?id=7", timeout=10).decode("utf-8", errors="ignore")
-        dm = re.search(r"AS\s+ON\s+(\d{2})\.(\d{2})\.(\d{4})", stg_html, re.I)
-        if dm:
-            result["as_of_date"] = f"{dm.group(3)}-{dm.group(2)}-{dm.group(1)}"
-        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", stg_html, re.S | re.I):
-            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
-            cells = [c for c in cells if c]
-            if len(cells) >= 4 and cells[1].upper() == "TOTAL":
-                result["hydro_capacity_mu"] = _to_float(cells[0])
-                result["hydro_storage_pct"] = _to_float(cells[2])
-                result["hydro_storage_mu"] = _to_float(cells[3])
-                result["available"] = True
-            elif len(cells) >= 8 and cells[4].upper() == "IDUKKI":
-                result["idukki_storage_pct"] = _to_float(cells[7])
+        storage = parse_sldc_storage_html(stg_html)
+        result.update({k: v for k, v in storage.items() if v is not None})
+        if storage["hydro_storage_pct"] is not None:
+            result["available"] = True
     except Exception as exc:
         print(f"WARN: SLDC Kerala storage fetch failed ({exc})")
 
