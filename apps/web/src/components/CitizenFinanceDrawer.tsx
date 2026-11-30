@@ -1,5 +1,5 @@
 import { Wallet, X } from "lucide-react";
-import type { Language } from "../lib/types";
+import type { Language, SldcPowerGridSnapshot } from "../lib/types";
 import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
 import { CitizenFinancePanel } from "./CitizenFinancePanel";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
@@ -8,6 +8,7 @@ interface CitizenFinanceDrawerProps {
   open: boolean;
   lang: Language;
   asOfDate?: string;
+  powerGrid?: SldcPowerGridSnapshot;
   onClose: () => void;
 }
 
@@ -15,6 +16,7 @@ export function CitizenFinanceDrawer({
   open,
   lang,
   asOfDate,
+  powerGrid,
   onClose,
 }: CitizenFinanceDrawerProps) {
   if (!open) return null;
@@ -56,7 +58,7 @@ export function CitizenFinanceDrawer({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-        <CitizenFinancePanel lang={lang} asOfDate={asOfDate} />
+        <CitizenFinancePanel lang={lang} asOfDate={asOfDate} powerGrid={powerGrid} />
       </div>
     </aside>
   );

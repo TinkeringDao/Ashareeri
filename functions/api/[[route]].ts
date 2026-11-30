@@ -581,7 +581,7 @@ async function handleFlights(): Promise<Response> {
   }
 
   const offline = source === "offline";
-  return jsonResponse(
+  return Response.json(
     {
       available: !offline,
       source,
@@ -589,9 +589,16 @@ async function handleFlights(): Promise<Response> {
       fetchedAt: new Date().toISOString(),
       aircraft,
     },
-    200,
-    offline ? 45 : 60,
-    offline,
+    {
+      status: 200,
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        ...(offline ? { "X-Ashareeri-Upstream": "degraded" } : {}),
+        "Cache-Control": offline
+          ? "public, max-age=0, s-maxage=45"
+          : "public, max-age=30, s-maxage=120, stale-while-revalidate=300, stale-if-error=600",
+      },
+    },
   );
 }
 

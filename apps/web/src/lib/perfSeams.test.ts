@@ -123,6 +123,14 @@ describe("Performance hardening public seams", () => {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
+      if (u.includes("opendata.adsb.fi")) {
+        return new Response(
+          JSON.stringify({
+            aircraft: [{ hex: "800a1b", flight: "AIC401", lat: 10.15, lon: 76.4, alt_baro: 18000, gs: 380, track: 175 }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
       if (u.includes("api.adsb.lol")) {
         return new Response(
           JSON.stringify({
@@ -159,8 +167,9 @@ describe("Performance hardening public seams", () => {
         request: new Request("https://ashareeri.tinkeringdao.dev/api/flights"),
       });
       expect(flRes.status).toBe(200);
-      expect(flRes.headers.get("Cache-Control")).toContain("s-maxage=60");
-      expect(flRes.headers.get("Cache-Control")).toContain("stale-while-revalidate=120");
+      expect(flRes.headers.get("Cache-Control")).toContain("s-maxage=120");
+      expect(flRes.headers.get("Cache-Control")).toContain("stale-while-revalidate=300");
+      expect(flRes.headers.get("Cache-Control")).toContain("stale-if-error=600");
     } finally {
       fetchSpy.mockRestore();
     }

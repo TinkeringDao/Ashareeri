@@ -2259,6 +2259,7 @@ export function App() {
               open={financeOpen}
               lang={lang}
               asOfDate={summary?.as_of_date}
+              powerGrid={summary?.power_grid}
               onClose={() => setRightSheet(null)}
             />
           </Suspense>

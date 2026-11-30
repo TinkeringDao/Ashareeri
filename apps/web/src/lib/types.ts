@@ -101,6 +101,24 @@ export interface PortalUptimeEntry {
   checked_at_utc: string;
 }
 
+export interface SldcPowerGridSnapshot {
+  available: boolean;
+  source_url: string;
+  as_of_date: string;
+  checked_at_utc: string;
+  hydel_mu: number | null;
+  bess_mu: number | null;
+  thermal_mu: number | null;
+  ipp_mu: number | null;
+  net_import_mu: number | null;
+  total_consumption_mu: number | null;
+  import_share_pct: number | null;
+  hydro_storage_pct: number | null;
+  hydro_storage_mu: number | null;
+  hydro_capacity_mu: number | null;
+  idukki_storage_pct: number | null;
+}
+
 export interface StateSummary {
   retrieved_at: string;
   as_of_date: string;
@@ -108,6 +126,7 @@ export interface StateSummary {
   state_lgd: number;
   pipeline_status?: PipelineStatusSummary;
   portal_uptime?: PortalUptimeEntry[];
+  power_grid?: SldcPowerGridSnapshot;
   counts: {
     lsgi_polygons: number;
     taluks?: number;
@@ -671,7 +690,7 @@ export type SelectedEntity =
       id: string;
       name: string;
       nameMl: string;
-      subKind: "waste" | "psu-factory" | "industrial-park" | "solar-farm";
+      subKind: "waste" | "psu-factory" | "industrial-park" | "solar-farm" | "substation";
       category: string;
       authority: string;
       district: string;
