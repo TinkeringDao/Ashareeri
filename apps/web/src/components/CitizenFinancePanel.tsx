@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowUpRight, Landmark, Scale, ShieldCheck, Wallet, Zap } from "lucide-react";
 import type { Language, SldcPowerGridSnapshot } from "../lib/types";
+import { KeralaPowerLiveStrip } from "./KeralaPowerLiveStrip";
 
 interface CitizenFinancePanelProps {
   lang: Language;
@@ -571,6 +572,8 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
             )}
           </div>
         )}
+
+        <KeralaPowerLiveStrip lang={lang} />
       </section>
 
       {/* 5. Everyday Kerala Statutory Fees (Land Registration & Vehicle Road Tax) */}

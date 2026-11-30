@@ -3,6 +3,7 @@ import {
   buildCanonicalCacheKey,
   classifyApiRouteBucket,
   onRequest,
+  parseVidyutPravahKerala,
   resetHealthAlertCooldownForTests,
 } from "../../../../functions/api/[[route]]";
 import { onRequest as pwdOnRequest } from "../../../../functions/api/pwd/[[route]]";
@@ -660,5 +661,35 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
     } finally {
       globalThis.fetch = origFetch;
     }
+  });
+
+  it("parses the Vidyut PRAVAH Kerala 15-minute demand block and keeps '-' fields null", () => {
+    const cell = (cls: string, inner: string) =>
+      `<span class="value_${cls}_en value_StateDetails_en"><span style="display: inline-block;">${inner}</span></span>`;
+    const html =
+      `<td>PRICE FROM POWER EXCHANGE FOR TIME BLOCK <b>20:30 - 20:45</b>&nbsp;DATED  30 NOV 2026</td>` +
+      cell("PrevDemandMET", "          4,399&nbsp;MW") +
+      cell("DemandMET", "          4,719&nbsp;MW") +
+      cell("PrevPowerPurchase", "-&nbsp;") +
+      cell("PowerPurchase", "            450&nbsp;MW") +
+      cell("ExchangePrice", "5.45&nbsp;<span class='map_numbers_Unit_en'>&nbsp;&#x20B9;/Unit</span>") +
+      cell("PeakDemand", "0&nbsp;MW&nbsp;(0.00 %)");
+    const live = parseVidyutPravahKerala(html, "2026-11-30T15:05:00.000Z");
+    expect(live).toMatchObject({
+      available: true,
+      blockDate: "2026-11-30",
+      timeBlock: "20:30–20:45",
+      demandMetMw: 4719,
+      demandMetSameBlockYesterdayMw: 4399,
+      exchangePurchaseMw: 450,
+      exchangePriceRsPerUnit: 5.45,
+      peakShortageYesterdayMw: 0,
+    });
+    expect(parseVidyutPravahKerala("<html>maintenance</html>", "x")).toMatchObject({
+      available: false,
+      demandMetMw: null,
+      timeBlock: null,
+    });
+    expect(classifyApiRouteBucket("/api/kerala-power-live")).toBe("/api/kerala-power-live");
   });
 });

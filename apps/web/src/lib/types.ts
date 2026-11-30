@@ -536,6 +536,20 @@ export interface LiveMarineTelemetry {
   currentDirectionDeg?: number | null;
 }
 
+/** Kerala demand for the current 15-minute block from Vidyut PRAVAH (Ministry of Power), via /api/kerala-power-live. */
+export interface KeralaPowerLive {
+  available: boolean;
+  sourceUrl?: string;
+  fetchedAt?: string;
+  blockDate?: string | null;
+  timeBlock?: string | null;
+  demandMetMw?: number | null;
+  demandMetSameBlockYesterdayMw?: number | null;
+  exchangePurchaseMw?: number | null;
+  exchangePriceRsPerUnit?: number | null;
+  peakShortageYesterdayMw?: number | null;
+}
+
 export type CivicSlabTab = "policies" | "migration" | "police" | "vigilance";
 
 export interface StatutoryOrderItem {
