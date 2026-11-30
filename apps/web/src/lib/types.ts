@@ -114,6 +114,7 @@ export interface SldcPowerGridSnapshot {
   source_url: string;
   as_of_date: string;
   checked_at_utc: string;
+  peak_demand?: SldcPeakDemand | null;
   hydel_mu: number | null;
   bess_mu: number | null;
   thermal_mu: number | null;
@@ -126,6 +127,20 @@ export interface SldcPowerGridSnapshot {
   hydro_capacity_mu: number | null;
   idukki_storage_pct: number | null;
   reservoirs?: SldcReservoirStorage[];
+}
+
+/** Previous day's Kerala maximum demand from SLDC (30-minute MD blocks, MW). */
+export interface SldcPeakDemand {
+  source_url: string;
+  as_of_date: string | null;
+  evening_md_mw: number | null;
+  evening_md_block: string | null;
+  morning_md_mw: number | null;
+  morning_md_block: string | null;
+  month_record_mw: number | null;
+  month_record_date: string | null;
+  all_time_record_mw: number | null;
+  all_time_record_date: string | null;
 }
 
 export interface StateSummary {

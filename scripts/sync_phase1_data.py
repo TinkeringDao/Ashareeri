@@ -3227,6 +3227,76 @@ KERALA_CITIZEN_PORTALS = [
 ]
 
 
+def parse_sldc_peak_demand_html(html: str) -> dict[str, object]:
+    """Parses the SLDC Kerala "Others" page (index.php?id=9) for the previous day's maximum
+    demand and the monthly / all-time records. All MW values are SLDC's 30-minute maximum
+    demand (MD) blocks, so the daily figure and the records use the same measure."""
+    out: dict[str, object] = {
+        "source_url": "https://sldckerala.com/index.php?id=9",
+        "as_of_date": None,
+        "evening_md_mw": None,
+        "evening_md_block": None,
+        "morning_md_mw": None,
+        "morning_md_block": None,
+        "month_record_mw": None,
+        "month_record_date": None,
+        "all_time_record_mw": None,
+        "all_time_record_date": None,
+    }
+
+    def _num(val: str) -> float | None:
+        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*", val or "")
+        return float(m.group(1)) if m else None
+
+    def _iso(val: str) -> str | None:
+        m = re.fullmatch(r"\s*(\d{2})[./](\d{2})[./](\d{4})\s*", val or "")
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else None
+
+    section = ""
+    period = ""
+    for r in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c).replace("&nbsp;", " ")).strip()
+            for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)
+        ]
+        if not any(cells):
+            continue
+        head = cells[0]
+        dm = re.match(r"(Maximum|Minimum) Demand\s*-\s*(\S+)", head, re.I)
+        if dm:
+            section = dm.group(1).lower()
+            if section == "maximum":
+                out["as_of_date"] = _iso(dm.group(2))
+            continue
+        if head in ("Day", "Evening", "Morning", "Night"):
+            period = head.lower()
+        if (
+            section == "maximum"
+            and period in ("evening", "morning")
+            and len(cells) >= 6
+            and cells[1].lower() == "consumption"
+        ):
+            out[f"{period}_md_mw"] = _num(cells[2])
+            out[f"{period}_md_block"] = f"{cells[3]}–{cells[5]}" if cells[3] and cells[5] else None
+        if head in ("For the month", "All time") and len(cells) >= 7:
+            key = "month_record" if head == "For the month" else "all_time_record"
+            out[f"{key}_mw"] = _num(cells[5])
+            out[f"{key}_date"] = _iso(cells[6])
+            section = "records"
+    return out
+
+
+def fetch_sldc_peak_demand() -> dict[str, object] | None:
+    """Fetches the previous day's Kerala maximum demand (MW) and records from SLDC Kerala."""
+    try:
+        html = http_get("https://sldckerala.com/index.php?id=9", timeout=10).decode("utf-8", errors="ignore")
+    except Exception as exc:
+        print(f"WARN: SLDC Kerala peak demand fetch failed ({exc})")
+        return None
+    parsed = parse_sldc_peak_demand_html(html)
+    return parsed if parsed["evening_md_mw"] is not None else None
+
+
 def probe_kerala_citizen_portals(now_utc: dt.datetime) -> list[dict[str, object]]:
     """Passively checks public reachability of 8 high-traffic Kerala citizen portals (zero login/PII)."""
     checked_iso = now_utc.isoformat()
@@ -3418,6 +3488,7 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
     resolved_pipeline = pipeline_status or build_pipeline_status(feeds=[], now_utc=now_utc)
     portal_uptime = probe_kerala_citizen_portals(now_utc)
     power_grid = fetch_sldc_kerala_grid(now_utc)
+    power_grid["peak_demand"] = fetch_sldc_peak_demand()
     summary = {
         "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
         "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),

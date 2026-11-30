@@ -171,8 +171,21 @@ const KSEB_DOMESTIC_SLABS = [
   { unitsEn: "Above 400 u/mo*", unitsMl: "400+ യൂണിറ്റ്*", rate: "₹8.25–9.20/u", fixed: "₹285–310" },
 ];
 
+/** Formats an ISO date (YYYY-MM-DD) as "24 Nov" or "18 Apr 2026" without timezone drift. */
+function formatShortDate(iso: string, isMl: boolean, withYear = false): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(isMl ? "ml-IN" : "en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
+}
+
 export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinancePanelProps) {
   const isMl = lang === "ml";
+  const peak = powerGrid?.peak_demand;
   const [biMonthlyUnits, setBiMonthlyUnits] = useState(320);
   const ksebEstimate = estimateKsebBiMonthlyBill(biMonthlyUnits);
   const reservoirs = (powerGrid?.reservoirs ?? []).filter((r) => r.storage_pct !== null);
@@ -486,6 +499,43 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
                 </div>
               </div>
             </div>
+            {peak?.evening_md_mw != null && (
+              <div className="mt-1.5 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[10.5px] tabular-nums">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[var(--ink-muted)]">
+                    {isMl ? "ഇന്നലത്തെ ഉയർന്ന ആവശ്യം" : "Yesterday's peak demand"}
+                  </span>
+                  <span className="text-[12px] font-bold text-[var(--ink-primary)]">
+                    {`${peak.evening_md_mw.toLocaleString("en-IN")} MW`}
+                    {peak.evening_md_block && (
+                      <span className="ml-1 font-normal text-[var(--ink-muted)]">({peak.evening_md_block})</span>
+                    )}
+                  </span>
+                </div>
+                {peak.all_time_record_mw != null && (
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--border-hairline)]" aria-hidden="true">
+                    <div
+                      className="h-full rounded-full bg-sky-600 dark:bg-sky-400"
+                      style={{ width: `${Math.min(100, (100 * peak.evening_md_mw) / peak.all_time_record_mw)}%` }}
+                    />
+                  </div>
+                )}
+                <div className="mt-1 flex flex-wrap justify-between gap-x-2 text-[var(--ink-secondary)]">
+                  {peak.month_record_mw != null && (
+                    <span>
+                      {isMl ? "ഈ മാസത്തെ ഉയർന്നത്" : "Month high"}: {peak.month_record_mw.toLocaleString("en-IN")} MW
+                      {peak.month_record_date ? ` (${formatShortDate(peak.month_record_date, isMl)})` : ""}
+                    </span>
+                  )}
+                  {peak.all_time_record_mw != null && (
+                    <span>
+                      {isMl ? "സർവകാല റെക്കോർഡ്" : "All-time record"}: {peak.all_time_record_mw.toLocaleString("en-IN")} MW
+                      {peak.all_time_record_date ? ` (${formatShortDate(peak.all_time_record_date, isMl, true)})` : ""}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
             {(powerGrid.hydel_mu !== null || powerGrid.idukki_storage_pct !== null) && (
               <div className="mt-1.5 text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
                 {isMl
