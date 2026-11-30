@@ -1,5 +1,6 @@
 import { ArrowUpRight, GraduationCap, HeartHandshake, Hospital, PhoneCall, Users } from "lucide-react";
 import type { Language } from "../lib/types";
+import { CivicReportRouter } from "./CivicReportRouter";
 
 interface CitizenWelfarePanelProps {
   lang: Language;
@@ -68,6 +69,10 @@ export function CitizenWelfarePanel({ lang, asOfDate }: CitizenWelfarePanelProps
         </span>
         <span>{asOfDate ? (isMl ? `പരിശോധിച്ചത്: ${asOfDate}` : `Verified: ${asOfDate}`) : "FY 2026–27"}</span>
       </div>
+
+      {/* 0. 3-Second "What's Broken Near Me?" 8-Tile Official Complaint Router */}
+      <CivicReportRouter lang={lang} />
+
       {/* 1. Public Healthcare, KASP (Karunya ₹5L) & eHealth OP Booking */}
       <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
         <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
