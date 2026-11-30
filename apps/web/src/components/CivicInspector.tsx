@@ -1183,84 +1183,154 @@ export function CivicInspector({
           </section>
         )}
 
-        {/* 1a-2. DEDICATED LIVE WEATHER METRICS, AIRPORT METAR & LIVE IMD DOPPLER RADAR */}
-        {entity.kind === "weather" && (
-          <section className="px-4 py-3 space-y-2.5">
-            <div className="grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2 text-center">
-              <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "താപനില" : "Temp"}</div>
-                <div className="tabular-nums text-[14px] font-bold">
-                  {entity.tempC !== null ? `${entity.tempC}°C` : "—"}
-                </div>
-              </div>
-              <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ഇന്ന് ആകെ" : "Today Rain"}</div>
-                <div className="tabular-nums text-[13.5px] font-bold text-[var(--accent-primary)]">
-                  {(entity.todayRainMm ?? entity.rainMm).toFixed(1)} mm
-                </div>
-              </div>
-              <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മഴ സാധ്യത" : "Rain Prob"}</div>
-                <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
-                  {Math.max(entity.rainProbPct, entity.todayRainProbPct ?? 0)}%
-                </div>
-              </div>
-              <div className="px-1">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "കാറ്റ് / മേഘം" : "Wind / Sky"}</div>
-                <div className="tabular-nums text-[12px] font-bold">
-                  {entity.windKmh !== null ? `${entity.windKmh} km/h` : "—"}
-                  {entity.cloudPct !== null ? ` · ${entity.cloudPct}%` : ""}
-                </div>
-              </div>
-            </div>
+        {/* 1a-2. DEDICATED LIVE WEATHER HERO CARD, AIRPORT METAR & LIVE IMD DOPPLER RADAR */}
+        {entity.kind === "weather" && (() => {
+          const rainToday = entity.todayRainMm ?? entity.rainMm;
+          const rainProb = Math.max(entity.rainProbPct, entity.todayRainProbPct ?? 0);
+          const isRainingNow = Boolean(entity.isRaining && entity.rainMm >= 0.5);
+          const skyLabelEn = isRainingNow
+            ? `Active Rain · ${entity.rainMm.toFixed(1)} mm/h`
+            : entity.cloudPct === null
+              ? "Live Forecast"
+              : entity.cloudPct <= 25
+                ? "Clear Sky"
+                : entity.cloudPct <= 65
+                  ? "Partly Cloudy"
+                  : "Overcast Cloud Cover";
+          const skyLabelMl = isRainingNow
+            ? `തത്സമയ മഴ · ${entity.rainMm.toFixed(1)} mm/h`
+            : entity.cloudPct === null
+              ? "തത്സമയ കാലാവസ്ഥ"
+              : entity.cloudPct <= 25
+                ? "തെളിഞ്ഞ ആകാശം"
+                : entity.cloudPct <= 65
+                  ? "ഭാഗിക മേഘാവൃതം"
+                  : "മേഘാവൃതം";
 
-            {entity.peakRainHourIst && (
-              <div className="flex items-center justify-between rounded-[6px] bg-[var(--accent-primary-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--ink-primary)]">
-                <span className="font-semibold">
-                  {isMl ? "ഇന്ന് കൂടുതൽ മഴയ്ക്ക് സാധ്യതയുള്ള സമയം:" : "Peak expected rainfall today:"}
-                </span>
-                <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.peakRainHourIst}</span>
-              </div>
-            )}
-
-            {entity.metarRaw && (
-              <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-2.5 py-1.5 text-[10.5px]">
-                <div className="font-semibold text-[var(--ink-primary)]">
-                  {isMl
-                    ? `വിമാനത്താവള തത്സമയ നിരീക്ഷണം (${entity.metarStation ?? "METAR"})`
-                    : `Live Airport Ground METAR (${entity.metarStation ?? "METAR"})`}
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-[var(--ink-secondary)] break-all">
-                  {entity.metarRaw}
-                </div>
-              </div>
-            )}
-
-            {/* Live Atmospheric & Storm Skycam Deck (IMD 5-Product Doppler Radar + EUMETSAT/INSAT-3DR Satellite) */}
-            <WeatherSkycamDeck lat={entity.lat} isMl={isMl} />
-
-            <div className="flex flex-wrap gap-2 text-[11.5px]">
-              <a
-                href="https://mausam.imd.gov.in/thiruvananthapuram/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline"
+          return (
+            <section className="px-4 py-3.5 space-y-3">
+              {/* Hero Sky Banner */}
+              <div
+                className={`rounded-[10px] border p-3.5 ${
+                  isRainingNow
+                    ? "border-sky-500/40 bg-gradient-to-br from-sky-600/15 to-cyan-500/10"
+                    : "border-amber-500/30 bg-gradient-to-br from-amber-500/12 to-sky-500/8"
+                }`}
               >
-                <span>{isMl ? "IMD കേരള മുന്നറിയിപ്പ്" : "IMD Kerala Bulletins"}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-              <a
-                href="https://sdma.kerala.gov.in/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
-              >
-                <span>{isMl ? "KSDMA മഴ അലേർട്ട്" : "KSDMA Rain Alerts"}</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </a>
-            </div>
-          </section>
-        )}
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface)]/90 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-primary)] border border-[var(--border-hairline)]">
+                      {isRainingNow ? (
+                        <CloudRain className="h-3.5 w-3.5 text-sky-600" />
+                      ) : (
+                        <Sun className="h-3.5 w-3.5 text-amber-500" />
+                      )}
+                      <span>{isMl ? skyLabelMl : skyLabelEn}</span>
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-2">
+                      <span className="tabular-nums text-[34px] font-extrabold leading-none tracking-tight text-[var(--ink-primary)]">
+                        {entity.tempC !== null ? `${entity.tempC}°C` : "—"}
+                      </span>
+                      {entity.cloudPct !== null && (
+                        <span className="tabular-nums text-[12px] font-medium text-[var(--ink-secondary)]">
+                          {isMl ? `${entity.cloudPct}% മേഘം` : `${entity.cloudPct}% cloud`}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                      {isMl ? "മഴ സാധ്യത" : "Rain Chance"}
+                    </div>
+                    <div className="tabular-nums text-[22px] font-bold leading-tight text-[var(--accent-primary)]">
+                      {rainProb}%
+                    </div>
+                    <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-full bg-[var(--border-hairline)]">
+                      <div
+                        className="h-full rounded-full bg-sky-500 transition-all"
+                        style={{ width: `${Math.min(100, Math.max(4, rainProb))}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3 Scannable Metric Tiles */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                    {isMl ? "ഇന്ന് ആകെ മഴ" : "Today Rain"}
+                  </div>
+                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--accent-primary)]">
+                    {rainToday.toFixed(1)} mm
+                  </div>
+                </div>
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                    {isMl ? "അടുത്ത 6 മണിക്കൂർ" : "Next 6h Rain"}
+                  </div>
+                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--ink-primary)]">
+                    {(entity.next6hRainMm ?? 0).toFixed(1)} mm
+                  </div>
+                </div>
+                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                    {isMl ? "കാറ്റിന്റെ വേഗത" : "Wind Speed"}
+                  </div>
+                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--ink-primary)]">
+                    {entity.windKmh !== null ? `${entity.windKmh} km/h` : "—"}
+                  </div>
+                </div>
+              </div>
+
+              {entity.peakRainHourIst && (
+                <div className="flex items-center justify-between rounded-[7px] border border-sky-500/25 bg-[var(--accent-primary-soft)] px-3 py-2 text-[12px] text-[var(--ink-primary)]">
+                  <span className="font-semibold">
+                    {isMl ? "ഇന്ന് കൂടുതൽ മഴയ്ക്ക് സാധ്യത:" : "Peak rainfall window today:"}
+                  </span>
+                  <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.peakRainHourIst}</span>
+                </div>
+              )}
+
+              {entity.metarRaw && (
+                <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-3 py-2 text-[11px]">
+                  <div className="font-semibold text-[var(--ink-primary)]">
+                    {isMl
+                      ? `വിമാനത്താവള തത്സമയ നിരീക്ഷണം (${entity.metarStation ?? "METAR"})`
+                      : `Live Airport Ground METAR (${entity.metarStation ?? "METAR"})`}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-secondary)] break-all">
+                    {entity.metarRaw}
+                  </div>
+                </div>
+              )}
+
+              {/* Live Atmospheric & Storm Skycam Deck (IMD 5-Product Doppler Radar + EUMETSAT/INSAT-3DR Satellite) */}
+              <WeatherSkycamDeck lat={entity.lat} isMl={isMl} />
+
+              <div className="flex flex-wrap gap-2 text-[11.5px]">
+                <a
+                  href="https://mausam.imd.gov.in/thiruvananthapuram/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline"
+                >
+                  <span>{isMl ? "IMD കേരള മുന്നറിയിപ്പ്" : "IMD Kerala Bulletins"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+                <a
+                  href="https://sdma.kerala.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-subtle)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+                >
+                  <span>{isMl ? "KSDMA മഴ അലേർട്ട്" : "KSDMA Rain Alerts"}</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 1b. LIVE AIRCRAFT ROUTE (ORIGIN -> DEST, AIRLINE, LIVE ETA) & TELEMETRY STRIP */}
         {entity.kind === "aircraft" && (() => {

@@ -463,6 +463,7 @@ export function App() {
   }, [selected]);
   const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
   const [hoverDistrict, setHoverDistrict] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [hoverPoi, setHoverPoi] = useState<{ name: string; category: string; color: string; x: number; y: number } | null>(null);
   const [liveStats, setLiveStats] = useState<LiveOsintStats | null>(null);
   const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
 
@@ -1351,6 +1352,7 @@ export function App() {
           },
           onCursorMove: (coords) => setCursor(coords),
           onHoverDistrict: (hover) => setHoverDistrict(hover),
+          onHoverPoi: (hover) => setHoverPoi(hover),
           onLiveStats: (stats) => setLiveStats(stats),
         },
       });
@@ -1625,8 +1627,32 @@ export function App() {
           </div>
         )}
 
-        {/* Laptop/Desktop Hover-Pop Bilingual District Pill (14 Kerala Districts) */}
-        {hoverDistrict && (
+        {/* Tactile Hover-Pop POI Tooltip Pill (takes priority over District Pill when pointing directly at any POI) */}
+        {hoverPoi ? (
+          <div
+            aria-hidden="true"
+            style={{
+              left: `${Math.min(typeof window !== "undefined" ? window.innerWidth - 260 : hoverPoi.x + 18, hoverPoi.x + 18)}px`,
+              top: `${Math.max(64, hoverPoi.y - 40)}px`,
+            }}
+            className="atlas-float animate-dock pointer-events-none fixed z-30 inline-flex max-w-[248px] items-center gap-2 rounded-full px-3 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] shadow-lg"
+          >
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span
+                className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-75"
+                style={{ backgroundColor: hoverPoi.color }}
+              />
+              <span
+                className="relative inline-flex h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: hoverPoi.color }}
+              />
+            </span>
+            <span className="truncate">{hoverPoi.name}</span>
+            <span className="shrink-0 rounded-[4px] bg-[var(--bg-ground)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-secondary)]">
+              {hoverPoi.category}
+            </span>
+          </div>
+        ) : hoverDistrict ? (
           <div
             aria-hidden="true"
             style={{
@@ -1642,7 +1668,7 @@ export function App() {
                 : `${hoverDistrict.name} · ${formatDistrictMl(hoverDistrict.name)}`}
             </span>
           </div>
-        )}
+        ) : null}
 
         {theme === "tactical" && (
           <div className="tactical-reticle" aria-hidden="true">
