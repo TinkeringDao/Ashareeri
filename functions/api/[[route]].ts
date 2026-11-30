@@ -74,6 +74,7 @@ const KNOWN_API_ROUTES = new Set([
   "/api/flight-route",
   "/api/airport-flights",
   "/api/marine",
+  "/api/kerala-power-live",
 ]);
 
 export function classifyApiRouteBucket(pathname: string): string {
@@ -137,6 +138,7 @@ const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["opendata.adsb.fi", "api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
+const PINNED_VIDYUT_PRAVAH_HOSTS = new Set(["vidyutpravah.in"]);
 
 function isDegradedUpstreamPayload(payload: unknown, statusCode: number, maxAgeSec: number): boolean {
   if (statusCode !== 200 || maxAgeSec !== 0 || !payload || typeof payload !== "object") {
@@ -647,6 +649,78 @@ async function handleAirportFlights(url: URL): Promise<Response> {
     200,
     available ? 300 : 0,
   );
+}
+
+export interface KeralaPowerLive {
+  available: boolean;
+  sourceUrl: string;
+  fetchedAt: string;
+  blockDate: string | null;
+  timeBlock: string | null;
+  demandMetMw: number | null;
+  demandMetSameBlockYesterdayMw: number | null;
+  exchangePurchaseMw: number | null;
+  exchangePriceRsPerUnit: number | null;
+  peakShortageYesterdayMw: number | null;
+}
+
+const VIDYUT_PRAVAH_KERALA_URL = "https://vidyutpravah.in/state-data/kerala";
+const MONTHS: Record<string, string> = {
+  JAN: "01", FEB: "02", MAR: "03", APR: "04", MAY: "05", JUN: "06",
+  JUL: "07", AUG: "08", SEP: "09", OCT: "10", NOV: "11", DEC: "12",
+};
+
+/**
+ * Parses the Ministry of Power Vidyut PRAVAH Kerala page. "Demand met" is the current
+ * 15-minute block (from NLDC/RLDC); the "yesterday" figure is the same block on the previous
+ * day, not yesterday's peak. Values the page shows as "-" stay null.
+ */
+export function parseVidyutPravahKerala(html: string, fetchedAt: string): KeralaPowerLive {
+  const field = (cls: string): string | null => {
+    const m = html.match(new RegExp(`class="value_${cls}_en[^"]*">([\\s\\S]*?)</span>\\s*</span>`));
+    if (!m?.[1]) return null;
+    return m[1].replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+  };
+  const num = (cls: string): number | null => {
+    const m = field(cls)?.replace(/,/g, "").match(/^-?\d+(?:\.\d+)?/);
+    return m ? Number(m[0]) : null;
+  };
+  const block = html.match(/TIME BLOCK\s*<b>\s*(\d{2}:\d{2})\s*-\s*(\d{2}:\d{2})\s*<\/b>(?:&nbsp;|\s)*DATED\s+(\d{1,2})\s+([A-Z]{3})\s+(\d{4})/i);
+  const blockDate = (b: RegExpMatchArray | null): string | null => {
+    const month = b?.[4] ? MONTHS[b[4].toUpperCase()] : undefined;
+    return b?.[3] && b[5] && month ? `${b[5]}-${month}-${b[3].padStart(2, "0")}` : null;
+  };
+  const demandMetMw = num("DemandMET");
+  return {
+    available: demandMetMw !== null,
+    sourceUrl: VIDYUT_PRAVAH_KERALA_URL,
+    fetchedAt,
+    blockDate: blockDate(block),
+    timeBlock: block?.[1] && block[2] ? `${block[1]}–${block[2]}` : null,
+    demandMetMw,
+    demandMetSameBlockYesterdayMw: num("PrevDemandMET"),
+    exchangePurchaseMw: num("PowerPurchase"),
+    exchangePriceRsPerUnit: num("ExchangePrice"),
+    peakShortageYesterdayMw: num("PeakDemand"),
+  };
+}
+
+async function handleKeralaPowerLive(): Promise<Response> {
+  const fetchedAt = new Date().toISOString();
+  try {
+    const res = await fetchPinnedUpstream(VIDYUT_PRAVAH_KERALA_URL, {
+      allowedHosts: PINNED_VIDYUT_PRAVAH_HOSTS,
+      timeoutMs: 6000,
+      maxBytes: 256 * 1024,
+      headers: { Accept: "text/html" },
+    });
+    if (!res.ok) return jsonResponse({ available: false, fetchedAt }, 200, 0);
+    const live = parseVidyutPravahKerala(new TextDecoder().decode(res.bytes), fetchedAt);
+    // Vidyut PRAVAH refreshes per 15-minute block; a 5-minute edge cache keeps it current.
+    return jsonResponse(live, 200, live.available ? 300 : 0);
+  } catch {
+    return jsonResponse({ available: false, fetchedAt }, 200, 0);
+  }
 }
 
 async function handleMarine(url: URL): Promise<Response> {
@@ -1165,6 +1239,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
   else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);
   else if (pathname === "/api/marine") response = await handleMarine(url);
+  else if (pathname === "/api/kerala-power-live") response = await handleKeralaPowerLive();
   else if (pathname.startsWith("/api/pwd/")) {
     const pwdRes = await handleKeralaPwdRequest(pathname);
     response =

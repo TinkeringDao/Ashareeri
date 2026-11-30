@@ -11,6 +11,7 @@ import {
   scrubNullableField,
   type OpenMeteoModelSample,
 } from "../../packages/compliance/src/index";
+import { onRequest as edgeApiOnRequest } from "../../functions/api/[[route]]";
 
 function scrubPersonalContact(value: unknown): string | null {
   return scrubNullableField(value);
@@ -945,6 +946,15 @@ function keralaPwdProxyPlugin(): Plugin {
             res.end(JSON.stringify({ available: false }));
             return;
           }
+        }
+
+        // Kerala live power demand (Vidyut PRAVAH): reuse the production edge handler as-is.
+        if (url.startsWith("/api/kerala-power-live")) {
+          const edgeRes = await edgeApiOnRequest({ request: new Request(`http://127.0.0.1${url}`) });
+          res.statusCode = edgeRes.status;
+          edgeRes.headers.forEach((v, k) => res.setHeader(k, v));
+          res.end(Buffer.from(await edgeRes.arrayBuffer()));
+          return;
         }
 
         // 1 & 2. Pinned Kerala PWD iROADS MVT tiles & per-road DLP lookup via @ashareeri/compliance
