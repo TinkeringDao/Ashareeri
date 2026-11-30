@@ -1181,6 +1181,18 @@ export function buildCivicIntelligenceSearchHits(
       zoom: 7.2,
       action: { type: "almanac", tab: "welfare" },
     },
+    {
+      id: "policy-complaint-router-whats-broken",
+      title: "What's Broken Near Me? — Pothole, Power Cut, Water, Garbage, Food Safety, Bribe & Police FIR",
+      titleMl: "എവിടെ പരാതിപ്പെടണം? — റോഡ് കുഴി, വൈദ്യുതി 1912, കുടിവെള്ളം 1916, മാലിന്യം, ഭക്ഷ്യ സുരക്ഷ, കൈക്കൂലി 1064 & പോലീസ് FIR",
+      subtitle: "PWD4U · KSEB 1912 · KWA 1916 · K-SMART · Suchitwa 9446700800 · Food Safety · VACB 1064 · THUNA",
+      subtitleMl: "PWD4U · KSEB 1912 · KWA 1916 · K-SMART · ശുചിത്വ മിഷൻ · ഭക്ഷ്യ സുരക്ഷ · വിജിലൻസ് 1064 · തുണ",
+      kind: "policy",
+      lon: 76.2711,
+      lat: 10.45,
+      zoom: 7.2,
+      action: { type: "almanac", tab: "welfare" },
+    },
   );
 
   return hits;
