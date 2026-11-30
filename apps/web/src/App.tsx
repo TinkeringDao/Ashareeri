@@ -1,8 +1,9 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, Globe, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, ShieldCheck, Siren, Sun, Wallet, X } from "lucide-react";
+import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Shield, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import type { MoneyTabId } from "./components/CitizenFinanceDrawer";
+import type { SafetyTabId } from "./components/DisasterModeDrawer";
 import type { GovOpsTabId } from "./components/DistrictSitRepSheet";
 import {
   buildAtlasPermalink,
@@ -328,6 +329,7 @@ export function App() {
   const [moneyInitialTab, setMoneyInitialTab] = useState<MoneyTabId>(() =>
     initialPermalink.view === "almanac" ? "budget" : "prices",
   );
+  const [safetyInitialTab, setSafetyInitialTab] = useState<SafetyTabId>("alerts");
   const [govInitialTab, setGovInitialTab] = useState<GovOpsTabId>(() =>
     initialPermalink.view === "slabs" ? "orders" : "district",
   );
@@ -386,6 +388,43 @@ export function App() {
       setSelected(null);
       engineRef.current?.clearFocusMarker();
       collapseLayersOnCompact();
+    }
+  };
+
+  const openMoneyTab = (tab: MoneyTabId) => {
+    reverseAbortRef.current?.abort();
+    if (rightSheet === "finance" && moneyInitialTab === tab) {
+      setRightSheet(null);
+      return;
+    }
+    setMoneyInitialTab(tab);
+    setRightSheet("finance");
+    setSelected(null);
+    engineRef.current?.clearFocusMarker();
+    collapseLayersOnCompact();
+  };
+
+  const openGovTab = (tab: GovOpsTabId) => {
+    reverseAbortRef.current?.abort();
+    if (rightSheet === "sitrep" && govInitialTab === tab) {
+      setRightSheet(null);
+      return;
+    }
+    setGovInitialTab(tab);
+    setRightSheet("sitrep");
+    setSelected(null);
+    engineRef.current?.clearFocusMarker();
+    collapseLayersOnCompact();
+  };
+
+  const openSafetyTab = (tab: SafetyTabId) => {
+    if (rightSheet === "disaster" && safetyInitialTab === tab) {
+      exitDisasterMode();
+      return;
+    }
+    setSafetyInitialTab(tab);
+    if (rightSheet !== "disaster") {
+      toggleDisasterMode();
     }
   };
 
@@ -1900,75 +1939,241 @@ export function App() {
         </button>
       </nav>
 
-      {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — 3 Citizen Pillars + Hairline Divider + 1 GovOps Pillar */}
+      {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — Direct 1-Click Discovery (Citizen + GovOps) */}
       <nav
         aria-label={lang === "ml" ? "പ്രധാന വിഭാഗങ്ങൾ (പൊതുജനം · ഭരണം)" : "Primary OSINT workspace rail (Citizen & GovOps)"}
-        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[56px] flex-col items-center gap-1 rounded-[12px] p-1.5"
+        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[62px] max-h-[calc(100vh-116px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
       >
         <button
           type="button"
-          onClick={() => toggleRightSheet("finance")}
-          aria-pressed={financeOpen}
-          title={lang === "ml" ? "പണവും ബില്ലും — വിലകൾ, KSEB വൈദ്യുതി, നിക്ഷേപം, സംസ്ഥാന ബജറ്റ്" : "Money & Bills — Daily Prices, KSEB Power, Savings & State Budget"}
-          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            financeOpen
+          onClick={() => openMoneyTab("prices")}
+          aria-pressed={financeOpen && moneyInitialTab === "prices"}
+          title={lang === "ml" ? "സ്വർണവില & സപ്ലൈകോ വിലകൾ" : "Today's 22K Gold & Supplyco Prices"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen && moneyInitialTab === "prices"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Wallet className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "പണം" : "Money"}</span>
+          <Store className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "വിലകൾ" : "Prices"}</span>
         </button>
 
         <button
           type="button"
-          onClick={toggleDisasterMode}
-          aria-pressed={disasterOpen}
-          title={lang === "ml" ? "സുരക്ഷയും അണക്കെട്ടും — മഴ, മുന്നറിയിപ്പുകൾ, മുല്ലപ്പെരിയാർ & 38 അണക്കെട്ടുകൾ, ഹെൽപ്പ്‌ലൈൻ" : "Safety & Dams — Live Rain, Alerts, Mullaperiyar & 38 Dams, Helplines"}
-          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            disasterOpen
+          onClick={() => openMoneyTab("power")}
+          aria-pressed={financeOpen && moneyInitialTab === "power"}
+          title={lang === "ml" ? "KSEB വൈദ്യുതി ബിൽ, തത്സമയ ഡിമാൻഡ് & പരാതി" : "KSEB Power — Live Demand, Bill Estimator & Outages"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen && moneyInitialTab === "power"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Zap className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "വൈദ്യുതി" : "Power"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openMoneyTab("savings")}
+          aria-pressed={financeOpen && moneyInitialTab === "savings"}
+          title={lang === "ml" ? "നിക്ഷേപ സുരക്ഷ, പോസ്റ്റ് ഓഫീസ്/KSFE പലിശ, സ്വർണ വായ്പ" : "Savings, DICGC Deposit Safety, Gold Loans & Stamp Duty"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen && moneyInitialTab === "savings"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Wallet className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "നിക്ഷേപം" : "Savings"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openMoneyTab("budget")}
+          aria-pressed={financeOpen && moneyInitialTab === "budget"}
+          title={lang === "ml" ? "കേരള സംസ്ഥാന ബജറ്റ് (₹100 വിഭജനം)" : "Kerala State Budget (₹100 Taxpayer Breakdown)"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            financeOpen && moneyInitialTab === "budget"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <IndianRupee className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ബജറ്റ്" : "Budget"}</span>
+        </button>
+
+        <div className="my-0.5 w-full border-t border-[var(--border-hairline)]" />
+
+        <button
+          type="button"
+          onClick={() => openSafetyTab("alerts")}
+          aria-pressed={disasterOpen && safetyInitialTab === "alerts"}
+          title={lang === "ml" ? "മഴ മുന്നറിയിപ്പ്, പ്രളയം, ഉരുൾപൊട്ടൽ & ഹെൽപ്പ്‌ലൈൻ" : "Safety & Weather — Live Rain, Alerts & Emergency Helplines"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            disasterOpen && safetyInitialTab === "alerts"
               ? "bg-amber-700 text-white"
               : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
           }`}
         >
-          <Siren className="h-4 w-4 shrink-0" />
+          <Siren className="h-3.5 w-3.5 shrink-0" />
           <span className="max-w-full truncate">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openSafetyTab("dams")}
+          aria-pressed={disasterOpen && safetyInitialTab === "dams"}
+          title={lang === "ml" ? "മുല്ലപ്പെരിയാർ, 38 അണക്കെട്ടുകൾ & KSEB റിസർവോയർ" : "Dams — Mullaperiyar, 38 Kerala Dams & KSEB Reservoirs"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            disasterOpen && safetyInitialTab === "dams"
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-amber-500/15"
+          }`}
+        >
+          <Droplets className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "അണക്കെട്ട്" : "Dams"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => toggleRightSheet("almanac", "report")}
           aria-pressed={almanacOpen}
-          title={lang === "ml" ? "പരാതിയും അവകാശവും — പരാതി നൽകുക, RTI, ക്ഷേമം, പ്രവാസി സേവനങ്ങൾ" : "Report & Rights — What's Broken Near Me, RTI, Welfare & Pravasi"}
-          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+          title={lang === "ml" ? "പരാതി നൽകുക, RTI, ക്ഷേമം, പ്രവാസി സേവനങ്ങൾ" : "Report Broken Issue (8-Tile Router), RTI, Welfare & Pravasi"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             almanacOpen
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Megaphone className="h-4 w-4 shrink-0" />
+          <Megaphone className="h-3.5 w-3.5 shrink-0" />
           <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
         </button>
 
-        <div className="my-0.5 w-full border-t border-[var(--border-hairline)] pt-1 text-center text-[8px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+        <div className="my-0.5 w-full border-t border-[var(--border-hairline)] pt-0.5 text-center text-[7.5px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
           {lang === "ml" ? "ഭരണം" : "GOV"}
         </div>
 
         <button
           type="button"
-          onClick={() => toggleRightSheet("sitrep")}
-          aria-pressed={sitrepOpen || slabsOpen}
-          title={lang === "ml" ? "ഭരണം & ജില്ല — ജില്ലാ അവലോകനം (DDC/DDMA), സർക്കാർ ഉത്തരവുകൾ, പോലീസ് & ഓഡിറ്റ്" : "District & GovOps — 14-District DDC/DDMA Brief, Statutory G.O.s, Police SCRB & VACB/CAG Audit"}
-          className={`flex w-full flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-1 py-2 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            sitrepOpen || slabsOpen
+          onClick={() => openGovTab("district")}
+          aria-pressed={sitrepOpen && govInitialTab === "district"}
+          title={lang === "ml" ? "14 ജില്ലകളുടെ DDC / DDMA അവലോകനം" : "District Brief — 14-District DDC & DDMA SitRep"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen && govInitialTab === "district"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Landmark className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ജില്ല" : "GovOps"}</span>
+          <Landmark className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ജില്ല" : "District"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openGovTab("orders")}
+          aria-pressed={sitrepOpen && govInitialTab === "orders"}
+          title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ (G.O.s) & നിയമസഭാ ബില്ലുകൾ" : "Statutory Government Orders (G.O.s) & Passed Bills"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen && govInitialTab === "orders"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <FileText className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "G.O.s"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => openGovTab("police")}
+          aria-pressed={sitrepOpen && (govInitialTab === "police" || govInitialTab === "vigilance")}
+          title={lang === "ml" ? "കേരള പോലീസ് (SCRB), വിജിലൻസ് (VACB) & സി.എ.ജി ഓഡിറ്റ്" : "Police (SCRB), Vigilance (VACB) & CAG Audit"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen && (govInitialTab === "police" || govInitialTab === "vigilance")
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Shield className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "പോലീസ്" : "Police"}</span>
         </button>
       </nav>
+
+      {/* Mobile (< lg) Google Maps-Style Horizontal Scrollable Discovery Chips under Search */}
+      {!layersOpen && !hasRightDrawer && (
+        <div
+          role="navigation"
+          aria-label={lang === "ml" ? "ദ്രുത വിഭാഗങ്ങൾ" : "Quick civic discovery chips"}
+          className="fixed inset-x-3 top-[104px] z-20 flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
+        >
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "report")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Megaphone className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "പരാതി നൽകുക" : "Report Broken"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("police")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Shield className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "പോലീസ് & ഓഡിറ്റ്" : "Police & Audit"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openMoneyTab("prices")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Store className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "സ്വർണം & വിലകൾ" : "Gold & Prices"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openMoneyTab("power")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Zap className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "KSEB വൈദ്യുതി" : "KSEB Power"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openSafetyTab("dams")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Droplets className="h-3 w-3 text-amber-600" />
+            <span>{lang === "ml" ? "അണക്കെട്ടുകൾ" : "Dams"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openMoneyTab("budget")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <IndianRupee className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "സംസ്ഥാന ബജറ്റ്" : "State Budget"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("orders")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <FileText className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "ഉത്തരവുകൾ (G.O.)" : "Govt Orders"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("district")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+          >
+            <Landmark className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{lang === "ml" ? "ജില്ലാ റിപ്പോർട്ട്" : "Districts"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Mobile & Tablet (< lg) Persistent 4-Pillar Labeled Thumb-Zone Dock */}
       <nav
@@ -2038,7 +2243,7 @@ export function App() {
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2263,6 +2468,7 @@ export function App() {
               lang={lang}
               dams={damHits}
               powerGrid={summary?.power_grid}
+              initialTab={safetyInitialTab}
               onJumpTo={handleSelectHit}
               onExitDisasterMode={exitDisasterMode}
             />

@@ -175,7 +175,7 @@ export function CivicAlmanac({
       role="dialog"
       aria-label={isMl ? "പരാതിയും അവകാശവും — പരാതി, RTI, ക്ഷേമം, പ്രവാസികൾ" : "Report & Rights — Complaints, RTI, Welfare and Pravasi"}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[76px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[432px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
     >
       {/* Header + Malayalam Kollavarsham Date */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3">
