@@ -587,6 +587,75 @@ export function registerDistrictLabelSprites(
  * (bilingual EN/ML) so turning on "Live District Weather & Sky" displays stationary, factual
  * district temperature, cloud cover, and verified rainfall without synthetic canvas streaks.
  */
+function drawWeatherGlyph(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  raining: boolean,
+  cloudPct: number | null,
+  isDark: boolean,
+): void {
+  ctx.save();
+  if (raining) {
+    // Crisp white rain cloud + sky-blue rain drops
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.arc(cx - 5, cy - 1, 6, 0, Math.PI * 2);
+    ctx.arc(cx + 2, cy - 4, 7.5, 0, Math.PI * 2);
+    ctx.arc(cx + 8, cy - 0.5, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - 6, cy - 1, 14, 6);
+    ctx.strokeStyle = "#7DD3FC";
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = "round";
+    for (const dx of [-5, 1, 7]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx, cy + 8);
+      ctx.lineTo(cx + dx - 2.2, cy + 13);
+      ctx.stroke();
+    }
+  } else if (cloudPct === null || cloudPct <= 25) {
+    // Vivid golden sun with crisp rays
+    ctx.fillStyle = "#F59E0B";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#F59E0B";
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = "round";
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 9.2, cy + Math.sin(a) * 9.2);
+      ctx.lineTo(cx + Math.cos(a) * 12.2, cy + Math.sin(a) * 12.2);
+      ctx.stroke();
+    }
+  } else if (cloudPct <= 65) {
+    // Golden sun peeking behind a crisp cloud
+    ctx.fillStyle = "#F59E0B";
+    ctx.beginPath();
+    ctx.arc(cx - 5, cy - 5, 5.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isDark ? "#E2E8F0" : "#64748B";
+    ctx.beginPath();
+    ctx.arc(cx - 3, cy + 2, 5.5, 0, Math.PI * 2);
+    ctx.arc(cx + 3, cy - 0.5, 6.8, 0, Math.PI * 2);
+    ctx.arc(cx + 8.5, cy + 2.5, 4.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - 3.5, cy + 2, 12.5, 5.2);
+  } else {
+    // Overcast cloud
+    ctx.fillStyle = isDark ? "#CBD5E1" : "#475569";
+    ctx.beginPath();
+    ctx.arc(cx - 5, cy + 1, 5.8, 0, Math.PI * 2);
+    ctx.arc(cx + 1.5, cy - 2.5, 7.4, 0, Math.PI * 2);
+    ctx.arc(cx + 8, cy + 1, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - 5.5, cy + 1, 14, 5.5);
+  }
+  ctx.restore();
+}
+
 export function registerWeatherPillSprites(
   map: MapLibreMap,
   districts: Array<{
@@ -608,88 +677,145 @@ export function registerWeatherPillSprites(
     const tempStr = d.tempC !== null ? `${d.tempC}°C` : "—";
     const rainingNow = Boolean(d.isRaining && d.rainMm >= 0.5);
 
-    const border = rainingNow
-      ? isDark
-        ? "rgba(56, 189, 248, 0.96)"
-        : "rgba(255, 255, 255, 0.96)"
-      : isDark
-        ? "rgba(148, 180, 207, 0.72)"
-        : "rgba(255, 255, 255, 0.92)";
-
     const bg = rainingNow
       ? isDark
-        ? "rgba(7, 65, 115, 0.95)"
-        : "rgba(3, 105, 161, 0.95)"
+        ? "rgba(3, 89, 148, 0.96)"
+        : "rgba(3, 105, 161, 0.96)"
       : isDark
-        ? "rgba(11, 22, 34, 0.90)"
-        : "rgba(20, 83, 94, 0.88)";
+        ? "rgba(15, 23, 42, 0.95)"
+        : "rgba(255, 255, 255, 0.96)";
 
-    const skyEn =
-      d.cloudPct === null
+    const border = rainingNow
+      ? "rgba(125, 211, 252, 0.95)"
+      : isDark
+        ? "rgba(148, 163, 184, 0.55)"
+        : "rgba(15, 23, 42, 0.18)";
+
+    const tempColor = rainingNow || isDark ? "#FFFFFF" : "#0F172A";
+    const subColor = rainingNow
+      ? "#E0F2FE"
+      : isDark
+        ? "#CBD5E1"
+        : "#475569";
+    const dividerColor = rainingNow
+      ? "rgba(255, 255, 255, 0.32)"
+      : isDark
+        ? "rgba(148, 163, 184, 0.35)"
+        : "rgba(15, 23, 42, 0.14)";
+
+    const skyEn = rainingNow
+      ? `${d.rainMm.toFixed(1)}mm/h`
+      : d.cloudPct === null
         ? ""
         : d.cloudPct <= 25
           ? "Clear"
           : d.cloudPct <= 65
             ? "Partly Cloudy"
             : `${d.cloudPct}% Cloud`;
-    const skyMl =
-      d.cloudPct === null
+    const skyMl = rainingNow
+      ? `${d.rainMm.toFixed(1)}mm മഴ`
+      : d.cloudPct === null
         ? ""
         : d.cloudPct <= 25
-          ? "തെളിഞ്ഞ ആകാശം"
+          ? "തെളിഞ്ഞത്"
           : d.cloudPct <= 65
             ? "ഭാഗിക മേഘം"
             : `${d.cloudPct}% മേഘം`;
 
-    const enLabel = rainingNow
-      ? `${tempStr} · ${d.rainMm.toFixed(1)}mm/h Rain`
-      : skyEn
-        ? `${tempStr} · ${skyEn}`
-        : tempStr;
-    const mlLabel = rainingNow
-      ? `${tempStr} · ${d.rainMm.toFixed(1)}mm മഴ`
-      : skyMl
-        ? `${tempStr} · ${skyMl}`
-        : tempStr;
-
-    for (const [suffix, text, font] of [
-      ["en", enLabel, '700 20px -apple-system, BlinkMacSystemFont, "Inter", sans-serif'],
-      ["ml", mlLabel, '700 20px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif'],
+    for (const [suffix, condText, tempFont, subFont] of [
+      [
+        "en",
+        skyEn,
+        '800 24px -apple-system, BlinkMacSystemFont, "Inter", sans-serif',
+        '600 18px -apple-system, BlinkMacSystemFont, "Inter", sans-serif',
+      ],
+      [
+        "ml",
+        skyMl,
+        '800 24px -apple-system, BlinkMacSystemFont, "Inter", sans-serif',
+        '600 17px "Noto Sans Malayalam", "Malayalam Sangam MN", sans-serif',
+      ],
     ] as const) {
       const id = `wx-pill-${suffix}-${d.id}`;
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
       if (!ctx) continue;
-      ctx.font = font;
-      const metrics = ctx.measureText(text);
-      const padX = 16;
-      const w = Math.max(88, Math.ceil(metrics.width) + padX * 2);
-      const h = 38;
-      canvas.width = w;
-      canvas.height = h;
-      const r = 19;
+
+      ctx.font = tempFont;
+      const tempW = Math.ceil(ctx.measureText(tempStr).width);
+      ctx.font = subFont;
+      const subW = condText ? Math.ceil(ctx.measureText(condText).width) : 0;
+
+      const padL = 14;
+      const iconW = 28;
+      const gapIconTemp = 8;
+      const divGap = condText ? 18 : 0;
+      const padR = 16;
+      const w = padL + iconW + gapIconTemp + tempW + divGap + subW + padR;
+      const h = 52;
+      const padShadow = 4;
+      canvas.width = w + padShadow * 2;
+      canvas.height = h + padShadow * 2;
+
+      const x0 = padShadow;
+      const y0 = padShadow;
+      const r = h / 2;
+
+      ctx.save();
+      ctx.shadowColor = isDark ? "rgba(0, 0, 0, 0.55)" : "rgba(15, 23, 42, 0.22)";
+      ctx.shadowBlur = 7;
+      ctx.shadowOffsetY = 2;
       ctx.beginPath();
-      ctx.moveTo(r, 2);
-      ctx.lineTo(w - r, 2);
-      ctx.quadraticCurveTo(w - 2, 2, w - 2, r);
-      ctx.quadraticCurveTo(w - 2, h - 2, w - r, h - 2);
-      ctx.lineTo(r, h - 2);
-      ctx.quadraticCurveTo(2, h - 2, 2, r);
-      ctx.quadraticCurveTo(2, 2, r, 2);
+      ctx.moveTo(x0 + r, y0);
+      ctx.lineTo(x0 + w - r, y0);
+      ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+      ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+      ctx.lineTo(x0 + r, y0 + h);
+      ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + r);
+      ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
       ctx.closePath();
       ctx.fillStyle = bg;
       ctx.fill();
-      ctx.lineWidth = 2.2;
+      ctx.restore();
+
+      ctx.beginPath();
+      ctx.moveTo(x0 + r, y0);
+      ctx.lineTo(x0 + w - r, y0);
+      ctx.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
+      ctx.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h);
+      ctx.lineTo(x0 + r, y0 + h);
+      ctx.quadraticCurveTo(x0, y0 + h, x0, y0 + r);
+      ctx.quadraticCurveTo(x0, y0, x0 + r, y0);
+      ctx.closePath();
+      ctx.lineWidth = 2.4;
       ctx.strokeStyle = border;
       ctx.stroke();
 
-      ctx.font = font;
-      ctx.fillStyle = "#FFFFFF";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, w / 2, h / 2 + 0.5);
+      const midY = y0 + h / 2;
+      drawWeatherGlyph(ctx, x0 + padL + iconW / 2, midY, rainingNow, d.cloudPct, isDark);
 
-      const imgData = ctx.getImageData(0, 0, w, h);
+      const tempX = x0 + padL + iconW + gapIconTemp;
+      ctx.font = tempFont;
+      ctx.fillStyle = tempColor;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tempStr, tempX, midY + 0.5);
+
+      if (condText) {
+        const divX = tempX + tempW + 9;
+        ctx.strokeStyle = dividerColor;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(divX, y0 + 13);
+        ctx.lineTo(divX, y0 + h - 13);
+        ctx.stroke();
+
+        ctx.font = subFont;
+        ctx.fillStyle = subColor;
+        ctx.fillText(condText, divX + 9, midY + 0.5);
+      }
+
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       if (map.hasImage(id)) map.removeImage(id);
       map.addImage(id, imgData, { pixelRatio: 2 });
     }

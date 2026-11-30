@@ -119,6 +119,7 @@ export interface MapEngineCallbacks {
   onBlankClick?: (lon: number, lat: number) => void;
   onCursorMove?: (coords: { lon: number; lat: number; zoom: number }) => void;
   onHoverDistrict?: (hover: { name: string; x: number; y: number } | null) => void;
+  onHoverPoi?: (hover: { name: string; category: string; color: string; x: number; y: number } | null) => void;
   onLiveStats?: (stats: LiveOsintStats) => void;
 }
 
@@ -164,6 +165,9 @@ export class AshareeriMapEngine {
   private callbacks: MapEngineCallbacks;
   private focusPoint: { lon: number; lat: number; label: string } | null = null;
   private pulseRaf: number | null = null;
+  private poiHoverPulseRaf: number | null = null;
+  private hoveredPoiKey = "";
+  private hoveredPoiColor = "#0e7c7b";
   private pointerRaf: number | null = null;
   private hoverRaf: number | null = null;
   private hoveredDistrictName = "";
@@ -1896,8 +1900,96 @@ export class AshareeriMapEngine {
     }
   }
 
+  private stopPoiHoverPulse() {
+    if (this.poiHoverPulseRaf !== null) {
+      cancelAnimationFrame(this.poiHoverPulseRaf);
+      this.poiHoverPulseRaf = null;
+    }
+  }
+
+  private ensurePoiHoverLayers() {
+    if (!this.map.getSource("poi-hover-halo")) {
+      this.map.addSource("poi-hover-halo", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("poi-hover-pulse")) {
+      this.map.addLayer({
+        id: "poi-hover-pulse",
+        type: "circle",
+        source: "poi-hover-halo",
+        paint: {
+          "circle-radius": 18,
+          "circle-color": this.hoveredPoiColor,
+          "circle-opacity": 0.35,
+          "circle-stroke-width": 2,
+          "circle-stroke-color": this.hoveredPoiColor,
+          "circle-stroke-opacity": 0.7,
+        },
+      });
+    }
+    if (!this.map.getLayer("poi-hover-ring")) {
+      this.map.addLayer({
+        id: "poi-hover-ring",
+        type: "circle",
+        source: "poi-hover-halo",
+        paint: {
+          "circle-radius": 15,
+          "circle-color": "transparent",
+          "circle-stroke-width": 2.6,
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-opacity": 0.95,
+        },
+      });
+    }
+  }
+
+  private setPoiHoverPoint(lon: number | null, lat: number | null, color = "#0e7c7b") {
+    if (!this.styleReady || this.destroyed) return;
+    this.ensurePoiHoverLayers();
+    const src = this.map.getSource("poi-hover-halo") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    if (lon === null || lat === null) {
+      this.stopPoiHoverPulse();
+      src.setData({ type: "FeatureCollection", features: [] });
+      return;
+    }
+    this.hoveredPoiColor = color;
+    src.setData({
+      type: "FeatureCollection",
+      features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lon, lat] } }],
+    });
+    if (this.map.getLayer("poi-hover-pulse")) {
+      this.map.setPaintProperty("poi-hover-pulse", "circle-color", color);
+      this.map.setPaintProperty("poi-hover-pulse", "circle-stroke-color", color);
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (this.poiHoverPulseRaf !== null) return;
+    const t0 = performance.now();
+    const tick = (now: number) => {
+      if (this.destroyed || !this.hoveredPoiKey) {
+        this.poiHoverPulseRaf = null;
+        return;
+      }
+      const phase = ((now - t0) % 1100) / 1100;
+      const eased = Math.sin(phase * Math.PI);
+      if (this.map.getLayer("poi-hover-pulse")) {
+        this.map.setPaintProperty("poi-hover-pulse", "circle-radius", 15 + eased * 11);
+        this.map.setPaintProperty("poi-hover-pulse", "circle-opacity", 0.42 - eased * 0.28);
+        this.map.setPaintProperty("poi-hover-pulse", "circle-stroke-opacity", 0.85 - eased * 0.55);
+      }
+      if (this.map.getLayer("poi-hover-ring")) {
+        this.map.setPaintProperty("poi-hover-ring", "circle-radius", 14 + eased * 2.4);
+      }
+      this.poiHoverPulseRaf = requestAnimationFrame(tick);
+    };
+    this.poiHoverPulseRaf = requestAnimationFrame(tick);
+  }
+
   private startPulse() {
     this.stopPulse();
+    this.stopPoiHoverPulse();
     if (!this.focusPoint || this.destroyed) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
@@ -2355,6 +2447,61 @@ export class AshareeriMapEngine {
       }
     };
 
+    const POI_HOVER_META: Record<string, { label: string; color: string }> = {
+      "dams-symbol": { label: "Dam", color: "#7c3aed" },
+      "landslides-symbol": { label: "Landslide Risk", color: "#dc2626" },
+      "landslides-dots": { label: "Landslide Risk", color: "#dc2626" },
+      "ai-cameras-symbol": { label: "MVD AI Camera", color: "#b91c1c" },
+      "kiifb-projects-symbol": { label: "KIIFB Project", color: "#154c8a" },
+      "airports-symbol": { label: "Airport", color: "#0284c7" },
+      "maritime-symbol": { label: "Port / Water Metro", color: "#0e7490" },
+      "seamarks-symbol": { label: "Lighthouse / Seamark", color: "#dc2626" },
+      "ksrtc-symbol": { label: "KSRTC Hub", color: "#c2410c" },
+      "universities-symbol": { label: "University / Medical", color: "#1d4ed8" },
+      "festivals-symbol": { label: "Civic Body", color: "#b45309" },
+      "ecology-symbol": { label: "Ecology Hub", color: "#15803d" },
+      "public-industry-symbol": { label: "Public Industry", color: "#4338ca" },
+      "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
+      "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
+    };
+
+    const applyPoiHover = (hit: maplibregl.MapGeoJSONFeature | null, pt: maplibregl.Point | null) => {
+      if (!hit || !pt || hit.geometry.type !== "Point") {
+        if (this.hoveredPoiKey) {
+          this.hoveredPoiKey = "";
+          this.setPoiHoverPoint(null, null);
+        }
+        this.callbacks.onHoverPoi?.(null);
+        return;
+      }
+      const meta = POI_HOVER_META[hit.layer.id];
+      if (!meta) {
+        if (this.hoveredPoiKey) {
+          this.hoveredPoiKey = "";
+          this.setPoiHoverPoint(null, null);
+        }
+        this.callbacks.onHoverPoi?.(null);
+        return;
+      }
+      const coords = hit.geometry.coordinates as [number, number];
+      const props = (hit.properties ?? {}) as Record<string, unknown>;
+      const rawName = String(
+        props.name ?? props.location ?? props.callsign ?? props.road_name ?? props.district ?? meta.label,
+      ).trim();
+      const key = `${hit.layer.id}:${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
+      if (key !== this.hoveredPoiKey) {
+        this.hoveredPoiKey = key;
+        this.setPoiHoverPoint(coords[0], coords[1], meta.color);
+      }
+      this.callbacks.onHoverPoi?.({
+        name: rawName || meta.label,
+        category: meta.label,
+        color: meta.color,
+        x: pt.x,
+        y: pt.y,
+      });
+    };
+
     this.map.on("mousemove", (ev) => {
       lastPoint = ev.point;
       if (this.hoverRaf !== null || this.destroyed) return;
@@ -2368,6 +2515,9 @@ export class AshareeriMapEngine {
         this.map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
 
         if (supportsFineHover) {
+          const poiHit = hits.find((f) => Boolean(POI_HOVER_META[f.layer.id]) && f.geometry.type === "Point") ?? null;
+          applyPoiHover(poiHit, lastPoint);
+
           const distHit = hits.find(
             (f) => (f.layer.id === "lsgi-fill" || f.layer.id === "nilaavu-fill") && f.properties?.district,
           );
@@ -2384,6 +2534,7 @@ export class AshareeriMapEngine {
     if (supportsFineHover) {
       this.map.getCanvas().addEventListener("mouseleave", () => {
         if (!this.destroyed) {
+          applyPoiHover(null, null);
           applyDistrictHover("", null);
         }
       });
@@ -2425,6 +2576,7 @@ export class AshareeriMapEngine {
   public clearFocusMarker() {
     this.focusPoint = null;
     this.stopPulse();
+    this.stopPoiHoverPulse();
     if (this.styleReady) {
       this.renderFocusMarkerLayer();
     }
@@ -2573,6 +2725,7 @@ export class AshareeriMapEngine {
       this.hoverRaf = null;
     }
     this.stopPulse();
+    this.stopPoiHoverPulse();
     this.stopFlightsLoop();
     if (this.hydrateTimer !== null) {
       window.clearTimeout(this.hydrateTimer);
