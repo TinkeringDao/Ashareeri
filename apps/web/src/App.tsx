@@ -314,7 +314,7 @@ export function App() {
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
   const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() =>
-    initialPermalink.view === "sitrep" ? "sitrep" : initialPermalink.view === "almanac" ? "almanac" : null,
+    initialPermalink.view ? initialPermalink.view : null,
   );
   const preDisasterLayersRef = useRef<Record<LayerId, boolean> | null>(null);
   const preDisasterTerrainRef = useRef<boolean | null>(null);
@@ -1564,8 +1564,8 @@ export function App() {
     const nextUrl =
       rightSheet === "sitrep"
         ? buildAtlasPermalink({ district: sitrepDistrict, view: "sitrep", lang })
-        : rightSheet === "almanac"
-          ? buildAtlasPermalink({ view: "almanac", lang })
+        : rightSheet === "almanac" || rightSheet === "finance" || rightSheet === "disaster" || rightSheet === "slabs"
+          ? buildAtlasPermalink({ view: rightSheet, lang })
           : selected && "id" in selected && selected.id
             ? buildAtlasPermalink({ entityKind: selected.kind, entityId: selected.id, lang })
             : buildAtlasPermalink({ lang });
@@ -1799,7 +1799,10 @@ export function App() {
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          {basemap === "vector" ? <Satellite className="h-3.5 w-3.5" /> : <MapIcon className="h-3.5 w-3.5" />}
+          {basemap === "vector" ? <Satellite className="h-3.5 w-3.5 shrink-0" /> : <MapIcon className="h-3.5 w-3.5 shrink-0" />}
+          <span className="hidden min-[400px]:inline xl:hidden">
+            {basemap === "vector" ? (lang === "ml" ? "ഉപഗ്രഹം" : "Sat") : lang === "ml" ? "ഭൂപടം" : "Map"}
+          </span>
           <span className="hidden xl:inline">{basemap === "vector" ? t.satellite : t.vector}</span>
         </button>
 
@@ -1825,7 +1828,7 @@ export function App() {
           <span className="font-mono">{terrain ? "3D" : "2D"}</span>
         </button>
 
-        {/* 3D Globe (hidden on narrow phones to preserve wordmark clearance) */}
+        {/* 3D Globe (desktop lg+ only — avoids confusing mobile users who mistake globe icon for language) */}
         <button
           type="button"
           onClick={() =>
@@ -1838,7 +1841,7 @@ export function App() {
           aria-pressed={globe}
           aria-label={t.globe}
           title={globe ? t.flat : t.globe}
-          className={`hidden sm:inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
+          className={`hidden lg:inline-flex h-full items-center gap-1.5 border-0 px-2.5 text-[12px] font-semibold transition-colors cursor-pointer active:scale-[0.98] ${
             globe
               ? "bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
@@ -1859,13 +1862,16 @@ export function App() {
           }
           aria-label={theme === "daylight" ? t.tactical : t.daylight}
           title={theme === "daylight" ? t.tactical : t.daylight}
-          className="inline-flex h-full items-center gap-1.5 border-0 bg-transparent px-2 sm:px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
+          className="inline-flex h-full items-center gap-1 border-0 bg-transparent px-2 sm:px-2.5 text-[12px] font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer active:scale-[0.98]"
         >
           {theme === "daylight" ? (
-            <Moon className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <Moon className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
           ) : (
-            <Sun className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <Sun className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
           )}
+          <span className="hidden sm:inline lg:hidden">
+            {theme === "daylight" ? (lang === "ml" ? "രാത്രി" : "Dark") : lang === "ml" ? "പകൽ" : "Light"}
+          </span>
         </button>
 
         {/* Bilingual EN / മലയാളം (updates BOTH UI and Map Labels!) */}
@@ -1936,8 +1942,8 @@ export function App() {
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
-          <Info className="h-3.5 w-3.5 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
-          <span className="hidden xl:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
+          <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" style={aboutOpen ? { color: "currentColor" } : undefined} />
+          <span className="hidden sm:inline">{lang === "ml" ? "ആമുഖം" : "About"}</span>
         </button>
       </nav>
 
@@ -2079,6 +2085,24 @@ export function App() {
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
               </button>
+              <div className="flex items-center justify-between gap-3 pt-1 text-[11px] text-[var(--ink-muted)]">
+                <a
+                  href="https://tinkeringdao.dev/impressum/"
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--ink-primary)]"
+                >
+                  {lang === "ml" ? "നിയമ അറിയിപ്പ് (Legal Notice)" : "Legal Notice"}
+                </a>
+                <a
+                  href="https://tinkeringdao.dev/datenschutz/"
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  className="underline decoration-dotted underline-offset-2 hover:text-[var(--ink-primary)]"
+                >
+                  {lang === "ml" ? "സ്വകാര്യതാ നയം (Privacy)" : "Privacy"}
+                </a>
+              </div>
             </section>
 
             <section className="px-4 py-3.5 space-y-2">

@@ -1,6 +1,8 @@
 import { Wallet, X } from "lucide-react";
 import type { Language } from "../lib/types";
+import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
 import { CitizenFinancePanel } from "./CitizenFinancePanel";
+import { WhatsAppShareBar } from "./WhatsAppShareBar";
 
 interface CitizenFinanceDrawerProps {
   open: boolean;
@@ -43,6 +45,14 @@ export function CitizenFinanceDrawer({
             <X className="h-4 w-4" />
           </button>
         </div>
+        <WhatsAppShareBar
+          payload={buildDrawerWhatsAppShare("finance", lang)}
+          lang={lang}
+          compact
+          labelEn="Share Official Rates on WhatsApp"
+          labelMl="നിരക്കുകൾ വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+          className="mt-2.5"
+        />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">

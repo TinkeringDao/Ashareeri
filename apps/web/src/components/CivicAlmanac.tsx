@@ -23,6 +23,8 @@ import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, Language, SearchHit, StateSummary } from "../lib/types";
 import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
+import { WhatsAppShareBar } from "./WhatsAppShareBar";
+import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
 
 const CHANGELOG_CATEGORY_ML: Record<string, string> = {
   "Taxpayer Budget": "നികുതിദായക ബജറ്റ്",
@@ -199,6 +201,15 @@ export function CivicAlmanac({
         >
           <X className="h-4 w-4" />
         </button>
+      </div>
+      <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/60 px-4 py-2">
+        <WhatsAppShareBar
+          payload={buildDrawerWhatsAppShare("almanac", lang)}
+          lang={lang}
+          compact
+          labelEn="Share Budget & Welfare on WhatsApp"
+          labelMl="ബജറ്റും ക്ഷേമവും വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+        />
       </div>
 
       {/* 6-Tab Hairline Navigation */}
