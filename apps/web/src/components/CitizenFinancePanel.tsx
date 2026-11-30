@@ -423,6 +423,32 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
           </div>
         </div>
 
+        {/* KSEB outage lookup & statutory grievance escalation (official public pages only) */}
+        <div className="mt-3 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-2.5">
+          <div className="text-[11.5px] font-semibold text-[var(--ink-primary)]">
+            {isMl ? "വൈദ്യുതി മുടക്കം & പരാതി പരിഹാര ക്രമം" : "Power cut & complaint escalation"}
+          </div>
+          <ol className="m-0 mt-1.5 list-none space-y-1 p-0 text-[11px]">
+            {KSEB_ESCALATION_STEPS.map((step, idx) => (
+              <li key={step.url} className="flex items-start gap-1.5">
+                <span className="w-4 shrink-0 tabular-nums font-bold text-[var(--ink-muted)]">{idx + 1}.</span>
+                <span className="min-w-0">
+                  <a
+                    href={step.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    <span>{isMl ? step.labelMl : step.labelEn}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                  <span className="text-[var(--ink-secondary)]"> — {isMl ? step.noteMl : step.noteEn}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
         {/* Live SLDC Kerala State Power Grid Pulse */}
         {powerGrid?.available && (
           <div className="mt-3 rounded-[7px] border border-sky-500/25 bg-sky-500/5 p-2.5">
@@ -559,3 +585,45 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinanc
     </div>
   );
 }
+
+/**
+ * KSEB consumer escalation ladder under the KSERC (CGRF & Electricity Ombudsman) Regulations.
+ * Only stable public pages; no personal contacts.
+ */
+const KSEB_ESCALATION_STEPS = [
+  {
+    labelEn: "Know Your Outage",
+    labelMl: "വൈദ്യുതി മുടക്കം അറിയുക",
+    noteEn: "planned maintenance & breakdown status for your area (KSEB).",
+    noteMl: "നിങ്ങളുടെ പ്രദേശത്തെ ആസൂത്രിത അറ്റകുറ്റപ്പണി / തകരാർ വിവരം (KSEB).",
+    url: "https://kseb.in/knowoutage",
+  },
+  {
+    labelEn: "Know Your Section",
+    labelMl: "സെക്ഷൻ ഓഫീസ് കണ്ടെത്തുക",
+    noteEn: "find your Electrical Section office (Assistant Engineer). 24×7 complaints: 1912.",
+    noteMl: "നിങ്ങളുടെ ഇലക്ട്രിക്കൽ സെക്ഷൻ ഓഫീസ് (അസിസ്റ്റന്റ് എൻജിനീയർ). 24×7 പരാതി: 1912.",
+    url: "https://kseb.in/knowsection",
+  },
+  {
+    labelEn: "CGRF (KSEB)",
+    labelMl: "CGRF (KSEB)",
+    noteEn: "Consumer Grievance Redressal Forum, if the section/division does not resolve it.",
+    noteMl: "സെക്ഷൻ/ഡിവിഷൻ തലത്തിൽ പരിഹാരമില്ലെങ്കിൽ ഉപഭോക്തൃ പരാതി പരിഹാര ഫോറം.",
+    url: "https://cgrf.kseb.in/",
+  },
+  {
+    labelEn: "Electricity Ombudsman",
+    labelMl: "ഇലക്ട്രിസിറ്റി ഓംബുഡ്സ്മാൻ",
+    noteEn: "appeal against a CGRF order or delay.",
+    noteMl: "CGRF ഉത്തരവിനെതിരെ / വൈകിയാൽ അപ്പീൽ.",
+    url: "https://keralaeo.org/",
+  },
+  {
+    labelEn: "KSERC",
+    labelMl: "KSERC",
+    noteEn: "Kerala State Electricity Regulatory Commission: tariff orders & supply-code regulations.",
+    noteMl: "കേരള സംസ്ഥാന വൈദ്യുതി റെഗുലേറ്ററി കമ്മീഷൻ: താരിഫ് ഉത്തരവുകൾ & സപ്ലൈ കോഡ്.",
+    url: "https://erckerala.org/",
+  },
+] as const;
