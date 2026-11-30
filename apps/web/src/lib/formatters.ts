@@ -742,6 +742,7 @@ const ALLOWED_PERMALINK_ENTITY_KINDS: ReadonlySet<string> = new Set([
   "lsgi",
   "taluk",
   "ward",
+  "pwd-road",
   "kiifb-project",
   "kiifb-corridor",
   "dam",
@@ -758,9 +759,19 @@ const ALLOWED_PERMALINK_ENTITY_KINDS: ReadonlySet<string> = new Set([
   "festival",
 ]);
 
+export type AtlasPermalinkView = "sitrep" | "almanac" | "finance" | "disaster" | "slabs";
+
+const ALLOWED_PERMALINK_VIEWS: ReadonlySet<string> = new Set<AtlasPermalinkView>([
+  "sitrep",
+  "almanac",
+  "finance",
+  "disaster",
+  "slabs",
+]);
+
 export interface AtlasPermalinkState {
   district?: string | null;
-  view?: "sitrep" | "almanac" | null;
+  view?: AtlasPermalinkView | null;
   lang?: Language | null;
   entityKind?: string | null;
   entityId?: string | null;
@@ -772,8 +783,9 @@ export function parseAtlasPermalink(search: string): Required<AtlasPermalinkStat
   const district = CANONICAL_KERALA_DISTRICTS.get(rawDist) ?? null;
 
   const rawView = (qs.get("view") ?? "").trim().toLowerCase();
-  const view: "sitrep" | "almanac" | null =
-    rawView === "sitrep" || rawView === "almanac" ? rawView : null;
+  const view: AtlasPermalinkView | null = ALLOWED_PERMALINK_VIEWS.has(rawView)
+    ? (rawView as AtlasPermalinkView)
+    : null;
 
   const rawLang = (qs.get("lang") ?? "").trim().toLowerCase();
   const lang: Language | null = rawLang === "en" || rawLang === "ml" ? rawLang : null;
@@ -799,7 +811,7 @@ export function buildAtlasPermalink(state: AtlasPermalinkState, origin = ""): st
     const canonical = CANONICAL_KERALA_DISTRICTS.get(state.district.trim().toLowerCase());
     if (canonical) qs.set("district", canonical);
   }
-  if (state.view === "sitrep" || state.view === "almanac") {
+  if (state.view && ALLOWED_PERMALINK_VIEWS.has(state.view)) {
     qs.set("view", state.view);
   }
   if (

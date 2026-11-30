@@ -38,7 +38,9 @@ import {
   Zap,
 } from "lucide-react";
 import { AccountabilityTree } from "./AccountabilityTree";
+import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import { fetchCivicJson } from "../lib/civicCache";
+import { buildEntityWhatsAppShare } from "../lib/whatsappShare";
 import { diagnostics } from "../lib/telemetry";
 import {
   buildAtlasPermalink,
@@ -1072,6 +1074,33 @@ export function CivicInspector({
             <X className="h-4 w-4" />
           </button>
         </div>
+      </div>
+
+      {/* 1-Tap WhatsApp Share Bar — turns every ward/road/work lookup into a Residents' Association forward */}
+      <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/60 px-4 py-2">
+        <WhatsAppShareBar
+          payload={buildEntityWhatsAppShare(entity, lang)}
+          lang={lang}
+          compact
+          labelEn={
+            entity.kind === "pwd-road"
+              ? "Share this Road on WhatsApp"
+              : entity.kind === "ward"
+                ? "Share this Ward on WhatsApp"
+                : entity.kind === "dam"
+                  ? "Share Dam Status on WhatsApp"
+                  : "Share on WhatsApp"
+          }
+          labelMl={
+            entity.kind === "pwd-road"
+              ? "ഈ റോഡ് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+              : entity.kind === "ward"
+                ? "ഈ വാർഡ് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+                : entity.kind === "dam"
+                  ? "അണക്കെട്ട് നില വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+                  : "വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+          }
+        />
       </div>
 
       {/* Scrollable Editorial Body */}

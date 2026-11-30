@@ -14,6 +14,8 @@ import {
   X,
 } from "lucide-react";
 import { fetchCivicJson } from "../lib/civicCache";
+import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
+import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import {
   buildAtlasPermalink,
   formatCount,
@@ -554,6 +556,17 @@ export function DistrictSitRepSheet({
             <span>{isMl ? "A4 പ്രിന്റ്" : "A4 SitRep"}</span>
           </button>
         </div>
+        <WhatsAppShareBar
+          payload={buildDrawerWhatsAppShare("sitrep", lang, {
+            district,
+            kiifbCount: distProjects.length,
+            damCount: distDams.length,
+          })}
+          lang={lang}
+          compact
+          labelEn={`Share ${district} SitRep on WhatsApp`}
+          labelMl={`${districtMl} റിപ്പോർട്ട് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ`}
+        />
       </header>
 
       <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">

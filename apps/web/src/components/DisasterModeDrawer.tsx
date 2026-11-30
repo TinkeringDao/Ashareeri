@@ -13,6 +13,8 @@ import {
 import { fetchCivicJson } from "../lib/civicCache";
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import type { Language, LiveWeatherSnapshot, SearchHit } from "../lib/types";
+import { buildDrawerWhatsAppShare } from "../lib/whatsappShare";
+import { WhatsAppShareBar } from "./WhatsAppShareBar";
 
 interface PointGeoJson {
   features: Array<{
@@ -256,6 +258,15 @@ export function DisasterModeDrawer({
             <span>{isMl ? "സാധാരണ മോഡ്" : "Restore Layers"}</span>
           </button>
         </div>
+
+        <WhatsAppShareBar
+          payload={buildDrawerWhatsAppShare("disaster", lang, { activeDamAlerts: alertDams.length })}
+          lang={lang}
+          compact
+          labelEn="Share Live Alerts on WhatsApp"
+          labelMl="മുന്നറിയിപ്പ് വാട്സ്ആപ്പിൽ പങ്കുവെക്കൂ"
+          className="mt-2"
+        />
       </header>
 
       <div className="flex-1 divide-y divide-[var(--border-hairline)] overflow-y-auto">
