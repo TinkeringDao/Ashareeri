@@ -189,6 +189,54 @@ export function CitizenWelfarePanel({ lang, asOfDate }: CitizenWelfarePanelProps
           ))}
         </div>
       </section>
+
+      {/* 4. Tribal & Maternal Health Accountability (STDD Tribal Sub-Plan & NHM Kerala) */}
+      <section className="rounded-[8px] border border-amber-600/30 bg-amber-500/5 p-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 text-[13px] font-semibold text-[var(--ink-primary)]">
+            {isMl ? "ആദിവാസി & മാതൃ-ശിശു ആരോഗ്യ സുതാര്യത (STDD / NHM)" : "Tribal & Maternal Health Accountability (STDD / NHM)"}
+          </h3>
+          <a
+            href="https://stdd.kerala.gov.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+          >
+            <span>STDD</span>
+            <ArrowUpRight className="h-3 w-3" />
+          </a>
+        </div>
+        <p className="mt-1.5 mb-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+          {isMl
+            ? "അട്ടപ്പാടി, വയനാട്, ഇടുക്കി ആദിവാസി മേഖലകളിലെ മാതൃ-ശിശു ആരോഗ്യം, സിക്കിൾ-സെൽ അനീമിയ ചികിത്സ, പോഷകാഹാര പദ്ധതികൾ, ട്രൈബൽ സബ്-പ്ലാൻ (TSP) വിനിയോഗം എന്നിവ ഔദ്യോഗിക STDD, NHM കേരള പോർട്ടലുകളിൽ പരിശോധിക്കാം."
+            : "Track official Scheduled Tribes Development Dept. (STDD) Tribal Sub-Plan allocations, NHM maternal/infant nutrition, sickle-cell care & emergency referral routes across Attappady, Wayanad & Idukki."}
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+          <a
+            href="https://arogyakeralam.gov.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+          >
+            <span>{isMl ? "NHM ആരോഗ്യകേരളം" : "NHM Arogyakeralam"}</span>
+            <ArrowUpRight className="h-3 w-3 text-[var(--accent-primary)]" />
+          </a>
+          <a
+            href="tel:1056"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+          >
+            <PhoneCall className="h-3 w-3 text-[var(--accent-primary)]" />
+            <span>{isMl ? "ദിശ: 1056" : "Disha: 1056"}</span>
+          </a>
+          <a
+            href="tel:108"
+            className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+          >
+            <PhoneCall className="h-3 w-3 text-rose-600" />
+            <span>{isMl ? "ആംബുലൻസ്: 108" : "Ambulance: 108"}</span>
+          </a>
+        </div>
+      </section>
     </div>
   );
 }

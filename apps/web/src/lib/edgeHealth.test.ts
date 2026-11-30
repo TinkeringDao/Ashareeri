@@ -626,7 +626,7 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       });
       expect(res.status).toBe(200);
       expect(res.headers.get("X-Ashareeri-Upstream")).toBeNull();
-      expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
+      expect(res.headers.get("Cache-Control")).toContain("s-maxage=120");
       const body = (await res.json()) as {
         available: boolean;
         source: string;

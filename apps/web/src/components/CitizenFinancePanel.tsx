@@ -1,9 +1,43 @@
+import { useState } from "react";
 import { ArrowUpRight, Landmark, Scale, ShieldCheck, Wallet, Zap } from "lucide-react";
-import type { Language } from "../lib/types";
+import type { Language, SldcPowerGridSnapshot } from "../lib/types";
 
 interface CitizenFinancePanelProps {
   lang: Language;
   asOfDate?: string;
+  powerGrid?: SldcPowerGridSnapshot;
+}
+
+/**
+ * Computes approximate KSEB FY 2025-27 domestic bi-monthly energy charge (KSERC tariff order).
+ * Telescopic up to 500 bi-monthly units (250/mo); non-telescopic flat rate above 500 bi-monthly units.
+ */
+function estimateKsebBiMonthlyBill(biMonthlyUnits: number): { energyRs: number; fixedRs: number; totalRs: number; nonTelescopic: boolean } {
+  const u = Math.max(0, Math.round(biMonthlyUnits));
+  if (u === 0) return { energyRs: 0, fixedRs: 100, totalRs: 100, nonTelescopic: false };
+  if (u <= 500) {
+    let rem = u;
+    let energy = 0;
+    const brackets: Array<[number, number]> = [
+      [100, 3.35],
+      [100, 4.25],
+      [100, 5.35],
+      [100, 7.2],
+      [100, 8.5],
+    ];
+    for (const [cap, rate] of brackets) {
+      const slice = Math.min(rem, cap);
+      energy += slice * rate;
+      rem -= slice;
+      if (rem <= 0) break;
+    }
+    const fixed = u <= 100 ? 100 : u <= 200 ? 170 : u <= 300 ? 210 : u <= 400 ? 280 : 340;
+    return { energyRs: Math.round(energy), fixedRs: fixed, totalRs: Math.round(energy + fixed), nonTelescopic: false };
+  }
+  const flatRate = u <= 600 ? 6.75 : u <= 700 ? 7.6 : u <= 800 ? 8.25 : 9.2;
+  const fixed = u <= 700 ? 400 : 480;
+  const energy = u * flatRate;
+  return { energyRs: Math.round(energy), fixedRs: fixed, totalRs: Math.round(energy + fixed), nonTelescopic: true };
 }
 
 interface SafeRateBar {
@@ -117,8 +151,10 @@ const KSEB_DOMESTIC_SLABS = [
   { unitsEn: "Above 400 u/mo*", unitsMl: "400+ യൂണിറ്റ്*", rate: "₹8.25–9.20/u", fixed: "₹285–310" },
 ];
 
-export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps) {
+export function CitizenFinancePanel({ lang, asOfDate, powerGrid }: CitizenFinancePanelProps) {
   const isMl = lang === "ml";
+  const [biMonthlyUnits, setBiMonthlyUnits] = useState(320);
+  const ksebEstimate = estimateKsebBiMonthlyBill(biMonthlyUnits);
 
   return (
     <div className="space-y-4">
@@ -325,6 +361,93 @@ export function CitizenFinancePanel({ lang, asOfDate }: CitizenFinancePanelProps
             ? "*250 യൂണിറ്റിന് മുകളിൽ മുഴുവൻ യൂണിറ്റിനും ഒരേ നിരക്ക് (Non-Telescopic). ദ്വൈമാസ ബില്ലിൽ യൂണിറ്റ് പരിധി ഇരട്ടിയാകും."
             : "*Above 250 u/mo is non-telescopic (flat rate on all units). Bi-monthly bills double the unit brackets."}
         </p>
+
+        {/* Interactive KSEB Bi-Monthly Bill Estimator */}
+        <div className="mt-3 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 p-2.5">
+          <div className="flex items-center justify-between gap-2 text-[11.5px]">
+            <label htmlFor="kseb-units-input" className="font-semibold text-[var(--ink-primary)]">
+              {isMl ? "ദ്വൈമാസ ബിൽ കണക്കാക്കുക (യൂണിറ്റ്)" : "Bi-Monthly Bill Estimator (Units)"}
+            </label>
+            <span className="tabular-nums font-bold text-[var(--accent-primary)]">
+              ≈ ₹{ksebEstimate.totalRs.toLocaleString("en-IN")}
+            </span>
+          </div>
+          <div className="mt-1.5 flex items-center gap-2">
+            <input
+              id="kseb-units-input"
+              type="range"
+              min={40}
+              max={900}
+              step={10}
+              value={biMonthlyUnits}
+              onChange={(e) => setBiMonthlyUnits(Number(e.target.value))}
+              className="flex-1 accent-[var(--accent-primary)] cursor-pointer"
+            />
+            <span className="w-16 shrink-0 rounded-[4px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-center font-mono text-[11.5px] font-bold text-[var(--ink-primary)]">
+              {biMonthlyUnits} u
+            </span>
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[10.5px] text-[var(--ink-secondary)]">
+            <span className="tabular-nums">
+              {isMl
+                ? `ഊർജ നിരക്ക് ₹${ksebEstimate.energyRs} + ഫിക്സഡ് ₹${ksebEstimate.fixedRs}`
+                : `Energy ₹${ksebEstimate.energyRs} + Fixed ₹${ksebEstimate.fixedRs} (excl. duty/surcharge)`}
+            </span>
+            <a
+              href="tel:1912"
+              className="font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+            >
+              {isMl ? "വൈദ്യുതി തടസ്സം: 1912" : "Outage: 1912"}
+            </a>
+          </div>
+        </div>
+
+        {/* Live SLDC Kerala State Power Grid Pulse */}
+        {powerGrid?.available && (
+          <div className="mt-3 rounded-[7px] border border-sky-500/25 bg-sky-500/5 p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-semibold text-[var(--ink-primary)]">
+                {isMl ? "തത്സമയ കേരള വൈദ്യുതി ഗ്രിഡ് (SLDC)" : "Live Kerala Power Grid (SLDC)"}
+              </span>
+              <a
+                href={powerGrid.source_url || "https://sldckerala.com/"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+              >
+                <span>SLDC ({powerGrid.as_of_date})</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </a>
+            </div>
+            <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[11px]">
+              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "പ്രതിദിന ഉപഭോഗം" : "Daily Use"}</div>
+                <div className="mt-0.5 tabular-nums font-bold text-[var(--ink-primary)]">
+                  {powerGrid.total_consumption_mu !== null ? `${powerGrid.total_consumption_mu} MU` : "—"}
+                </div>
+              </div>
+              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "പുറത്തുനിന്നുള്ള വാങ്ങൽ" : "Import Share"}</div>
+                <div className="mt-0.5 tabular-nums font-bold text-amber-700 dark:text-amber-400">
+                  {powerGrid.import_share_pct !== null ? `${powerGrid.import_share_pct}%` : "—"}
+                </div>
+              </div>
+              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
+                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ജലവൈദ്യുത സംഭരണം" : "Hydro Storage"}</div>
+                <div className="mt-0.5 tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+                  {powerGrid.hydro_storage_pct !== null ? `${powerGrid.hydro_storage_pct}%` : "—"}
+                </div>
+              </div>
+            </div>
+            {(powerGrid.hydel_mu !== null || powerGrid.idukki_storage_pct !== null) && (
+              <div className="mt-1.5 text-[10.5px] text-[var(--ink-secondary)] tabular-nums">
+                {isMl
+                  ? `ജലവൈദ്യുതി: ${powerGrid.hydel_mu ?? "—"} MU · ബാറ്ററി (BESS): ${powerGrid.bess_mu ?? 0} MU · ഇടുക്കി സംഭരണം: ${powerGrid.idukki_storage_pct ?? "—"}%`
+                  : `Hydel: ${powerGrid.hydel_mu ?? "—"} MU · BESS: ${powerGrid.bess_mu ?? 0} MU · Idukki Reservoir: ${powerGrid.idukki_storage_pct ?? "—"}%`}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* 5. Everyday Kerala Statutory Fees (Land Registration & Vehicle Road Tax) */}

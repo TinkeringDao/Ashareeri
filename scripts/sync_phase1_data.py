@@ -1819,6 +1819,19 @@ def sync_public_industry_and_waste():
         # Public KINFRA / KSIDC Industrial & IT Parks
         ("park-technopark", "Technopark Thiruvananthapuram (GoK IT Park)", "ടെക്നോപാർക്ക് തിരുവനന്തപുരം", "industrial-park", "Public IT & Electronics Park", "Govt. of Kerala (Electronics & IT Dept.)", "Thiruvananthapuram", 8.5568, 76.8814, "Kazhakkoottam · State-owned flagship IT/ITES employment park housing 470+ companies & 70,000+ tech jobs.", "https://technopark.org/"),
         ("park-kinfra-kochi", "KINFRA Hi-Tech Park (Kalamassery)", "കിൻഫ്ര ഹൈ-ടെക് പാർക്ക് (കളമശ്ശേരി)", "industrial-park", "Public Industrial Park (KINFRA)", "KINFRA (Govt. of Kerala)", "Ernakulam", 10.0566, 76.3510, "Kalamassery · 240-acre state-developed public electronics, biotech & industrial infrastructure park.", "https://kinfra.org/"),
+        # KSEB / PGCIL 400 kV & 220 kV Backbone Substations (SLDC Kerala Grid Nodes)
+        ("kseb-400-madakathara", "400 kV Substation Madakathara (Thrissur)", "400 kV സബ്‌സ്റ്റേഷൻ മടക്കത്തറ (തൃശ്ശൂർ)", "substation", "400 kV EHV Pooling Substation", "KSEB SBU-Transmission / SLDC Kerala", "Thrissur", 10.5625, 76.2836, "Primary 400 kV interstate power import gateway feeding central Kerala; live bus voltage & import monitored by SLDC Kerala.", "https://sldckerala.com/"),
+        ("kseb-400-cochin", "400 kV Substation Pallikkara (Cochin)", "400 kV സബ്‌സ്റ്റേഷൻ പള്ളിക്കര (കൊച്ചി)", "substation", "400 kV EHV Substation", "PGCIL / KSEB TransGrid 2.0", "Ernakulam", 10.0252, 76.4048, "High-voltage 400/220 kV pooling node powering Greater Kochi, Metro & industrial corridor.", "https://sldckerala.com/"),
+        ("kseb-400-tvm", "400 kV Substation Pothencode (Thiruvananthapuram)", "400 kV സബ്‌സ്റ്റേഷൻ പോത്തൻകോട്", "substation", "400 kV EHV Substation", "PGCIL / KSEB SBU-Transmission", "Thiruvananthapuram", 8.6184, 76.8982, "Southern Kerala 400/220 kV transmission hub anchored to Kudankulam & Tirunelveli feeders.", "https://sldckerala.com/"),
+        ("kseb-400-kasaragod", "400 kV Substation Mylatty / Kasaragod", "400 kV സബ്‌സ്റ്റേഷൻ മൈലാട്ടി (കാസർഗോഡ്)", "substation", "400 kV / 220 kV North Grid Hub", "KSEB TransGrid 2.0 / SLDC Kerala", "Kasaragod", 12.4446, 75.0412, "Northern Kerala EHV hub integrating Kasaragod 200 MW Solar Park & Udupi–Kasaragod 400 kV corridor.", "https://sldckerala.com/"),
+        ("kseb-220-kalamassery", "220 kV Substation & SLDC Kalamassery", "220 kV സബ്‌സ്റ്റേഷൻ & SLDC കളമശ്ശേരി", "substation", "220 kV Substation & State Load Despatch Centre", "KSEB / SLDC Kerala", "Ernakulam", 10.0531, 76.3228, "Home of Kerala's State Load Despatch Centre (SLDC) — real-time grid frequency, hydro dispatch & load control.", "https://sldckerala.com/"),
+        ("kseb-220-brahmapuram", "220 kV Substation Brahmapuram", "220 kV സബ്‌സ്റ്റേഷൻ ബ്രഹ്മപുരം", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Ernakulam", 9.9945, 76.3775, "Major 220 kV eastern Kochi grid node linked to Idukki–Kochi transmission corridor.", "https://sldckerala.com/"),
+        ("kseb-220-pallom", "220 kV Substation Pallom (Kottayam)", "220 kV സബ്‌സ്റ്റേഷൻ പള്ളം (കോട്ടയം)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Kottayam", 9.5462, 76.5335, "Central Travancore 220 kV backbone node evacuating Sabarigiri & Idukki hydro power.", "https://sldckerala.com/"),
+        ("kseb-220-edamon", "220 kV Substation Edamon (Kollam)", "220 kV സബ്‌സ്റ്റേഷൻ ഇടമൺ (കൊല്ലം)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Kollam", 8.9722, 76.9932, "Key interstate 220/400 kV entry corridor connecting Tirunelveli–Kochi transmission line.", "https://sldckerala.com/"),
+        ("kseb-220-edappon", "220 kV Substation Edappon (Alappuzha)", "220 kV സബ്‌സ്റ്റേഷൻ ഇടപ്പോൺ (ആലപ്പുഴ)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Alappuzha", 9.2165, 76.6258, "220 kV regional pooling substation serving Alappuzha & Pathanamthitta.", "https://sldckerala.com/"),
+        ("kseb-220-areacode", "220 kV Substation Areacode (Malappuram)", "220 kV സബ്‌സ്റ്റേഷൻ അരീക്കോട് (മലപ്പുറം)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Malappuram", 11.2368, 76.0462, "Malabar 220 kV transmission backbone serving Malappuram, Wayanad & eastern Kozhikode.", "https://sldckerala.com/"),
+        ("kseb-220-nallalam", "220 kV Substation Nallalam (Kozhikode)", "220 kV സബ്‌സ്റ്റേഷൻ നല്ലളം (കോഴിക്കോട്)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Kozhikode", 11.2022, 75.8124, "Primary 220 kV substation serving Kozhikode urban & coastal load centres.", "https://sldckerala.com/"),
+        ("kseb-220-kanhirode", "220 kV Substation Kanhirode (Kannur)", "220 kV സബ്‌സ്റ്റേഷൻ കാഞ്ഞിരോട് (കണ്ണൂർ)", "substation", "220 kV Substation", "KSEB SBU-Transmission", "Kannur", 11.8812, 75.4695, "North Malabar 220 kV hub feeding Kannur & Thalassery distribution circles.", "https://sldckerala.com/"),
     ]
     feats = [
         {
@@ -3251,6 +3264,81 @@ def probe_kerala_citizen_portals(now_utc: dt.datetime) -> list[dict[str, object]
     return results
 
 
+def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
+    """Fetches live Kerala daily power generation, imports & hydro reservoir storage from SLDC Kerala
+    (https://sldckerala.com/index.php?id=1 and id=7) with graceful static fallback.
+    """
+    result: dict[str, object] = {
+        "available": False,
+        "source_url": "https://sldckerala.com/",
+        "as_of_date": now_utc.strftime("%Y-%m-%d"),
+        "checked_at_utc": now_utc.isoformat(),
+        "hydel_mu": None,
+        "bess_mu": None,
+        "thermal_mu": None,
+        "ipp_mu": None,
+        "net_import_mu": None,
+        "total_consumption_mu": None,
+        "import_share_pct": None,
+        "hydro_storage_pct": None,
+        "hydro_storage_mu": None,
+        "hydro_capacity_mu": None,
+        "idukki_storage_pct": None,
+    }
+
+    def _to_float(val: str) -> float | None:
+        m = re.search(r"-?\d+(?:\.\d+)?", val.replace(",", ""))
+        return float(m.group(0)) if m else None
+
+    try:
+        gen_html = http_get("https://sldckerala.com/index.php?id=1", timeout=10).decode("utf-8", errors="ignore")
+        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", gen_html, re.S | re.I):
+            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
+            cells = [c for c in cells if c]
+            if len(cells) < 2:
+                continue
+            head = cells[0].lower()
+            if head == "hydel total":
+                result["hydel_mu"] = _to_float(cells[1])
+            elif head == "bess total":
+                result["bess_mu"] = _to_float(cells[1])
+            elif head == "thermal total":
+                result["thermal_mu"] = _to_float(cells[1])
+            elif head == "ipp total":
+                result["ipp_mu"] = _to_float(cells[1])
+            elif head == "net import":
+                result["net_import_mu"] = _to_float(cells[1])
+        parts = [v for v in (result["hydel_mu"], result["bess_mu"], result["thermal_mu"], result["ipp_mu"], result["net_import_mu"]) if isinstance(v, (int, float))]
+        if parts and sum(parts) > 0:
+            total_mu = round(sum(parts), 2)
+            result["total_consumption_mu"] = total_mu
+            if isinstance(result["net_import_mu"], (int, float)):
+                result["import_share_pct"] = round(100.0 * float(result["net_import_mu"]) / total_mu, 1)
+            result["available"] = True
+    except Exception as exc:
+        print(f"WARN: SLDC Kerala generation fetch failed ({exc})")
+
+    try:
+        stg_html = http_get("https://sldckerala.com/index.php?id=7", timeout=10).decode("utf-8", errors="ignore")
+        dm = re.search(r"AS\s+ON\s+(\d{2})\.(\d{2})\.(\d{4})", stg_html, re.I)
+        if dm:
+            result["as_of_date"] = f"{dm.group(3)}-{dm.group(2)}-{dm.group(1)}"
+        for r in re.findall(r"<tr[^>]*>(.*?)</tr>", stg_html, re.S | re.I):
+            cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
+            cells = [c for c in cells if c]
+            if len(cells) >= 4 and cells[1].upper() == "TOTAL":
+                result["hydro_capacity_mu"] = _to_float(cells[0])
+                result["hydro_storage_pct"] = _to_float(cells[2])
+                result["hydro_storage_mu"] = _to_float(cells[3])
+                result["available"] = True
+            elif len(cells) >= 8 and cells[4].upper() == "IDUKKI":
+                result["idukki_storage_pct"] = _to_float(cells[7])
+    except Exception as exc:
+        print(f"WARN: SLDC Kerala storage fetch failed ({exc})")
+
+    return result
+
+
 def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | None = None):
     # Empirically verified Nilaavu district ledger (from live nilaavu.lsgkerala.gov.in/mis/)
     # Attempt live refresh first, fall back to verified 2026-11-27 snapshot
@@ -3272,6 +3360,7 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
     now_utc = dt.datetime.now(dt.timezone.utc)
     resolved_pipeline = pipeline_status or build_pipeline_status(feeds=[], now_utc=now_utc)
     portal_uptime = probe_kerala_citizen_portals(now_utc)
+    power_grid = fetch_sldc_kerala_grid(now_utc)
     summary = {
         "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
         "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),
@@ -3279,6 +3368,7 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
         "state_lgd": 32,
         "pipeline_status": resolved_pipeline,
         "portal_uptime": portal_uptime,
+        "power_grid": power_grid,
         "counts": {
             **counts,
             "pwd_road_sections": 8921,

@@ -159,8 +159,9 @@ describe("Performance hardening public seams", () => {
         request: new Request("https://ashareeri.tinkeringdao.dev/api/flights"),
       });
       expect(flRes.status).toBe(200);
-      expect(flRes.headers.get("Cache-Control")).toContain("s-maxage=60");
-      expect(flRes.headers.get("Cache-Control")).toContain("stale-while-revalidate=120");
+      expect(flRes.headers.get("Cache-Control")).toContain("s-maxage=120");
+      expect(flRes.headers.get("Cache-Control")).toContain("stale-while-revalidate=300");
+      expect(flRes.headers.get("Cache-Control")).toContain("stale-if-error=600");
     } finally {
       fetchSpy.mockRestore();
     }

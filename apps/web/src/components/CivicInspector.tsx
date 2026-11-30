@@ -1180,6 +1180,66 @@ export function CivicInspector({
                 <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
               </a>
             </div>
+            <div className="pt-1.5 border-t border-[var(--border-hairline)]/70">
+              <div className="mb-1.5 text-[11px] font-semibold text-[var(--ink-secondary)]">
+                {isMl ? "പ്രാദേശിക ഫണ്ട്, കുടിവെള്ളം & ജനപ്രതിനിധി സുതാര്യത" : "Local Fund, Tap Water & MLA/MP Transparency"}
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 text-[11px]">
+                <a
+                  href="https://sulekha.lsgkerala.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                >
+                  <span className="truncate">{isMl ? "സുലേഖ പ്ലാൻ ഫണ്ട്" : "Sulekha Plan %"}</span>
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                </a>
+                <a
+                  href="https://ejalshakti.gov.in/jjmreport/JJMIndia.aspx"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                >
+                  <span className="truncate">{isMl ? "JJM / KWA കുടിവെള്ളം" : "JJM Tap Water %"}</span>
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                </a>
+                <a
+                  href="https://mplads.gov.in/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                >
+                  <span className="truncate">{isMl ? "MP / MLA ഫണ്ട്" : "MPLADS e-Sakshi"}</span>
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 1a-1b. 1-TAP LIVE AIS SHIP TRAFFIC & INCOIS OCEAN ALERTS (Maritime Ports, Harbours & Lighthouses) */}
+        {entity.kind === "maritime" && (
+          <section className="px-4 py-2.5 bg-[var(--bg-ground)]/40">
+            <div className="flex flex-wrap gap-1.5 text-[11.5px]">
+              <a
+                href={`https://www.vesselfinder.com/?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}&zoom=11`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 font-semibold text-[var(--btn-primary-fg)] no-underline hover:opacity-95"
+              >
+                <span>{isMl ? "തത്സമയ കപ്പൽ ഗതാഗതം (AIS)" : "Live AIS Ship Traffic"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
+              </a>
+              <a
+                href="https://incois.gov.in/portal/osf/osf.jsp"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+              >
+                <span>{isMl ? "INCOIS തിരമാല മുന്നറിയിപ്പ്" : "INCOIS Wave Alerts"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              </a>
+            </div>
           </section>
         )}
 
