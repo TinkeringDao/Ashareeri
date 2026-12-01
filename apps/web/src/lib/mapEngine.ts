@@ -2428,7 +2428,7 @@ export class AshareeriMapEngine {
     if (this.maritimeActivityPending) return;
     this.maritimeActivityPending = true;
     try {
-      const resp = await fetch("/api/maritime-activity?days=14");
+      const resp = await fetch("/api/maritime-activity?days=14&v=2");
       if (!resp.ok || this.destroyed) return;
       const data = (await resp.json()) as {
         available?: boolean;
