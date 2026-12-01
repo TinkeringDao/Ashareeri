@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Shield, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
+import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Shield, ShieldAlert, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import type { MoneyTabId } from "./components/CitizenFinanceDrawer";
@@ -381,7 +381,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"report" | "changes" | "welfare" | "pravasi">("report");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"report" | "antidrug" | "changes" | "welfare" | "pravasi">("report");
   const [moneyInitialTab, setMoneyInitialTab] = useState<MoneyTabId>(() =>
     initialPermalink.view === "almanac" ? "budget" : "prices",
   );
@@ -425,7 +425,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "changes" | "welfare" | "pravasi") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "antidrug" | "changes" | "welfare" | "pravasi") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -2107,16 +2107,31 @@ export function App() {
         <button
           type="button"
           onClick={() => toggleRightSheet("almanac", "report")}
-          aria-pressed={almanacOpen}
+          aria-pressed={almanacOpen && almanacInitialTab === "report"}
           title={lang === "ml" ? "പരാതി നൽകുക, RTI, ക്ഷേമം, പ്രവാസി സേവനങ്ങൾ" : "Report Broken Issue (8-Tile Router), RTI, Welfare & Pravasi"}
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            almanacOpen
+            almanacOpen && almanacInitialTab === "report"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
               : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Megaphone className="h-3.5 w-3.5 shrink-0" />
           <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac", "antidrug")}
+          aria-pressed={almanacOpen && almanacInitialTab === "antidrug"}
+          title={lang === "ml" ? "ലഹരി വിരുദ്ധ സഹായം — യോദ്ധാവ് (9995966666), വിമുക്തി 14 കേന്ദ്രങ്ങൾ, NDPS 64A, ഹൈക്കോടതി RTI" : "Anti-Drug Help & Accountability — Yodhav Tip, 14 Vimukthi Centres, NDPS 64A & HC RTIs"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen && almanacInitialTab === "antidrug"
+              ? "bg-amber-700 text-white"
+              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+          }`}
+        >
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ലഹരി" : "Anti-Drug"}</span>
         </button>
 
         <div className="my-0.5 w-full border-t border-[var(--border-hairline)] pt-0.5 text-center text-[7.5px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -2183,6 +2198,14 @@ export function App() {
           >
             <Megaphone className="h-3 w-3 text-[var(--accent-primary)]" />
             <span>{lang === "ml" ? "പരാതി നൽകുക" : "Report Broken"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "antidrug")}
+            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--st-pending-fg)] cursor-pointer active:scale-[0.97]"
+          >
+            <ShieldAlert className="h-3 w-3 text-amber-600" />
+            <span>{lang === "ml" ? "ലഹരി വിരുദ്ധം" : "Anti-Drug Help"}</span>
           </button>
           <button
             type="button"
@@ -2481,6 +2504,7 @@ export function App() {
               festivals={festivalHits}
               dams={damHits}
               cursor={cursor}
+              defaultDistrict={hoveredDistrict?.name ?? sitrepDistrict}
               issueTelemetry={issueTelemetry}
               initialTab={almanacInitialTab}
               onClose={() => setRightSheet(null)}
