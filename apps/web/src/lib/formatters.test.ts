@@ -6,8 +6,11 @@ import {
   DISASTER_TRIAGE_LAYERS,
   INITIAL_LAYERS,
   isChunkLoadError,
+  LANG_STORAGE_KEY,
+  loadInitialLang,
   loadInitialTheme,
   loadInitialVisibleLayers,
+  persistLang,
   persistTheme,
   persistVisibleLayers,
   reloadOnceForStaleChunk,
@@ -1095,25 +1098,37 @@ describe("theme persistence", () => {
     };
   };
 
-  it("falls back to OS preference when nothing saved", () => {
+  it("defaults to tactical dark mode when nothing saved", () => {
     expect(loadInitialTheme(mem(), true)).toBe("tactical");
-    expect(loadInitialTheme(mem(), false)).toBe("daylight");
-    expect(loadInitialTheme(null, true)).toBe("tactical");
+    expect(loadInitialTheme(mem(), false)).toBe("tactical");
+    expect(loadInitialTheme(null, false)).toBe("tactical");
   });
 
-  it("saved choice overrides OS preference", () => {
+  it("saved daylight choice overrides default dark mode", () => {
     const s = mem();
-    persistTheme("tactical", s, false);
-    expect(s.m.get(THEME_STORAGE_KEY)).toBe("tactical");
+    persistTheme("daylight", s);
+    expect(s.m.get(THEME_STORAGE_KEY)).toBe("daylight");
+    expect(loadInitialTheme(s, true)).toBe("daylight");
+  });
+
+  it("clears stored choice when returning to default tactical dark, ignores junk", () => {
+    const s = mem();
+    s.setItem(THEME_STORAGE_KEY, "daylight");
+    persistTheme("tactical", s);
+    expect(s.m.has(THEME_STORAGE_KEY)).toBe(false);
+    s.setItem(THEME_STORAGE_KEY, "neon");
     expect(loadInitialTheme(s, false)).toBe("tactical");
   });
 
-  it("clears stored choice when it matches OS, ignores junk", () => {
+  it("defaults language to Malayalam (ml), honors permalink and stored overrides", () => {
     const s = mem();
-    s.setItem(THEME_STORAGE_KEY, "tactical");
-    persistTheme("tactical", s, true);
-    expect(s.m.has(THEME_STORAGE_KEY)).toBe(false);
-    s.setItem(THEME_STORAGE_KEY, "neon");
-    expect(loadInitialTheme(s, false)).toBe("daylight");
+    expect(loadInitialLang(null, s)).toBe("ml");
+    expect(loadInitialLang("en", s)).toBe("en");
+    persistLang("en", s);
+    expect(s.m.get(LANG_STORAGE_KEY)).toBe("en");
+    expect(loadInitialLang(null, s)).toBe("en");
+    persistLang("ml", s);
+    expect(s.m.has(LANG_STORAGE_KEY)).toBe(false);
+    expect(loadInitialLang(null, s)).toBe("ml");
   });
 });

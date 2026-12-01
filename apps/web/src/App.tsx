@@ -272,15 +272,20 @@ export function persistVisibleLayers(
 }
 
 export const THEME_STORAGE_KEY = "ashareeri.theme.v1";
+export const LANG_STORAGE_KEY = "ashareeri.lang.v1";
 
 function isThemeMode(v: unknown): v is ThemeMode {
   return v === "daylight" || v === "tactical";
 }
 
-/** Explicit user choice wins; otherwise follow the OS `prefers-color-scheme`. */
+function isLanguage(v: unknown): v is Language {
+  return v === "en" || v === "ml";
+}
+
+/** Explicit user choice wins; otherwise default to OSINT dark (`tactical`). */
 export function loadInitialTheme(
   storage?: Pick<Storage, "getItem"> | null,
-  prefersDark?: boolean,
+  _prefersDark?: boolean,
 ): ThemeMode {
   const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   try {
@@ -289,12 +294,7 @@ export function loadInitialTheme(
   } catch {
     // Ignore blocked storage
   }
-  const dark =
-    prefersDark ??
-    (typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
-  return dark ? "tactical" : "daylight";
+  return "tactical";
 }
 
 export function hasStoredTheme(storage?: Pick<Storage, "getItem"> | null): boolean {
@@ -306,22 +306,47 @@ export function hasStoredTheme(storage?: Pick<Storage, "getItem"> | null): boole
   }
 }
 
-/** Persist an explicit choice; clear it when it matches the OS so we keep following the system. */
+/** Persist an explicit theme choice; clear when returning to the default (`tactical`). */
 export function persistTheme(
   theme: ThemeMode,
   storage?: Pick<Storage, "setItem" | "removeItem"> | null,
-  prefersDark?: boolean,
+  _prefersDark?: boolean,
 ): void {
   const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
   if (!target) return;
-  const dark =
-    prefersDark ??
-    (typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
   try {
-    if ((theme === "tactical") === dark) target.removeItem(THEME_STORAGE_KEY);
+    if (theme === "tactical") target.removeItem(THEME_STORAGE_KEY);
     else target.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
+/** Permalink `?lang=` wins, then saved choice, otherwise default to Malayalam (`ml`). */
+export function loadInitialLang(
+  permalinkLang?: Language | null,
+  storage?: Pick<Storage, "getItem"> | null,
+): Language {
+  if (isLanguage(permalinkLang)) return permalinkLang;
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
+  try {
+    const saved = target?.getItem(LANG_STORAGE_KEY);
+    if (isLanguage(saved)) return saved;
+  } catch {
+    // Ignore blocked storage
+  }
+  return "ml";
+}
+
+export function persistLang(
+  lang: Language,
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
+): void {
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
+  if (!target) return;
+  try {
+    if (lang === "ml") target.removeItem(LANG_STORAGE_KEY);
+    else target.setItem(LANG_STORAGE_KEY, lang);
   } catch {
     // Ignore storage quota / private-mode errors
   }
@@ -369,7 +394,7 @@ export function App() {
     return window.innerWidth >= 900 && mem >= 4;
   });
   const [webglUnavailable, setWebglUnavailable] = useState(false);
-  const [lang, setLang] = useState<Language>(() => initialPermalink.lang ?? "en");
+  const [lang, setLang] = useState<Language>(() => loadInitialLang(initialPermalink.lang));
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
@@ -1961,6 +1986,7 @@ export function App() {
           onClick={() =>
             setLang((l) => {
               const next = l === "en" ? "ml" : "en";
+              persistLang(next);
               diagnostics.captureLocaleChange(next);
               return next;
             })
