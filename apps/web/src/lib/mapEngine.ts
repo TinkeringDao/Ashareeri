@@ -4,6 +4,7 @@ import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { normalizeProjectStatus } from "./formatters";
 import { withCivicDataRelease } from "./civicCache";
+import { buildKeralaStationsGeoJson, computeActiveKeralaTrains, type LiveScheduledTrain } from "./keralaRailEngine";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import {
@@ -170,6 +171,8 @@ export class AshareeriMapEngine {
   private hoveredPoiColor = "#0e7c7b";
   private pointerRaf: number | null = null;
   private hoverRaf: number | null = null;
+  private trainsTimer: number | null = null;
+  private activeTrainsByNumber = new Map<string, LiveScheduledTrain>();
   private hoveredDistrictName = "";
   private pendingMoveCoords: { lon: number; lat: number; zoom: number } | null = null;
   private flightsTimer: number | null = null;
@@ -892,6 +895,10 @@ export class AshareeriMapEngine {
     if (this.visibleLayers["live-flights"]) {
       void this.enableLiveFlights();
     }
+    if (this.visibleLayers["live-trains"]) {
+      this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson", epoch);
+      this.enableLiveTrains();
+    }
 
     // Stagger the two ~1.5 MB statewide GeoJSON datasets by 160ms so workers stay silky-smooth
     this.heavyHydrateTimer = window.setTimeout(() => {
@@ -1587,6 +1594,153 @@ export class AshareeriMapEngine {
       });
     }
 
+    // 12b. Kerala Broad-Gauge Railway Tracks (OSM), 34 Major Stations & IST Timetable-Animated Trains
+    const railVis = this.visibleLayers["live-trains"] ? "visible" : "none";
+    if (!this.map.getSource("kerala-rail-tracks")) {
+      this.map.addSource("kerala-rail-tracks", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("kerala-rail-tracks-casing")) {
+      this.map.addLayer({
+        id: "kerala-rail-tracks-casing",
+        type: "line",
+        source: "kerala-rail-tracks",
+        layout: { visibility: railVis, "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": isDark ? "rgba(15, 23, 42, 0.85)" : "rgba(255, 255, 255, 0.88)",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 4.2],
+        },
+      });
+    }
+    if (!this.map.getLayer("kerala-rail-tracks-line")) {
+      this.map.addLayer({
+        id: "kerala-rail-tracks-line",
+        type: "line",
+        source: "kerala-rail-tracks",
+        layout: { visibility: railVis, "line-cap": "butt", "line-join": "round" },
+        paint: {
+          "line-color": isDark ? "#f59e0b" : "#475569",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.2, 11, 2.3],
+          "line-dasharray": [3, 2],
+        },
+      });
+    }
+    if (!this.map.getSource("kerala-rail-stations")) {
+      this.map.addSource("kerala-rail-stations", {
+        type: "geojson",
+        data: buildKeralaStationsGeoJson(),
+      });
+    }
+    if (!this.map.getLayer("kerala-rail-stations-circle")) {
+      this.map.addLayer({
+        id: "kerala-rail-stations-circle",
+        type: "circle",
+        source: "kerala-rail-stations",
+        minzoom: 7.5,
+        layout: { visibility: railVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 7.5, 2.5, 11, 4.5],
+          "circle-color": isDark ? "#0f172a" : "#ffffff",
+          "circle-stroke-width": 1.6,
+          "circle-stroke-color": isDark ? "#fbbf24" : "#334155",
+        },
+      });
+    }
+    if (!this.map.getLayer("kerala-rail-stations-label")) {
+      this.map.addLayer({
+        id: "kerala-rail-stations-label",
+        type: "symbol",
+        source: "kerala-rail-stations",
+        minzoom: 8.6,
+        layout: {
+          visibility: railVis,
+          "text-field": ["get", "code"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 9.5,
+          "text-offset": [0, 1.15],
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": isDark ? "#fde68a" : "#1e293b",
+          "text-halo-color": isDark ? "rgba(9, 15, 21, 0.9)" : "rgba(255, 255, 255, 0.94)",
+          "text-halo-width": 1.4,
+        },
+      });
+    }
+    if (!this.map.getSource("live-trains")) {
+      this.map.addSource("live-trains", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("live-trains-halo")) {
+      this.map.addLayer({
+        id: "live-trains-halo",
+        type: "circle",
+        source: "live-trains",
+        layout: { visibility: railVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 8.5, 11, 13],
+          "circle-color": [
+            "match",
+            ["get", "category"],
+            "Vande Bharat",
+            "#ea580c",
+            "Jan Shatabdi",
+            "#0284c7",
+            "#0f766e",
+          ],
+          "circle-opacity": 0.24,
+        },
+      });
+    }
+    if (!this.map.getLayer("live-trains-dot")) {
+      this.map.addLayer({
+        id: "live-trains-dot",
+        type: "circle",
+        source: "live-trains",
+        layout: { visibility: railVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 4.8, 11, 7],
+          "circle-color": [
+            "match",
+            ["get", "category"],
+            "Vande Bharat",
+            "#ea580c",
+            "Jan Shatabdi",
+            "#0284c7",
+            "#0f766e",
+          ],
+          "circle-stroke-width": 2,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
+    if (!this.map.getLayer("live-trains-label")) {
+      this.map.addLayer({
+        id: "live-trains-label",
+        type: "symbol",
+        source: "live-trains",
+        minzoom: 7.4,
+        layout: {
+          visibility: railVis,
+          "text-field": ["get", "number"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 10,
+          "text-offset": [0, -1.35],
+          "text-allow-overlap": false,
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": isDark ? "#fed7aa" : "#9a3412",
+          "text-halo-color": isDark ? "rgba(9, 15, 21, 0.94)" : "rgba(255, 255, 255, 0.95)",
+          "text-halo-width": 1.6,
+        },
+      });
+    }
+
     // 13. Top-Most Cartographic Orientation Layer: 14 Kerala Districts + Bilingual State & Sea Labels
     // Mounted ABOVE civic POI symbols so state names (KERALA, TAMIL NADU, KARNATAKA, ARABIAN SEA)
     // and all 14 Kerala district names never vanish behind active markers.
@@ -1750,6 +1904,82 @@ export class AshareeriMapEngine {
     this.stopFlightsLoop();
     if (this.map.getLayer("live-flights-symbol")) {
       this.map.setLayoutProperty("live-flights-symbol", "visibility", "none");
+    }
+  }
+
+  private refreshLiveTrains() {
+    if (this.destroyed || !this.visibleLayers["live-trains"]) return;
+    const src = this.map.getSource("live-trains") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const active = computeActiveKeralaTrains(Date.now());
+    this.activeTrainsByNumber.clear();
+    for (const tr of active) {
+      this.activeTrainsByNumber.set(tr.number, tr);
+    }
+    src.setData({
+      type: "FeatureCollection",
+      features: active.map((tr) => ({
+        type: "Feature" as const,
+        properties: {
+          id: `train-${tr.number}`,
+          number: tr.number,
+          name: `${tr.number} ${tr.name}`,
+          category: tr.category,
+          heading: tr.heading,
+          next_station: tr.nextStationName,
+          next_eta: tr.nextEtaIst,
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [tr.lon, tr.lat],
+        },
+      })),
+    });
+  }
+
+  private enableLiveTrains() {
+    this.stopTrainsLoop();
+    for (const lid of [
+      "kerala-rail-tracks-casing",
+      "kerala-rail-tracks-line",
+      "kerala-rail-stations-circle",
+      "kerala-rail-stations-label",
+      "live-trains-halo",
+      "live-trains-dot",
+      "live-trains-label",
+    ]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "visible");
+      }
+    }
+    this.refreshLiveTrains();
+    this.trainsTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      this.refreshLiveTrains();
+    }, 2_000);
+  }
+
+  private stopTrainsLoop() {
+    if (this.trainsTimer !== null) {
+      window.clearInterval(this.trainsTimer);
+      this.trainsTimer = null;
+    }
+  }
+
+  private disableLiveTrains() {
+    this.stopTrainsLoop();
+    for (const lid of [
+      "kerala-rail-tracks-casing",
+      "kerala-rail-tracks-line",
+      "kerala-rail-stations-circle",
+      "kerala-rail-stations-label",
+      "live-trains-halo",
+      "live-trains-dot",
+      "live-trains-label",
+    ]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "none");
+      }
     }
   }
 
@@ -2064,6 +2294,7 @@ export class AshareeriMapEngine {
     const interactiveIds = [
       "kerala-weather-pills",
       "live-flights-symbol",
+      "live-trains-dot",
       "airports-symbol",
       "maritime-symbol",
       "seamarks-lighthouses",
@@ -2142,6 +2373,32 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
+      } else if (top.layer.id === "live-trains-dot") {
+        const num = String(p.number ?? "");
+        const tr = this.activeTrainsByNumber.get(num);
+        if (tr) {
+          this.callbacks.onSelect({
+            kind: "train",
+            id: `train-${tr.number}`,
+            number: tr.number,
+            name: tr.name,
+            nameMl: tr.nameMl,
+            category: tr.category,
+            source: tr.source,
+            destination: tr.destination,
+            prevStation: tr.prevStation,
+            prevStationName: tr.prevStationName,
+            nextStation: tr.nextStation,
+            nextStationName: tr.nextStationName,
+            nextEtaIst: tr.nextEtaIst,
+            segmentPct: tr.segmentPct,
+            heading: tr.heading,
+            stops: tr.stops,
+            district: "Southern Railway · Kerala",
+            lon: tr.lon,
+            lat: tr.lat,
+          });
+        }
       } else if (top.layer.id === "live-flights-symbol") {
         this.callbacks.onSelect({
           kind: "aircraft",
@@ -2463,6 +2720,7 @@ export class AshareeriMapEngine {
       "public-industry-symbol": { label: "Public Industry", color: "#4338ca" },
       "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
       "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
+      "live-trains-dot": { label: "Kerala Train (IST)", color: "#ea580c" },
     };
 
     const applyPoiHover = (hit: maplibregl.MapGeoJSONFeature | null, pt: maplibregl.Point | null) => {
@@ -2647,6 +2905,15 @@ export class AshareeriMapEngine {
       }
       return;
     }
+    if (id === "live-trains") {
+      if (visible) {
+        this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson");
+        this.enableLiveTrains();
+      } else {
+        this.disableLiveTrains();
+      }
+      return;
+    }
     if (visible) {
       if (id === "pwd-roads") {
         this.ensurePwdRoadsMounted();
@@ -2658,7 +2925,7 @@ export class AshareeriMapEngine {
         this.hydrateGeoJsonSource("lsgi", "/data/lsgi-boundaries.geojson");
       }
     }
-    const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights">, string[]> = {
+    const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights" | "live-trains">, string[]> = {
       airports: ["airports-symbol"],
       maritime: ["maritime-symbol"],
       seamarks: ["seamarks-layer", "seamarks-lane", "seamarks-lighthouses"],
@@ -2727,6 +2994,7 @@ export class AshareeriMapEngine {
     this.stopPulse();
     this.stopPoiHoverPulse();
     this.stopFlightsLoop();
+    this.stopTrainsLoop();
     if (this.hydrateTimer !== null) {
       window.clearTimeout(this.hydrateTimer);
       this.hydrateTimer = null;

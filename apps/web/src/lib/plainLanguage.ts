@@ -294,6 +294,26 @@ export function buildCitizenBrief(
     };
   }
 
+  if (entity.kind === "train") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `കേരള റെയിൽ പാതയിൽ ഓടുന്ന ട്രെയിൻ: ${entity.number} ${entity.nameMl} (${entity.category}).`
+        : `Scheduled Kerala train on track: ${entity.number} ${entity.name} (${entity.category}).`,
+      bullets: [
+        {
+          label: isMl ? "റൂട്ട്" : "Route",
+          text: `${entity.source} → ${entity.destination}`,
+        },
+        {
+          label: isMl ? "അടുത്ത സ്റ്റോപ്പ്" : "Next Stop (IST)",
+          text: `${entity.nextStationName} (${entity.nextStation}) · ETA ${entity.nextEtaIst}`,
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
   if (entity.kind === "aircraft") {
     const altTxt = entity.onGround
       ? isMl ? "നിലത്ത് (On Ground)" : "On ground"

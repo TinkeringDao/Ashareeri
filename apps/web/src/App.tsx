@@ -173,6 +173,7 @@ const LazyCitizenFinanceDrawer = lazyWithRetry(() =>
 export const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": false,
+  "live-trains": true,
   airports: true,
   maritime: true,
   seamarks: false,
@@ -203,6 +204,7 @@ const mapEngineModulePromise =
 export const INITIAL_LAYERS: Record<LayerId, boolean> = {
   "rain-radar": true,
   "live-flights": true,
+  "live-trains": true,
   airports: true,
   maritime: true,
   seamarks: true,

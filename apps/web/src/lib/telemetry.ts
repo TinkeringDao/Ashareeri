@@ -192,6 +192,7 @@ function normalizeCoarseEntityKind(rawKind: string | undefined): string | undefi
     "landslide",
     "weather",
     "aircraft",
+    "train",
     "place",
     "district",
   ]);

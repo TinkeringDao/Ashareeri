@@ -443,6 +443,27 @@ export function resolveAccountabilityChain(
     ];
   }
 
+  if (entity.kind === "train") {
+    return [
+      {
+        tier: "Level 1 · Division Operations (RailMadad 139)",
+        tierMl: "തലം 1 · റെയിൽവേ ഡിവിഷൻ (റെയിൽമദദ് 139)",
+        role: "Divisional Railway Manager (Thiruvananthapuram / Palakkad Division)",
+        roleMl: "ഡിവിഷണൽ റെയിൽവേ മാനേജർ (തിരുവനന്തപുരം / പാലക്കാട്)",
+        incumbent: "Southern Railway · Indian Railways",
+        incumbentMl: "സതേൺ റെയിൽവേ · ഇന്ത്യൻ റെയിൽവേ",
+        incumbentNote: "Operates Kerala broad-gauge passenger rail services & station passenger amenities",
+        incumbentNoteMl: "കേരളത്തിലെ റെയിൽവേ സർവീസുകളും സ്റ്റേഷൻ സൗകര്യങ്ങളും നിയന്ത്രിക്കുന്നു",
+        duty: "Handles train punctuality, coach cleanliness, medical/security emergencies (Helpline 139), and official NTES live running status.",
+        dutyMl: "ട്രെയിൻ സമയനിഷ്ഠ, കോച്ച് ശുചിത്വം, സുരക്ഷ/മെഡിക്കൽ സഹായം (ഹെൽപ്‌ലൈൻ 139), ഔദ്യോഗിക NTES ലൈവ് സ്റ്റാറ്റസ് എന്നിവ നിർവഹിക്കുന്നു.",
+        helpline: "139",
+        portalLabel: "RailMadad 139",
+        portalLabelMl: "റെയിൽമദദ് 139",
+        portalUrl: "https://railmadad.indianrailways.gov.in/",
+      },
+    ];
+  }
+
   if (entity.kind === "airport" || entity.kind === "aircraft") {
     return [
       {

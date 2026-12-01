@@ -25,6 +25,7 @@ export type CivicStatusKey =
 export type LayerId =
   | "rain-radar"
   | "live-flights"
+  | "live-trains"
   | "airports"
   | "maritime"
   | "seamarks"
@@ -669,6 +670,27 @@ export type SelectedEntity =
       squawk: string;
       onGround: boolean;
       source: string;
+      district: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "train";
+      id: string;
+      number: string;
+      name: string;
+      nameMl: string;
+      category: string;
+      source: string;
+      destination: string;
+      prevStation: string;
+      prevStationName: string;
+      nextStation: string;
+      nextStationName: string;
+      nextEtaIst: string;
+      segmentPct: number;
+      heading: number;
+      stops: Array<{ code: string; name: string; nameMl: string; timeIst: string; passed: boolean }>;
       district: string;
       lon: number;
       lat: number;
