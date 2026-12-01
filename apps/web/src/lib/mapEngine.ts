@@ -1634,10 +1634,12 @@ export class AshareeriMapEngine {
         source: "maritime-activity",
         layout: { visibility: maritimeVis },
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 7, 10, 13],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 8.5, 10, 15],
           "circle-color": [
             "match",
             ["get", "event_type"],
+            "port_visit",
+            "#10b981",
             "sar_dark",
             "#ef4444",
             "ais_gap",
@@ -1648,7 +1650,7 @@ export class AshareeriMapEngine {
             "#f59e0b",
             "#06b6d4",
           ],
-          "circle-opacity": 0.24,
+          "circle-opacity": 0.28,
         },
       });
     }
@@ -1659,10 +1661,12 @@ export class AshareeriMapEngine {
         source: "maritime-activity",
         layout: { visibility: maritimeVis },
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3.8, 10, 6.5],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 4.8, 10, 7.8],
           "circle-color": [
             "match",
             ["get", "event_type"],
+            "port_visit",
+            "#059669",
             "sar_dark",
             "#dc2626",
             "ais_gap",
@@ -1673,7 +1677,7 @@ export class AshareeriMapEngine {
             "#f59e0b",
             "#0891b2",
           ],
-          "circle-stroke-width": 1.6,
+          "circle-stroke-width": 1.8,
           "circle-stroke-color": "#ffffff",
         },
       });
@@ -2412,11 +2416,16 @@ export class AshareeriMapEngine {
     }
   }
 
-  private maritimeActivityLoaded = false;
+  private maritimeActivityGeoJson: GeoJSON.FeatureCollection | null = null;
   private maritimeActivityPending = false;
 
   private async enableMaritimeActivity() {
-    if (this.maritimeActivityLoaded || this.maritimeActivityPending) return;
+    if (this.maritimeActivityGeoJson) {
+      const src = this.map.getSource("maritime-activity") as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(this.maritimeActivityGeoJson);
+      return;
+    }
+    if (this.maritimeActivityPending) return;
     this.maritimeActivityPending = true;
     try {
       const resp = await fetch("/api/maritime-activity?days=14");
@@ -2425,7 +2434,7 @@ export class AshareeriMapEngine {
         available?: boolean;
         events?: Array<{
           id: string;
-          eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+          eventType: "port_visit" | "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
           lat: number;
           lon: number;
           start: string | null;
@@ -2440,11 +2449,8 @@ export class AshareeriMapEngine {
           source: "gfw-events-v3" | "gfw-sar-v3";
         }>;
       };
-      if (this.destroyed || !data.available || !Array.isArray(data.events)) return;
-      const src = this.map.getSource("maritime-activity") as maplibregl.GeoJSONSource | undefined;
-      if (!src) return;
-      this.maritimeActivityLoaded = true;
-      src.setData({
+      if (this.destroyed || !data.available || !Array.isArray(data.events) || data.events.length === 0) return;
+      const fc: GeoJSON.FeatureCollection = {
         type: "FeatureCollection",
         features: data.events.map((ev) => ({
           type: "Feature" as const,
@@ -2467,7 +2473,10 @@ export class AshareeriMapEngine {
             coordinates: [ev.lon, ev.lat],
           },
         })),
-      });
+      };
+      this.maritimeActivityGeoJson = fc;
+      const src = this.map.getSource("maritime-activity") as maplibregl.GeoJSONSource | undefined;
+      if (src) src.setData(fc);
     } catch {
       // Optional GFW maritime feed degrades silently when offline/unconfigured
     } finally {
@@ -2993,6 +3002,7 @@ export class AshareeriMapEngine {
           name: String(p.name ?? "Unidentified Vessel"),
           district: "Kerala EEZ · Arabian Sea",
           eventType: (String(p.event_type ?? "fishing") as
+            | "port_visit"
             | "ais_gap"
             | "loitering"
             | "encounter"
@@ -3572,6 +3582,8 @@ export class AshareeriMapEngine {
         this.hydrateGeoJsonSource("kiifb-projects", "/data/kiifb-projects.geojson");
       } else if (id === "lsgi" || id === "nilaavu") {
         this.hydrateGeoJsonSource("lsgi", "/data/lsgi-boundaries.geojson");
+      } else if (id === "maritime") {
+        void this.enableMaritimeActivity();
       }
     }
     const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights" | "live-trains">, string[]> = {

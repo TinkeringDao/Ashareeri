@@ -338,6 +338,7 @@ export function buildCitizenBrief(
 
   if (entity.kind === "maritime-activity") {
     const labelMap: Record<typeof entity.eventType, { en: string; ml: string }> = {
+      port_visit: { en: "Port Visit / Docked Vessel", ml: "തുറമുഖ സന്ദർശനം / കപ്പൽ" },
       sar_dark: { en: "SAR Dark Vessel (AIS Off)", ml: "SAR റഡാർ കപ്പൽ (AIS ഓഫ്)" },
       ais_gap: { en: "AIS Transponder Gap", ml: "AIS സിഗ്നൽ വിച്ഛേദം" },
       encounter: { en: "At-Sea Vessel Encounter", ml: "കടലിലെ കപ്പൽ സമ്പർക്കം" },

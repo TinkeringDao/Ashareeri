@@ -710,7 +710,7 @@ export type SelectedEntity =
       id: string;
       name: string;
       district: string;
-      eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+      eventType: "port_visit" | "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
       vesselName: string;
       flag: string | null;
       vesselType: string | null;

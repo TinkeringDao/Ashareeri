@@ -132,6 +132,7 @@ export function buildCanonicalCacheKey(rawUrl: URL): Request {
     const rawDays = Number(searchParams.get("days") ?? 14);
     const days = rawDays === 7 ? 7 : rawDays === 30 ? 30 : 14;
     canon.searchParams.set("days", String(days));
+    canon.searchParams.set("v", "2");
   }
   return new Request(canon.toString(), { method: "GET" });
 }
@@ -1083,7 +1084,7 @@ const KERALA_EEZ_POLYGON = {
 
 export interface MaritimeActivityEvent {
   id: string;
-  eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+  eventType: "port_visit" | "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
   lat: number;
   lon: number;
   start: string | null;
@@ -1100,6 +1101,7 @@ export interface MaritimeActivityEvent {
 
 function normalizeGfwEventType(rawType: string): MaritimeActivityEvent["eventType"] {
   const t = rawType.trim().toLowerCase();
+  if (t.includes("port")) return "port_visit";
   if (t.includes("gap")) return "ais_gap";
   if (t.includes("encounter")) return "encounter";
   if (t.includes("loiter")) return "loitering";
@@ -1169,14 +1171,17 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
   const authHeaders = { Authorization: `Bearer ${token}` };
 
   const eventsUrl = "https://gateway.api.globalfishingwatch.org/v3/events?offset=0&limit=60";
-  const eventsBody = {
-    datasets: [
-      "public-global-gaps-events:latest",
-      "public-global-encounters-events:latest",
-      "public-global-loitering-events:latest",
-      "public-global-fishing-events:latest",
-      "public-global-port-visits-events:latest",
-    ],
+  // Query port_visits and fishing as separate single-dataset calls: GFW v3 /v3/events
+  // either times out or returns global multi-year loitering/gap rows outside Kerala EEZ
+  // when all 5 datasets are combined in one request.
+  const portVisitsBody = {
+    datasets: ["public-global-port-visits-events:latest"],
+    startDate,
+    endDate,
+    geometry: KERALA_EEZ_POLYGON,
+  };
+  const fishingBody = {
+    datasets: ["public-global-fishing-events:latest"],
     startDate,
     endDate,
     geometry: KERALA_EEZ_POLYGON,
@@ -1190,69 +1195,77 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
     `&filters[0]=${encodeURIComponent("matched='false'")}` +
     `&date-range=${encodeURIComponent(`${startDate},${endDate}`)}`;
 
-  const [eventsRes, sarRes] = await Promise.all([
-    postJsonPinned<{
-      entries?: Array<{
-        id?: string;
-        type?: string;
-        start?: string;
-        end?: string;
-        position?: { lat?: number; lon?: number };
-        vessel?: { id?: string; name?: string; flag?: string; ssvid?: string; type?: string };
-        distances?: { startDistanceFromShoreKm?: number; endDistanceFromShoreKm?: number };
-        gap?: { durationHours?: number };
-        loitering?: { totalTimeHours?: number };
-        encounter?: { vessel?: { name?: string; flag?: string } };
-      }>;
-    }>(eventsUrl, PINNED_GFW_HOSTS, eventsBody, 18_000, authHeaders),
+  type GfwEventEntry = {
+    id?: string;
+    type?: string;
+    start?: string;
+    end?: string;
+    position?: { lat?: number; lon?: number };
+    vessel?: { id?: string; name?: string; flag?: string; ssvid?: string; type?: string };
+    distances?: { startDistanceFromShoreKm?: number; endDistanceFromShoreKm?: number };
+    gap?: { durationHours?: number };
+    loitering?: { totalTimeHours?: number };
+    encounter?: { vessel?: { name?: string; flag?: string } };
+  };
+
+  const [portVisitsRes, fishingRes, sarRes] = await Promise.all([
+    postJsonPinned<{ entries?: GfwEventEntry[] }>(eventsUrl, PINNED_GFW_HOSTS, portVisitsBody, 16_000, authHeaders),
+    postJsonPinned<{ entries?: GfwEventEntry[] }>(eventsUrl, PINNED_GFW_HOSTS, fishingBody, 16_000, authHeaders),
     postJsonPinned<{
       entries?: Array<Record<string, Array<{ lat?: number; lon?: number; detections?: number; vessels?: number; date?: string }>>>;
-    }>(sarUrl, PINNED_GFW_HOSTS, { geojson: KERALA_EEZ_POLYGON }, 18_000, authHeaders),
+    }>(sarUrl, PINNED_GFW_HOSTS, { geojson: KERALA_EEZ_POLYGON }, 16_000, authHeaders),
   ]);
 
   const events: MaritimeActivityEvent[] = [];
+  const seenEventIds = new Set<string>();
+  const combinedEventEntries: GfwEventEntry[] = [
+    ...(Array.isArray(portVisitsRes?.entries) ? portVisitsRes.entries : []),
+    ...(Array.isArray(fishingRes?.entries) ? fishingRes.entries : []),
+  ];
 
-  if (eventsRes && Array.isArray(eventsRes.entries)) {
-    for (const item of eventsRes.entries) {
-      const lat = typeof item.position?.lat === "number" ? item.position.lat : null;
-      const lon = typeof item.position?.lon === "number" ? item.position.lon : null;
-      if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-      if (lat < 7.0 || lat > 13.2 || lon < 71.8 || lon > 77.8) continue;
+  for (const item of combinedEventEntries) {
+    const lat = typeof item.position?.lat === "number" ? item.position.lat : null;
+    const lon = typeof item.position?.lon === "number" ? item.position.lon : null;
+    if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (lat < 7.0 || lat > 13.2 || lon < 71.8 || lon > 77.8) continue;
 
-      const eventType = normalizeGfwEventType(String(item.type ?? "fishing"));
-      const rawDur =
-        typeof item.gap?.durationHours === "number"
-          ? item.gap.durationHours
-          : typeof item.loitering?.totalTimeHours === "number"
-            ? item.loitering.totalTimeHours
-            : item.start && item.end
-              ? Math.max(0, (Date.parse(item.end) - Date.parse(item.start)) / 3_600_000)
-              : null;
-      const distKm =
-        typeof item.distances?.startDistanceFromShoreKm === "number"
-          ? Math.round(item.distances.startDistanceFromShoreKm * 10) / 10
-          : typeof item.distances?.endDistanceFromShoreKm === "number"
-            ? Math.round(item.distances.endDistanceFromShoreKm * 10) / 10
+    const eventType = normalizeGfwEventType(String(item.type ?? "fishing"));
+    const id = String(item.id ?? `gfw-${eventType}-${lat.toFixed(3)}-${lon.toFixed(3)}`);
+    if (seenEventIds.has(id)) continue;
+    seenEventIds.add(id);
+
+    const rawDur =
+      typeof item.gap?.durationHours === "number"
+        ? item.gap.durationHours
+        : typeof item.loitering?.totalTimeHours === "number"
+          ? item.loitering.totalTimeHours
+          : item.start && item.end
+            ? Math.max(0, (Date.parse(item.end) - Date.parse(item.start)) / 3_600_000)
             : null;
-      const vesselName = scrubNullableField(item.vessel?.name ?? "") || "Unidentified Vessel";
+    const distKm =
+      typeof item.distances?.startDistanceFromShoreKm === "number"
+        ? Math.round(item.distances.startDistanceFromShoreKm * 10) / 10
+        : typeof item.distances?.endDistanceFromShoreKm === "number"
+          ? Math.round(item.distances.endDistanceFromShoreKm * 10) / 10
+          : null;
+    const vesselName = scrubNullableField(item.vessel?.name ?? "") || "Unidentified Vessel";
 
-      events.push({
-        id: String(item.id ?? `gfw-${eventType}-${lat.toFixed(3)}-${lon.toFixed(3)}`),
-        eventType,
-        lat: Number(lat.toFixed(4)),
-        lon: Number(lon.toFixed(4)),
-        start: typeof item.start === "string" ? item.start : null,
-        end: typeof item.end === "string" ? item.end : null,
-        durationHours: rawDur !== null && Number.isFinite(rawDur) ? Number(rawDur.toFixed(1)) : null,
-        vesselName,
-        flag: item.vessel?.flag ? String(item.vessel.flag).toUpperCase().slice(0, 3) : null,
-        vesselType: item.vessel?.type ? scrubNullableField(String(item.vessel.type)) : null,
-        ssvid: item.vessel?.ssvid ? String(item.vessel.ssvid).replace(/[^0-9]/g, "").slice(0, 12) || null : null,
-        distanceFromShoreKm: distKm,
-        detections: null,
-        source: "gfw-events-v3",
-      });
-    }
+    events.push({
+      id,
+      eventType,
+      lat: Number(lat.toFixed(4)),
+      lon: Number(lon.toFixed(4)),
+      start: typeof item.start === "string" ? item.start : null,
+      end: typeof item.end === "string" ? item.end : null,
+      durationHours: rawDur !== null && Number.isFinite(rawDur) ? Number(rawDur.toFixed(1)) : null,
+      vesselName,
+      flag: item.vessel?.flag ? String(item.vessel.flag).toUpperCase().slice(0, 3) : null,
+      vesselType: item.vessel?.type ? scrubNullableField(String(item.vessel.type)) : null,
+      ssvid: item.vessel?.ssvid ? String(item.vessel.ssvid).replace(/[^0-9]/g, "").slice(0, 12) || null : null,
+      distanceFromShoreKm: distKm,
+      detections: null,
+      source: "gfw-events-v3",
+    });
   }
 
   if (sarRes && Array.isArray(sarRes.entries)) {
@@ -1291,7 +1304,7 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
   }
 
   const cache = getEdgeCache();
-  if (!eventsRes && !sarRes) {
+  if (!portVisitsRes && !fishingRes && !sarRes) {
     if (cache) {
       try {
         const stale = await cache.match(MARITIME_ACTIVITY_FALLBACK_KEY);
@@ -1311,7 +1324,7 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
         windowDays,
         aoi: "Kerala Coast, Lakshadweep Sea & Arabian Sea EEZ",
         bbox: [72.0, 7.2, 77.6, 13.0],
-        counts: { total: 0, aisGap: 0, loitering: 0, encounter: 0, fishing: 0, sarDark: 0 },
+        counts: { total: 0, portVisit: 0, aisGap: 0, loitering: 0, encounter: 0, fishing: 0, sarDark: 0 },
         events: [],
       },
       200,
@@ -1322,6 +1335,7 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
 
   const counts = {
     total: events.length,
+    portVisit: events.filter((e) => e.eventType === "port_visit").length,
     aisGap: events.filter((e) => e.eventType === "ais_gap").length,
     loitering: events.filter((e) => e.eventType === "loitering").length,
     encounter: events.filter((e) => e.eventType === "encounter").length,
@@ -1355,6 +1369,11 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
         }),
       )
       .catch(() => {});
+  }
+
+  // Never poison Cloudflare edge cache with an empty 0-event response
+  if (events.length === 0) {
+    return jsonResponse(payload, 200, 0, true);
   }
 
   return jsonResponse(payload, 200, 3600);

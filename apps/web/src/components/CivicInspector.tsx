@@ -1157,6 +1157,8 @@ export function CivicInspector({
                 className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px] font-bold ${
                   entity.eventType === "sar_dark" || entity.eventType === "ais_gap"
                     ? "bg-red-600/15 text-red-700 dark:text-red-400"
+                    : entity.eventType === "port_visit"
+                      ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300"
                     : entity.eventType === "encounter" || entity.eventType === "loitering"
                       ? "bg-amber-600/15 text-amber-700 dark:text-amber-400"
                       : "bg-cyan-600/15 text-cyan-800 dark:text-cyan-300"
@@ -1166,6 +1168,8 @@ export function CivicInspector({
                 <span>
                   {entity.eventType === "sar_dark"
                     ? isMl ? "SAR ഡാർക്ക് കപ്പൽ (AIS ഓഫ്)" : "SAR Dark Vessel (AIS Off)"
+                    : entity.eventType === "port_visit"
+                      ? isMl ? "തുറമുഖ സന്ദർശനം / കപ്പൽ" : "Port Visit / Docked Vessel"
                     : entity.eventType === "ais_gap"
                       ? isMl ? "AIS സിഗ്നൽ വിച്ഛേദം" : "AIS Disabling Gap"
                       : entity.eventType === "encounter"
