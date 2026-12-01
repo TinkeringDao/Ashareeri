@@ -314,6 +314,36 @@ export function buildCitizenBrief(
     };
   }
 
+  if (entity.kind === "maritime-activity") {
+    const labelMap: Record<typeof entity.eventType, { en: string; ml: string }> = {
+      sar_dark: { en: "SAR Dark Vessel (AIS Off)", ml: "SAR റഡാർ കപ്പൽ (AIS ഓഫ്)" },
+      ais_gap: { en: "AIS Transponder Gap", ml: "AIS സിഗ്നൽ വിച്ഛേദം" },
+      encounter: { en: "At-Sea Vessel Encounter", ml: "കടലിലെ കപ്പൽ സമ്പർക്കം" },
+      loitering: { en: "Offshore Loitering", ml: "കടലിൽ ദീർഘനേരം നിലയുറപ്പിക്കൽ" },
+      fishing: { en: "Apparent Fishing Activity", ml: "മത്സ്യബന്ധന പ്രവർത്തനം" },
+    };
+    const ev = labelMap[entity.eventType];
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `കേരള EEZ / അറബിക്കടൽ നിരീക്ഷണം: ${entity.vesselName} — ${ev.ml}.`
+        : `Kerala EEZ / Arabian Sea monitoring: ${entity.vesselName} — ${ev.en}.`,
+      bullets: [
+        {
+          label: isMl ? "ഉറവിടം" : "Source",
+          text: entity.source === "gfw-sar-v3" ? "Global Fishing Watch Sentinel-1 SAR" : "Global Fishing Watch Satellite AIS v3",
+        },
+        ...(entity.flag
+          ? [{ label: isMl ? "പതാക (Flag)" : "Flag State", text: entity.flag }]
+          : []),
+        ...(entity.distanceFromShoreKm !== null
+          ? [{ label: isMl ? "തീരത്തുനിന്നുള്ള ദൂരം" : "Offshore Distance", text: `${entity.distanceFromShoreKm} km` }]
+          : []),
+      ],
+      jargonTerms: [],
+    };
+  }
+
   if (entity.kind === "aircraft") {
     const altTxt = entity.onGround
       ? isMl ? "നിലത്ത് (On Ground)" : "On ground"

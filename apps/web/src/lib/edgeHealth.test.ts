@@ -732,4 +732,79 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("handles /api/maritime-activity cleanly when GFW_API_TOKEN is absent and aggregates GFW v3 Events + SAR when configured", async () => {
+    const unconf = await onRequest({
+      request: new Request("https://ashareeri.tinkeringdao.dev/api/maritime-activity?days=14", { method: "GET" }),
+      env: {},
+    });
+    expect(unconf.status).toBe(200);
+    const unconfBody = (await unconf.json()) as { available: boolean; configured: boolean; provider: string };
+    expect(unconfBody.available).toBe(false);
+    expect(unconfBody.configured).toBe(false);
+    expect(unconfBody.provider).toBe("global-fishing-watch-v3");
+
+    const origFetch = globalThis.fetch;
+    let sawAuth = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const hdrs = new Headers(init?.headers);
+      if (hdrs.get("Authorization") === "Bearer gfw-secret-demo") sawAuth = true;
+      if (target.includes("gateway.api.globalfishingwatch.org/v3/events")) {
+        return new Response(
+          JSON.stringify({
+            entries: [
+              {
+                id: "gap-kochi-1",
+                type: "gap",
+                start: "2026-11-20T04:00:00Z",
+                end: "2026-11-20T18:00:00Z",
+                position: { lat: 9.85, lon: 75.42 },
+                vessel: { name: "ARABIAN STAR", flag: "IND", ssvid: "419001234", type: "fishing" },
+                distances: { startDistanceFromShoreKm: 88.4 },
+                gap: { durationHours: 14 },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (target.includes("gateway.api.globalfishingwatch.org/v3/4wings/report")) {
+        return new Response(
+          JSON.stringify({
+            entries: [
+              {
+                "public-global-sar-presence:latest": [
+                  { lat: 10.42, lon: 74.18, detections: 3 },
+                ],
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/maritime-activity?days=14", { method: "GET" }),
+        env: { GFW_API_TOKEN: "gfw-secret-demo" },
+      });
+      expect(res.status).toBe(200);
+      expect(sawAuth).toBe(true);
+      const body = (await res.json()) as {
+        available: boolean;
+        counts: { total: number; aisGap: number; sarDark: number };
+        events: Array<{ eventType: string; vesselName: string }>;
+      };
+      expect(body.available).toBe(true);
+      expect(body.counts.total).toBe(2);
+      expect(body.counts.aisGap).toBe(1);
+      expect(body.counts.sarDark).toBe(1);
+      expect(body.events.some((e) => e.vesselName === "ARABIAN STAR")).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

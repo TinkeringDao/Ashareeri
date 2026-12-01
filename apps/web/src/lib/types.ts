@@ -696,6 +696,25 @@ export type SelectedEntity =
       lat: number;
     }
   | {
+      kind: "maritime-activity";
+      id: string;
+      name: string;
+      district: string;
+      eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+      vesselName: string;
+      flag: string | null;
+      vesselType: string | null;
+      ssvid: string | null;
+      start: string | null;
+      end: string | null;
+      durationHours: number | null;
+      distanceFromShoreKm: number | null;
+      detections: number | null;
+      source: "gfw-events-v3" | "gfw-sar-v3";
+      lon: number;
+      lat: number;
+    }
+  | {
       kind: "airport";
       id: string;
       name: string;

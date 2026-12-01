@@ -640,7 +640,12 @@ export function CivicInspector({
     const ac = new AbortController();
 
     // Skip single-model ground telemetry on district consensus weather nodes & airborne ADS-B aircraft
-    if (entity.kind === "weather" || entity.kind === "aircraft" || entity.kind === "train") {
+    if (
+      entity.kind === "weather" ||
+      entity.kind === "aircraft" ||
+      entity.kind === "train" ||
+      entity.kind === "maritime-activity"
+    ) {
       setTelemetry(null);
     } else {
       fetch(`/api/telemetry?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
@@ -653,7 +658,7 @@ export function CivicInspector({
         });
     }
 
-    if (entity.kind === "maritime") {
+    if (entity.kind === "maritime" || entity.kind === "maritime-activity") {
       fetch(`/api/marine?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
         .then((r) => (r.ok ? (r.json() as Promise<LiveMarineTelemetry>) : { available: false }))
         .then((m) => {
@@ -804,6 +809,8 @@ export function CivicInspector({
             ? isMl
               ? `${entity.number} ${entity.nameMl}`
               : `${entity.number} ${entity.name}`
+          : entity.kind === "maritime-activity"
+            ? entity.vesselName
           : entity.kind === "pwd-road"
             ? entity.roadName
             : entity.kind === "ai-camera" || entity.kind === "landslide"
@@ -845,6 +852,10 @@ export function CivicInspector({
             ? isMl
               ? `${entity.category} · IST ടൈംടേബിൾ സ്ഥാനം`
               : `${entity.category} · Scheduled Position (IST)`
+          : entity.kind === "maritime-activity"
+            ? isMl
+              ? `കേരള EEZ കടൽ നിരീക്ഷണം (${entity.source === "gfw-sar-v3" ? "Sentinel-1 SAR" : "GFW AIS v3"})`
+              : `Kerala EEZ Maritime Watch (${entity.source === "gfw-sar-v3" ? "Sentinel-1 SAR" : "GFW AIS v3"})`
           : entity.kind === "airport"
             ? isMl
               ? `${hasValidIata ? entity.iata : entity.icao || "ICAO"} · ${hasValidIata ? "വിമാനത്താവളം" : "നാവിക വ്യോമകേന്ദ്രം"}`
@@ -922,6 +933,8 @@ export function CivicInspector({
           ? `https://globe.adsbexchange.com/?icao=${encodeURIComponent(entity.hex.toLowerCase())}`
           : entity.kind === "train"
             ? "https://enquiry.indianrail.gov.in/mntes/"
+          : entity.kind === "maritime-activity"
+            ? `https://globalfishingwatch.org/map?latitude=${entity.lat.toFixed(3)}&longitude=${entity.lon.toFixed(3)}&zoom=7`
           : entity.kind === "place"
             ? `https://www.openstreetmap.org/?mlat=${entity.lat.toFixed(5)}&mlon=${entity.lon.toFixed(5)}#map=17/${entity.lat.toFixed(5)}/${entity.lon.toFixed(5)}`
             : entity.kind === "pwd-road"
@@ -954,6 +967,7 @@ export function CivicInspector({
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "train" && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "maritime-activity" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime" &&
               (entity.subKind === "lighthouse" ? (
@@ -1118,8 +1132,108 @@ export function CivicInspector({
       {/* Scrollable Editorial Body */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)]">
         {/* 0. ZERO-STORAGE ATTRIBUTED POI PHOTO OR AERIAL CONTEXT (Wikimedia / Panoramax / z17 Satellite) */}
-        {entity.kind !== "weather" && entity.kind !== "aircraft" && entity.kind !== "train" && (
-          <PoiPhotoBanner entity={entity} title={title} isMl={isMl} />
+        {entity.kind !== "weather" &&
+          entity.kind !== "aircraft" &&
+          entity.kind !== "train" &&
+          entity.kind !== "maritime-activity" && (
+            <PoiPhotoBanner entity={entity} title={title} isMl={isMl} />
+          )}
+
+        {entity.kind === "maritime-activity" && (
+          <section className="px-4 py-3.5 space-y-3 bg-[var(--bg-elevated)]/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 text-[11px] font-bold ${
+                  entity.eventType === "sar_dark" || entity.eventType === "ais_gap"
+                    ? "bg-red-600/15 text-red-700 dark:text-red-400"
+                    : entity.eventType === "encounter" || entity.eventType === "loitering"
+                      ? "bg-amber-600/15 text-amber-700 dark:text-amber-400"
+                      : "bg-cyan-600/15 text-cyan-800 dark:text-cyan-300"
+                }`}
+              >
+                <Radar className="h-3.5 w-3.5" />
+                <span>
+                  {entity.eventType === "sar_dark"
+                    ? isMl ? "SAR ഡാർക്ക് കപ്പൽ (AIS ഓഫ്)" : "SAR Dark Vessel (AIS Off)"
+                    : entity.eventType === "ais_gap"
+                      ? isMl ? "AIS സിഗ്നൽ വിച്ഛേദം" : "AIS Disabling Gap"
+                      : entity.eventType === "encounter"
+                        ? isMl ? "കടലിലെ കപ്പൽ സമ്പർക്കം" : "At-Sea Encounter"
+                        : entity.eventType === "loitering"
+                          ? isMl ? "ഓഫ്‌ഷോർ ലോയിറ്ററിംഗ്" : "Offshore Loitering"
+                          : isMl ? "മത്സ്യബന്ധന പ്രവർത്തനം" : "Apparent Fishing"}
+                </span>
+              </span>
+              <span className="text-[11px] font-mono text-[var(--ink-muted)]">
+                Global Fishing Watch v3
+              </span>
+            </div>
+
+            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 grid grid-cols-2 gap-2.5 text-[12px]">
+              <div>
+                <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                  {isMl ? "കപ്പൽ / ലക്ഷ്യം" : "Vessel / Target"}
+                </div>
+                <div className="font-semibold text-[var(--ink-primary)]">{entity.vesselName}</div>
+              </div>
+              <div>
+                <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                  {isMl ? "പതാക / ക്ലാസ്" : "Flag / Class"}
+                </div>
+                <div className="font-semibold text-[var(--ink-primary)]">
+                  {[entity.flag, entity.vesselType].filter(Boolean).join(" · ") || "—"}
+                </div>
+              </div>
+              {entity.ssvid && (
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">MMSI</div>
+                  <div className="font-mono font-semibold text-[var(--ink-primary)]">{entity.ssvid}</div>
+                </div>
+              )}
+              {entity.durationHours !== null && (
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                    {isMl ? "ദൈർഘ്യം" : "Duration"}
+                  </div>
+                  <div className="font-semibold text-[var(--ink-primary)]">{entity.durationHours} h</div>
+                </div>
+              )}
+              {entity.distanceFromShoreKm !== null && (
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                    {isMl ? "തീരത്തുനിന്നുള്ള ദൂരം" : "Distance from Shore"}
+                  </div>
+                  <div className="font-semibold text-[var(--ink-primary)]">{entity.distanceFromShoreKm} km</div>
+                </div>
+              )}
+              {entity.detections !== null && (
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                    {isMl ? "SAR റഡാർ കണ്ടെത്തലുകൾ" : "SAR Detections"}
+                  </div>
+                  <div className="font-semibold text-[var(--ink-primary)]">{entity.detections}</div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={`https://globalfishingwatch.org/map?latitude=${entity.lat.toFixed(3)}&longitude=${entity.lon.toFixed(3)}&zoom=7`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-[6px] bg-cyan-700 px-3 py-1.5 text-[11.5px] font-semibold text-white hover:bg-cyan-800"
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                <span>{isMl ? "GFW മാപ്പിൽ തുറക്കുക" : "Inspect on Global Fishing Watch"}</span>
+              </a>
+              <a
+                href="tel:1554"
+                className="inline-flex items-center gap-1.5 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                <span>{isMl ? "കോസ്റ്റ് ഗാർഡ് 1554" : "Coast Guard 1554"}</span>
+              </a>
+            </div>
+          </section>
         )}
 
         {entity.kind === "train" && (

@@ -32,6 +32,7 @@ export interface PagesContext {
     POSTHOG_PROJECT_KEY?: string;
     OPENSKY_CLIENT_ID?: string;
     OPENSKY_CLIENT_SECRET?: string;
+    GFW_API_TOKEN?: string;
   };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
@@ -76,6 +77,7 @@ const KNOWN_API_ROUTES = new Set([
   "/api/flight-route",
   "/api/airport-flights",
   "/api/marine",
+  "/api/maritime-activity",
   "/api/kerala-power-live",
 ]);
 
@@ -126,6 +128,10 @@ export function buildCanonicalCacheKey(rawUrl: URL): Request {
   } else if (pathname === "/api/airport-flights") {
     const icao = (searchParams.get("icao") ?? "").trim().toUpperCase();
     if (icao) canon.searchParams.set("icao", icao.slice(0, 4));
+  } else if (pathname === "/api/maritime-activity") {
+    const rawDays = Number(searchParams.get("days") ?? 14);
+    const days = rawDays === 7 ? 7 : rawDays === 30 ? 30 : 14;
+    canon.searchParams.set("days", String(days));
   }
   return new Request(canon.toString(), { method: "GET" });
 }
@@ -141,6 +147,7 @@ const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
 const PINNED_FLIGHT_HOSTS = new Set(["opendata.adsb.fi", "api.adsb.lol", "opensky-network.org"]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
 const PINNED_VIDYUT_PRAVAH_HOSTS = new Set(["vidyutpravah.in"]);
+const PINNED_GFW_HOSTS = new Set(["gateway.api.globalfishingwatch.org"]);
 
 function isDegradedUpstreamPayload(payload: unknown, statusCode: number, maxAgeSec: number): boolean {
   if (statusCode !== 200 || maxAgeSec !== 0 || !payload || typeof payload !== "object") {
@@ -1053,6 +1060,296 @@ async function handleFlightRoute(url: URL): Promise<Response> {
   );
 }
 
+const KERALA_EEZ_POLYGON = {
+  type: "Polygon",
+  coordinates: [
+    [
+      [72.0, 7.2],
+      [77.6, 7.2],
+      [77.6, 13.0],
+      [72.0, 13.0],
+      [72.0, 7.2],
+    ],
+  ],
+};
+
+export interface MaritimeActivityEvent {
+  id: string;
+  eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+  lat: number;
+  lon: number;
+  start: string | null;
+  end: string | null;
+  durationHours: number | null;
+  vesselName: string;
+  flag: string | null;
+  vesselType: string | null;
+  ssvid: string | null;
+  distanceFromShoreKm: number | null;
+  detections: number | null;
+  source: "gfw-events-v3" | "gfw-sar-v3";
+}
+
+function normalizeGfwEventType(rawType: string): MaritimeActivityEvent["eventType"] {
+  const t = rawType.trim().toLowerCase();
+  if (t.includes("gap")) return "ais_gap";
+  if (t.includes("encounter")) return "encounter";
+  if (t.includes("loiter")) return "loitering";
+  return "fishing";
+}
+
+async function postJsonPinned<T>(
+  url: string,
+  allowedHosts: ReadonlySet<string>,
+  body: unknown,
+  timeoutMs = 10_000,
+  extraHeaders?: Record<string, string>,
+): Promise<T | null> {
+  try {
+    const res = await fetchPinnedUpstream(url, {
+      method: "POST",
+      allowedHosts,
+      timeoutMs,
+      forbidHtmlContentType: true,
+      body: JSON.stringify(body),
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(extraHeaders ?? {}),
+      },
+    });
+    if (!res.ok) return null;
+    return JSON.parse(new TextDecoder().decode(res.bytes)) as T;
+  } catch {
+    return null;
+  }
+}
+
+const MARITIME_ACTIVITY_FALLBACK_KEY = new Request(
+  "https://ashareeri.internal/cache/maritime-activity-last-good",
+  { method: "GET" },
+);
+
+async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Promise<Response> {
+  const rawDays = Number(url.searchParams.get("days") ?? 14);
+  const windowDays = rawDays === 7 ? 7 : rawDays === 30 ? 30 : 14;
+  const token = (env?.GFW_API_TOKEN ?? "").trim();
+
+  if (!token) {
+    return jsonResponse(
+      {
+        available: false,
+        configured: false,
+        provider: "global-fishing-watch-v3",
+        windowDays,
+        aoi: "Kerala Coast, Lakshadweep Sea & Arabian Sea EEZ",
+        bbox: [72.0, 7.2, 77.6, 13.0],
+        counts: { total: 0, aisGap: 0, loitering: 0, encounter: 0, fishing: 0, sarDark: 0 },
+        events: [],
+        setupHint:
+          "Set GFW_API_TOKEN (free Global Fishing Watch API v3 token) in Cloudflare Pages secrets to activate live Kerala EEZ & outer-waters vessel telemetry.",
+      },
+      200,
+      300,
+    );
+  }
+
+  const endMs = Date.now() - 24 * 3_600_000;
+  const startMs = endMs - windowDays * 24 * 3_600_000;
+  const startDate = new Date(startMs).toISOString().slice(0, 10);
+  const endDate = new Date(endMs).toISOString().slice(0, 10);
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
+  const eventsUrl = "https://gateway.api.globalfishingwatch.org/v3/events?offset=0&limit=120";
+  const eventsBody = {
+    datasets: [
+      "public-global-gaps-events:latest",
+      "public-global-encounters-events:latest",
+      "public-global-loitering-events:latest",
+      "public-global-fishing-events:latest",
+    ],
+    startDate,
+    endDate,
+    geometry: KERALA_EEZ_POLYGON,
+  };
+
+  const sarUrl =
+    `https://gateway.api.globalfishingwatch.org/v3/4wings/report` +
+    `?datasets[0]=public-global-sar-presence:latest` +
+    `&spatial-resolution=LOW&temporal-resolution=ENTIRE` +
+    `&filters[0]=${encodeURIComponent("matched='false'")}` +
+    `&date-range=${encodeURIComponent(`${startDate},${endDate}`)}`;
+
+  const [eventsRes, sarRes] = await Promise.all([
+    postJsonPinned<{
+      entries?: Array<{
+        id?: string;
+        type?: string;
+        start?: string;
+        end?: string;
+        position?: { lat?: number; lon?: number };
+        vessel?: { id?: string; name?: string; flag?: string; ssvid?: string; type?: string };
+        distances?: { startDistanceFromShoreKm?: number; endDistanceFromShoreKm?: number };
+        gap?: { durationHours?: number };
+        loitering?: { totalTimeHours?: number };
+        encounter?: { vessel?: { name?: string; flag?: string } };
+      }>;
+    }>(eventsUrl, PINNED_GFW_HOSTS, eventsBody, 11_000, authHeaders),
+    postJsonPinned<{
+      entries?: Array<Record<string, Array<{ lat?: number; lon?: number; detections?: number; vessels?: number; date?: string }>>>;
+    }>(sarUrl, PINNED_GFW_HOSTS, { geojson: KERALA_EEZ_POLYGON }, 11_000, authHeaders),
+  ]);
+
+  const events: MaritimeActivityEvent[] = [];
+
+  if (eventsRes && Array.isArray(eventsRes.entries)) {
+    for (const item of eventsRes.entries) {
+      const lat = typeof item.position?.lat === "number" ? item.position.lat : null;
+      const lon = typeof item.position?.lon === "number" ? item.position.lon : null;
+      if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (lat < 7.0 || lat > 13.2 || lon < 71.8 || lon > 77.8) continue;
+
+      const eventType = normalizeGfwEventType(String(item.type ?? "fishing"));
+      const rawDur =
+        typeof item.gap?.durationHours === "number"
+          ? item.gap.durationHours
+          : typeof item.loitering?.totalTimeHours === "number"
+            ? item.loitering.totalTimeHours
+            : item.start && item.end
+              ? Math.max(0, (Date.parse(item.end) - Date.parse(item.start)) / 3_600_000)
+              : null;
+      const distKm =
+        typeof item.distances?.startDistanceFromShoreKm === "number"
+          ? Math.round(item.distances.startDistanceFromShoreKm * 10) / 10
+          : typeof item.distances?.endDistanceFromShoreKm === "number"
+            ? Math.round(item.distances.endDistanceFromShoreKm * 10) / 10
+            : null;
+      const vesselName = scrubNullableField(item.vessel?.name ?? "") || "Unidentified Vessel";
+
+      events.push({
+        id: String(item.id ?? `gfw-${eventType}-${lat.toFixed(3)}-${lon.toFixed(3)}`),
+        eventType,
+        lat: Number(lat.toFixed(4)),
+        lon: Number(lon.toFixed(4)),
+        start: typeof item.start === "string" ? item.start : null,
+        end: typeof item.end === "string" ? item.end : null,
+        durationHours: rawDur !== null && Number.isFinite(rawDur) ? Number(rawDur.toFixed(1)) : null,
+        vesselName,
+        flag: item.vessel?.flag ? String(item.vessel.flag).toUpperCase().slice(0, 3) : null,
+        vesselType: item.vessel?.type ? scrubNullableField(String(item.vessel.type)) : null,
+        ssvid: item.vessel?.ssvid ? String(item.vessel.ssvid).replace(/[^0-9]/g, "").slice(0, 12) || null : null,
+        distanceFromShoreKm: distKm,
+        detections: null,
+        source: "gfw-events-v3",
+      });
+    }
+  }
+
+  if (sarRes && Array.isArray(sarRes.entries)) {
+    const sarCells: MaritimeActivityEvent[] = [];
+    for (const bucket of sarRes.entries) {
+      if (!bucket || typeof bucket !== "object") continue;
+      for (const rows of Object.values(bucket)) {
+        if (!Array.isArray(rows)) continue;
+        for (const r of rows) {
+          const lat = typeof r.lat === "number" ? r.lat : null;
+          const lon = typeof r.lon === "number" ? r.lon : null;
+          const detections = typeof r.detections === "number" ? r.detections : typeof r.vessels === "number" ? r.vessels : 1;
+          if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          if (lat < 7.0 || lat > 13.2 || lon < 71.8 || lon > 77.8) continue;
+          sarCells.push({
+            id: `gfw-sar-${lat.toFixed(3)}-${lon.toFixed(3)}`,
+            eventType: "sar_dark",
+            lat: Number(lat.toFixed(4)),
+            lon: Number(lon.toFixed(4)),
+            start: startDate,
+            end: endDate,
+            durationHours: null,
+            vesselName: "SAR Dark Vessel (AIS Off)",
+            flag: null,
+            vesselType: "Unmatched Radar Target (>15m)",
+            ssvid: null,
+            distanceFromShoreKm: null,
+            detections: Math.max(1, Math.round(detections)),
+            source: "gfw-sar-v3",
+          });
+        }
+      }
+    }
+    sarCells.sort((a, b) => (b.detections ?? 0) - (a.detections ?? 0));
+    events.push(...sarCells.slice(0, 40));
+  }
+
+  const cache = getEdgeCache();
+  if (!eventsRes && !sarRes) {
+    if (cache) {
+      try {
+        const stale = await cache.match(MARITIME_ACTIVITY_FALLBACK_KEY);
+        if (stale) {
+          const prev = (await stale.json()) as Record<string, unknown>;
+          return jsonResponse({ ...prev, staleFallback: true }, 200, 600);
+        }
+      } catch {
+        // Fall through to offline response
+      }
+    }
+    return jsonResponse(
+      {
+        available: false,
+        configured: true,
+        provider: "global-fishing-watch-v3",
+        windowDays,
+        aoi: "Kerala Coast, Lakshadweep Sea & Arabian Sea EEZ",
+        bbox: [72.0, 7.2, 77.6, 13.0],
+        counts: { total: 0, aisGap: 0, loitering: 0, encounter: 0, fishing: 0, sarDark: 0 },
+        events: [],
+      },
+      200,
+      300,
+      true,
+    );
+  }
+
+  const counts = {
+    total: events.length,
+    aisGap: events.filter((e) => e.eventType === "ais_gap").length,
+    loitering: events.filter((e) => e.eventType === "loitering").length,
+    encounter: events.filter((e) => e.eventType === "encounter").length,
+    fishing: events.filter((e) => e.eventType === "fishing").length,
+    sarDark: events.filter((e) => e.eventType === "sar_dark").length,
+  };
+
+  const payload = {
+    available: true,
+    configured: true,
+    provider: "global-fishing-watch-v3",
+    windowDays,
+    dateRange: { start: startDate, end: endDate },
+    aoi: "Kerala Coast, Lakshadweep Sea & Arabian Sea EEZ",
+    bbox: [72.0, 7.2, 77.6, 13.0],
+    fetchedAt: new Date().toISOString(),
+    counts,
+    events,
+  };
+
+  if (cache && events.length > 0) {
+    await cache
+      .put(
+        MARITIME_ACTIVITY_FALLBACK_KEY,
+        new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "public, max-age=21600, s-maxage=21600",
+          },
+        }),
+      )
+      .catch(() => {});
+  }
+
+  return jsonResponse(payload, 200, 3600);
+}
+
 let lastStaleHealthAlertAtMs = 0;
 const STALE_HEALTH_ALERT_COOLDOWN_MS = 15 * 60_000;
 
@@ -1369,6 +1666,7 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
   else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url, context.env);
   else if (pathname === "/api/marine") response = await handleMarine(url);
+  else if (pathname === "/api/maritime-activity") response = await handleMaritimeActivity(url, context.env);
   else if (pathname === "/api/kerala-power-live") response = await handleKeralaPowerLive();
   else if (pathname.startsWith("/api/pwd/")) {
     const pwdRes = await handleKeralaPwdRequest(pathname);
