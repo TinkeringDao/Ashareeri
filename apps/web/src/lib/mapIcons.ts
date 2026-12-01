@@ -979,195 +979,43 @@ export function registerRegionLabelSprites(map: MapLibreMap, theme: ThemeMode): 
 }
 
 
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 /**
- * Renders playful, cartoony-yet-accurate top-down Indian Railways miniature train sprites
- * (locomotive engine + pantograph + headlight + 3 linked passenger bogies) pointing North (0 deg)
- * so MapLibre `icon-rotate: ["get", "heading"]` aligns them seamlessly along Kerala's rail tracks.
+ * Loads studio-lit 3D stylized miniature Indian Railways train PNG sprites
+ * (pointing North 0 deg) so MapLibre `icon-rotate: ["get", "heading"]` aligns them seamlessly along Kerala's rail tracks.
  */
 export function registerTrainSprites(map: MapLibreMap, theme: ThemeMode): void {
   const isDark = theme === "tactical";
-  const variants: Array<{
-    id: "icon-train-express" | "icon-train-vande";
-    vande: boolean;
-  }> = [
-    { id: "icon-train-express", vande: false },
-    { id: "icon-train-vande", vande: true },
+  const dirs = ["ne", "se", "sw", "nw"] as const;
+  const sprites: Array<{ id: string; url: string }> = [
+    ...dirs.map((d) => ({ id: `icon-train-express-${d}`, url: `/rail/train-blue-iso-${d}.png` })),
+    ...dirs.map((d) => ({ id: `icon-train-vande-${d}`, url: `/rail/train-vande-iso-${d}.png` })),
   ];
 
-  for (const { id, vande } of variants) {
-    const w = 44;
-    const h = 136;
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) continue;
-
-    const cx = w / 2;
-    const bodyW = 22;
-    const bodyX = cx - bodyW / 2;
-    const outline = isDark ? "#020617" : "#0f172a";
-
-    // 1. Soft warm headlight beam pointing North (ahead of locomotive)
-    const beamGrad = ctx.createLinearGradient(cx, 18, cx, 2);
-    beamGrad.addColorStop(0, "rgba(254, 240, 138, 0.72)");
-    beamGrad.addColorStop(1, "rgba(254, 240, 138, 0.0)");
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(cx - 5, 17);
-    ctx.lineTo(cx - 13, 2);
-    ctx.lineTo(cx + 13, 2);
-    ctx.lineTo(cx + 5, 17);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtle ground drop shadow under the full rake
-    ctx.fillStyle = isDark ? "rgba(0, 0, 0, 0.55)" : "rgba(15, 23, 42, 0.28)";
-    drawRoundedRect(ctx, bodyX + 2, 16, bodyW, 114, 7);
-    ctx.fill();
-
-    // 2. Front buffers (classic Indian Railways twin round buffers on black bumper)
-    if (!vande) {
-      ctx.fillStyle = "#1e293b";
-      drawRoundedRect(ctx, bodyX + 2, 13, bodyW - 4, 5, 2);
-      ctx.fill();
-      ctx.fillStyle = "#cbd5e1";
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 1.2;
-      for (const bx of [bodyX + 5.5, bodyX + bodyW - 5.5]) {
-        ctx.beginPath();
-        ctx.arc(bx, 13.5, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+  // Register lightweight placeholder synchronously so the layer never warns while PNGs load (~15ms)
+  for (const { id } of sprites) {
+    if (!map.hasImage(id)) {
+      const c = document.createElement("canvas");
+      c.width = 4;
+      c.height = 4;
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        map.addImage(id, ctx.getImageData(0, 0, 4, 4), { pixelRatio: 2 });
       }
     }
+  }
 
-    // 3. Locomotive Engine (y = 16 .. 44)
-    const locoY = 16;
-    const locoH = 28;
-    ctx.fillStyle = vande ? "#f8fafc" : "#0284c7"; // Classic Indian Railways Blue or Vande White
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.2;
-    drawRoundedRect(ctx, bodyX, locoY, bodyW, locoH, vande ? 9 : 5);
-    ctx.fill();
-    ctx.stroke();
-
-    // Locomotive roof panel (light grey/white roof like WAP-7 / WAG-9)
-    ctx.fillStyle = vande ? "#ea580c" : "#e2e8f0";
-    drawRoundedRect(ctx, bodyX + 3, locoY + (vande ? 1 : 9), bodyW - 6, vande ? 10 : 17, vande ? 6 : 3);
-    ctx.fill();
-
-    // Cab windshields (twin rounded dark windows on classic blue engine; sleek visor on Vande)
-    ctx.fillStyle = "#0f172a";
-    if (vande) {
-      drawRoundedRect(ctx, bodyX + 3.5, locoY + 7, bodyW - 7, 5, 2.5);
-      ctx.fill();
-    } else {
-      drawRoundedRect(ctx, bodyX + 3, locoY + 3.5, 7, 4.5, 1.5);
-      ctx.fill();
-      drawRoundedRect(ctx, bodyX + bodyW - 10, locoY + 3.5, 7, 4.5, 1.5);
-      ctx.fill();
-      // Tiny iconic tricolour stripe on the blue nose
-      ctx.fillStyle = "#f97316";
-      ctx.fillRect(cx - 4, locoY + 1.2, 8, 1.1);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(cx - 4, locoY + 2.3, 8, 1.0);
-      ctx.fillStyle = "#16a34a";
-      ctx.fillRect(cx - 4, locoY + 3.3, 8, 1.0);
-    }
-
-    // Glowing round central headlight
-    ctx.fillStyle = "#fef08a";
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, locoY + (vande ? 4.5 : 8.5), 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Diamond pantograph on locomotive roof
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(cx, locoY + 13);
-    ctx.lineTo(cx - 5.5, locoY + 18.5);
-    ctx.lineTo(cx, locoY + 24);
-    ctx.lineTo(cx + 5.5, locoY + 18.5);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(cx - 6.5, locoY + 18.5);
-    ctx.lineTo(cx + 6.5, locoY + 18.5);
-    ctx.stroke();
-
-    // 4. Three Articulated Passenger Bogies / Coaches
-    const coachYStarts = [48, 76, 104];
-    const coachH = 24;
-    for (let i = 0; i < coachYStarts.length; i++) {
-      const cy = coachYStarts[i]!;
-      // Dark rubber vestibule coupler connecting previous unit to this bogie
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(cx - 5.5, cy - 4.5, 11, 5);
-
-      // Bogie outer body (Classic ICF Blue or Vande White)
-      ctx.fillStyle = vande ? "#f8fafc" : "#1d4ed8";
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = 2.0;
-      const isTail = i === coachYStarts.length - 1;
-      drawRoundedRect(ctx, bodyX, cy, bodyW, coachH, isTail && vande ? 8 : 3.5);
-      ctx.fill();
-      ctx.stroke();
-
-      // Side window bands along both flanks (cartoony bright cyan/navy windows)
-      ctx.fillStyle = vande ? "#1e293b" : "#93c5fd";
-      ctx.fillRect(bodyX + 1.5, cy + 3, 2.4, coachH - 6);
-      ctx.fillRect(bodyX + bodyW - 3.9, cy + 3, 2.4, coachH - 6);
-
-      // Roof crown (light steel-grey roof on classic ICF blue; saffron accent stripe on Vande)
-      ctx.fillStyle = vande ? "#ea580c" : "#cbd5e1";
-      drawRoundedRect(ctx, bodyX + 4.8, cy + 2, bodyW - 9.6, coachH - 4, 2);
-      ctx.fill();
-
-      // Cute twin roof AC / ventilator pods
-      ctx.fillStyle = vande ? "#e2e8f0" : "#94a3b8";
-      drawRoundedRect(ctx, cx - 3.5, cy + 5, 7, 4.5, 1.5);
-      ctx.fill();
-      drawRoundedRect(ctx, cx - 3.5, cy + 14.5, 7, 4.5, 1.5);
-      ctx.fill();
-
-      // Twin red tail lamps on the last bogie
-      if (isTail) {
-        ctx.fillStyle = "#ef4444";
-        ctx.beginPath();
-        ctx.arc(bodyX + 5.5, cy + coachH - 2, 1.8, 0, Math.PI * 2);
-        ctx.arc(bodyX + bodyW - 5.5, cy + coachH - 2, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    const imgData = ctx.getImageData(0, 0, w, h);
-    if (map.hasImage(id)) map.removeImage(id);
-    map.addImage(id, imgData, { pixelRatio: 2 });
+  // Load 4-quadrant 3/4 isometric 3D miniature Indian Blue Train & Vande Bharat PNG sprites
+  for (const { id, url } of sprites) {
+    void map
+      .loadImage(url)
+      .then((res) => {
+        const img = res?.data;
+        if (!img) return;
+        if (map.hasImage(id)) map.removeImage(id);
+        map.addImage(id, img, { pixelRatio: isDark ? 2.4 : 2.6 });
+      })
+      .catch(() => {
+        // Ignore if map was destroyed during async load
+      });
   }
 }
