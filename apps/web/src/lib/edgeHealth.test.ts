@@ -692,4 +692,44 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
     });
     expect(classifyApiRouteBucket("/api/kerala-power-live")).toBe("/api/kerala-power-live");
   });
+
+  it("exchanges OpenSky OAuth2 client credentials when configured and sends Bearer token on /api/flights", async () => {
+    const origFetch = globalThis.fetch;
+    let sawBearer = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (target.includes("auth.opensky-network.org")) {
+        return new Response(JSON.stringify({ access_token: "test-opensky-token", expires_in: 1800 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (target.includes("opensky-network.org/api/states/all")) {
+        const hdrs = new Headers(init?.headers);
+        if (hdrs.get("Authorization") === "Bearer test-opensky-token") sawBearer = true;
+        return new Response(
+          JSON.stringify({
+            time: 1796127000,
+            states: [["8014b2", "IGO624  ", "India", 1796127000, 1796127000, 76.27, 9.98, 3500, false, 180, 145, 0, null, 3550, "3305", false, 0]],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Too Many Requests", { status: 429 });
+    }) as typeof fetch;
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/flights", { method: "GET" }),
+        env: { OPENSKY_CLIENT_ID: "cid-demo", OPENSKY_CLIENT_SECRET: "sec-demo" },
+      });
+      expect(res.status).toBe(200);
+      expect(sawBearer).toBe(true);
+      const body = (await res.json()) as { available: boolean; source: string; count: number };
+      expect(body.available).toBe(true);
+      expect(body.source).toBe("opensky");
+      expect(body.count).toBe(1);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

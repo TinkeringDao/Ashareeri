@@ -30,6 +30,8 @@ export interface PagesContext {
   env?: {
     ASSETS?: PagesAssetsBinding;
     POSTHOG_PROJECT_KEY?: string;
+    OPENSKY_CLIENT_ID?: string;
+    OPENSKY_CLIENT_SECRET?: string;
   };
   waitUntil?: (promise: Promise<unknown>) => void;
 }
@@ -479,7 +481,52 @@ async function handleRadar(): Promise<Response> {
   );
 }
 
-async function handleFlights(): Promise<Response> {
+const OPENSKY_TOKEN_URL =
+  "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token";
+let openSkyTokenCache: { token: string; expiresAtMs: number; clientId: string } | null = null;
+
+async function getOpenSkyAuthHeaders(env?: PagesContext["env"]): Promise<Record<string, string> | undefined> {
+  const clientId = env?.OPENSKY_CLIENT_ID?.trim();
+  const clientSecret = env?.OPENSKY_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret) return undefined;
+
+  const now = Date.now();
+  if (openSkyTokenCache && openSkyTokenCache.clientId === clientId && openSkyTokenCache.expiresAtMs > now) {
+    return { Authorization: `Bearer ${openSkyTokenCache.token}` };
+  }
+
+  try {
+    const body = new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
+    const res = await fetch(OPENSKY_TOKEN_URL, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: body.toString(),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    if (!data?.access_token) return undefined;
+    const ttlSec = Math.max(60, Math.min(3600, Number(data.expires_in ?? 1800) - 120));
+    openSkyTokenCache = {
+      token: data.access_token,
+      expiresAtMs: now + ttlSec * 1000,
+      clientId,
+    };
+    return { Authorization: `Bearer ${data.access_token}` };
+  } catch {
+    return undefined;
+  }
+}
+
+async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
   interface LiveAircraft {
     hex: string;
     callsign: string;
@@ -527,7 +574,8 @@ async function handleFlights(): Promise<Response> {
   };
 
   // Race all 3 free ADS-B upstreams in parallel: adsb.fi & adsb.lol are fast when not rate-limited on
-  // shared Cloudflare egress IPs, while OpenSky is Cloudflare-independent and often needs 3-6s.
+  // shared Cloudflare egress IPs, while OpenSky is Cloudflare-independent and uses OAuth2 when configured.
+  const openSkyHeaders = await getOpenSkyAuthHeaders(env);
   const [adsbFi, adsbLol, osky] = await Promise.all([
     fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
       "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
@@ -543,6 +591,7 @@ async function handleFlights(): Promise<Response> {
       "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
       PINNED_FLIGHT_HOSTS,
       6000,
+      openSkyHeaders,
     ),
   ]);
 
@@ -641,13 +690,14 @@ async function handleFlights(): Promise<Response> {
   );
 }
 
-async function handleAirportFlights(url: URL): Promise<Response> {
+async function handleAirportFlights(url: URL, env?: PagesContext["env"]): Promise<Response> {
   const icao = (url.searchParams.get("icao") ?? "").trim().toUpperCase();
   if (!/^(VOTV|VOCI|VOCL|VOKN)$/.test(icao)) {
     return jsonResponse({ available: false, icao, arrivals: [], departures: [] }, 400, 0);
   }
   const nowSec = Math.floor(Date.now() / 1000);
   const beginSec = nowSec - 24 * 3600;
+  const openSkyHeaders = await getOpenSkyAuthHeaders(env);
   interface AirportFlightRow {
     callsign: string;
     icao24: string;
@@ -660,6 +710,7 @@ async function handleAirportFlights(url: URL): Promise<Response> {
       `https://opensky-network.org/api/flights/${kind}?airport=${icao}&begin=${beginSec}&end=${nowSec}`,
       PINNED_FLIGHT_HOSTS,
       7000,
+      openSkyHeaders,
     );
     if (!raw) return [];
     return raw
@@ -1314,9 +1365,9 @@ async function dispatchApiRoute(context: PagesContext, url: URL): Promise<Respon
   else if (pathname === "/api/imd-radar") response = await handleImdRadar(url);
   else if (pathname === "/api/skycam") response = await handleSkycam(url);
   else if (pathname === "/api/poi-photo") response = await handlePoiPhotoRequest(url.searchParams);
-  else if (pathname === "/api/flights") response = await handleFlights();
+  else if (pathname === "/api/flights") response = await handleFlights(context.env);
   else if (pathname === "/api/flight-route") response = await handleFlightRoute(url);
-  else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url);
+  else if (pathname === "/api/airport-flights") response = await handleAirportFlights(url, context.env);
   else if (pathname === "/api/marine") response = await handleMarine(url);
   else if (pathname === "/api/kerala-power-live") response = await handleKeralaPowerLive();
   else if (pathname.startsWith("/api/pwd/")) {
