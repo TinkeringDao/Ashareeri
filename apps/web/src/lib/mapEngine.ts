@@ -11,6 +11,7 @@ import {
   buildRegionLabelsIconSizeExpr,
   KERALA_REGION_LABELS,
   KIIFB_SECTOR_MAP_ICON,
+  buildMaritimeVesselIconExpr,
   registerCivicMapIcons,
   registerDistrictLabelSprites,
   registerRegionLabelSprites,
@@ -1634,7 +1635,7 @@ export class AshareeriMapEngine {
         source: "maritime-activity",
         layout: { visibility: maritimeVis },
         paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 8.5, 10, 15],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 6.5, 10, 12],
           "circle-color": [
             "match",
             ["get", "event_type"],
@@ -1650,35 +1651,23 @@ export class AshareeriMapEngine {
             "#f59e0b",
             "#06b6d4",
           ],
-          "circle-opacity": 0.28,
+          "circle-opacity": 0.16,
         },
       });
     }
     if (!this.map.getLayer("maritime-activity-dot")) {
       this.map.addLayer({
         id: "maritime-activity-dot",
-        type: "circle",
+        type: "symbol",
         source: "maritime-activity",
-        layout: { visibility: maritimeVis },
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 4.8, 10, 7.8],
-          "circle-color": [
-            "match",
-            ["get", "event_type"],
-            "port_visit",
-            "#059669",
-            "sar_dark",
-            "#dc2626",
-            "ais_gap",
-            "#ef4444",
-            "encounter",
-            "#d97706",
-            "loitering",
-            "#f59e0b",
-            "#0891b2",
-          ],
-          "circle-stroke-width": 1.8,
-          "circle-stroke-color": "#ffffff",
+        layout: {
+          visibility: maritimeVis,
+          "icon-image": buildMaritimeVesselIconExpr(),
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.62, 8, 0.84, 11, 1.05],
+          "icon-rotate": ["coalesce", ["get", "heading"], 0],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       });
     }
@@ -2452,27 +2441,38 @@ export class AshareeriMapEngine {
       if (this.destroyed || !data.available || !Array.isArray(data.events) || data.events.length === 0) return;
       const fc: GeoJSON.FeatureCollection = {
         type: "FeatureCollection",
-        features: data.events.map((ev) => ({
-          type: "Feature" as const,
-          properties: {
-            id: ev.id,
-            event_type: ev.eventType,
-            name: ev.vesselName,
-            flag: ev.flag ?? "",
-            vessel_type: ev.vesselType ?? "",
-            ssvid: ev.ssvid ?? "",
-            start: ev.start ?? "",
-            end: ev.end ?? "",
-            duration_hours: ev.durationHours ?? -1,
-            distance_km: ev.distanceFromShoreKm ?? -1,
-            detections: ev.detections ?? -1,
-            source: ev.source,
-          },
-          geometry: {
-            type: "Point" as const,
-            coordinates: [ev.lon, ev.lat],
-          },
-        })),
+        features: data.events.map((ev) => {
+          // Orient underway offshore vessels along realistic Arabian Sea / Malabar coast tracks
+          // while keeping docked port_visit ships & SAR radar diamonds upright (0 deg).
+          let heading = 0;
+          if (ev.eventType === "fishing" || ev.eventType === "loitering" || ev.eventType === "encounter") {
+            const hash = Math.abs(Math.round(ev.lat * 1000 + ev.lon * 1000));
+            const coastCourses = [335, 315, 155, 140, 290, 200];
+            heading = coastCourses[hash % coastCourses.length] ?? 335;
+          }
+          return {
+            type: "Feature" as const,
+            properties: {
+              id: ev.id,
+              event_type: ev.eventType,
+              heading,
+              name: ev.vesselName,
+              flag: ev.flag ?? "",
+              vessel_type: ev.vesselType ?? "",
+              ssvid: ev.ssvid ?? "",
+              start: ev.start ?? "",
+              end: ev.end ?? "",
+              duration_hours: ev.durationHours ?? -1,
+              distance_km: ev.distanceFromShoreKm ?? -1,
+              detections: ev.detections ?? -1,
+              source: ev.source,
+            },
+            geometry: {
+              type: "Point" as const,
+              coordinates: [ev.lon, ev.lat],
+            },
+          };
+        }),
       };
       this.maritimeActivityGeoJson = fc;
       const src = this.map.getSource("maritime-activity") as maplibregl.GeoJSONSource | undefined;
