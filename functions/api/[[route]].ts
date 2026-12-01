@@ -705,21 +705,63 @@ export function parseVidyutPravahKerala(html: string, fetchedAt: string): Kerala
   };
 }
 
+// Vidyut PRAVAH often takes 4-14 s to answer and drops some connections, so the
+// last good reading is kept in the edge cache and served (marked stale) on failure.
+const KERALA_POWER_LIVE_LAST_GOOD_KEY = "https://edge-cache.internal/kerala-power-live/last-good";
+const KERALA_POWER_LIVE_LAST_GOOD_TTL_SEC = 6 * 3600;
+
+async function readKeralaPowerLastGood(): Promise<Record<string, unknown> | null> {
+  const cache = getEdgeCache();
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(new Request(KERALA_POWER_LIVE_LAST_GOOD_KEY));
+    return hit ? ((await hit.json()) as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function storeKeralaPowerLastGood(live: unknown): Promise<void> {
+  const cache = getEdgeCache();
+  if (!cache) return;
+  try {
+    await cache.put(
+      new Request(KERALA_POWER_LIVE_LAST_GOOD_KEY),
+      new Response(JSON.stringify(live), {
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": `public, max-age=${KERALA_POWER_LIVE_LAST_GOOD_TTL_SEC}`,
+        },
+      }),
+    );
+  } catch {
+    // Best effort only
+  }
+}
+
+async function keralaPowerLiveFallback(fetchedAt: string): Promise<Response> {
+  const lastGood = await readKeralaPowerLastGood();
+  if (lastGood?.available) return jsonResponse({ ...lastGood, stale: true }, 200, 60, true);
+  return jsonResponse({ available: false, fetchedAt }, 200, 0);
+}
+
 async function handleKeralaPowerLive(): Promise<Response> {
   const fetchedAt = new Date().toISOString();
   try {
     const res = await fetchPinnedUpstream(VIDYUT_PRAVAH_KERALA_URL, {
       allowedHosts: PINNED_VIDYUT_PRAVAH_HOSTS,
-      timeoutMs: 6000,
+      timeoutMs: 15000,
       maxBytes: 256 * 1024,
       headers: { Accept: "text/html" },
     });
-    if (!res.ok) return jsonResponse({ available: false, fetchedAt }, 200, 0);
+    if (!res.ok) return keralaPowerLiveFallback(fetchedAt);
     const live = parseVidyutPravahKerala(new TextDecoder().decode(res.bytes), fetchedAt);
+    if (!live.available) return keralaPowerLiveFallback(fetchedAt);
+    await storeKeralaPowerLastGood(live);
     // Vidyut PRAVAH refreshes per 15-minute block; a 5-minute edge cache keeps it current.
-    return jsonResponse(live, 200, live.available ? 300 : 0);
+    return jsonResponse(live, 200, 300);
   } catch {
-    return jsonResponse({ available: false, fetchedAt }, 200, 0);
+    return keralaPowerLiveFallback(fetchedAt);
   }
 }
 

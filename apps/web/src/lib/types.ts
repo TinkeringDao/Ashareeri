@@ -550,6 +550,8 @@ export interface KeralaPowerLive {
   exchangePurchaseMw?: number | null;
   exchangePriceRsPerUnit?: number | null;
   peakShortageYesterdayMw?: number | null;
+  /** True when the live fetch failed and this is the last good reading. */
+  stale?: boolean;
 }
 
 export type CivicSlabTab = "policies" | "migration" | "police" | "vigilance";
