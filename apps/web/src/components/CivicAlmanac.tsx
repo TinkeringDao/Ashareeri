@@ -9,7 +9,6 @@ import {
   Gauge,
   Github,
   Globe2,
-  History,
   Landmark,
   Leaf,
   Megaphone,
