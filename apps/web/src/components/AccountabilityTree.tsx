@@ -970,7 +970,12 @@ export function resolveAccountabilityChain(
       helpline: entity.kind === "dam" || entity.kind === "landslide" ? "1070 (KSDMA) · 1077 (District)" : undefined,
       portalLabel: "Official Portal",
       portalLabelMl: "ഔദ്യോഗിക പോർട്ടൽ",
-      portalUrl: entity.kind === "taluk" ? "https://entebhoomi.kerala.gov.in/" : entity.sourceUrl,
+      portalUrl:
+        entity.kind === "taluk"
+          ? "https://entebhoomi.kerala.gov.in/"
+          : entity.kind === "rail-station"
+            ? "https://enquiry.indianrail.gov.in/mntes/"
+            : entity.sourceUrl,
     },
     dcNode,
     {

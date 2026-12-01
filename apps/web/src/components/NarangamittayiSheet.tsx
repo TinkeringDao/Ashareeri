@@ -379,7 +379,7 @@ export function NarangamittayiSheet({ open, lang, onClose }: NarangamittayiSheet
       role="dialog"
       lang={lang}
       aria-label={isMl ? "ഒരു നാരങ്ങമിഠായി — നന്മയ്ക്കായി പങ്കുവെക്കൂ" : "Gift a Narangamittayi Forward"}
-      className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[436px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-left lg:animate-sheet-right fixed left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] bottom-2.5 lg:bottom-12 z-40 min-[900px]:z-30 flex lg:w-[436px] flex-col overflow-hidden rounded-[12px]"
     >
       {/* Editorial Header with Authentic Kerala Narangamittayi Citrus-Wedge Emblem */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
@@ -455,11 +455,11 @@ export function NarangamittayiSheet({ open, lang, onClose }: NarangamittayiSheet
             const hasNativeUpi = ngo.donorAccess.includes("india-upi-domestic");
             return (
               <div key={ngo.id} className="px-4 py-3.5 space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="m-0 text-[13.5px] font-bold leading-snug text-[var(--ink-primary)]">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <h3 className="m-0 min-w-0 break-words text-[13.5px] font-bold leading-snug text-[var(--ink-primary)]">
                     {isMl ? ngo.nameMl : ngo.name}
                   </h3>
-                  <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
+                  <span className="min-w-0 break-words text-[11px] text-[var(--ink-muted)]">
                     {isMl ? ngo.locationMl : ngo.location}
                   </span>
                 </div>

@@ -294,6 +294,28 @@ export function buildCitizenBrief(
     };
   }
 
+  if (entity.kind === "rail-station") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `സതേൺ റെയിൽവേ സ്റ്റേഷൻ: ${entity.nameMl} (${entity.code}) · ${formatDistrictMl(entity.district)}.`
+        : `Southern Railway Station: ${entity.name} (${entity.code}) · ${entity.district}.`,
+      bullets: [
+        {
+          label: isMl ? "സ്റ്റേഷൻ കോഡ്" : "IRCTC / Station Code",
+          text: `${entity.code} · Southern Railway`,
+        },
+        {
+          label: isMl ? "ഹെൽപ്പ്‌ലൈൻ" : "Railway Safety & Enquiry",
+          text: isMl
+            ? "റെയിൽമദദ് 139 · RPF സുരക്ഷ 182 · കേരള GRP വാട്സ്ആപ്പ് 9846200100"
+            : "RailMadad 139 · RPF Security 182 · Kerala GRP WhatsApp 9846200100",
+        },
+      ],
+      jargonTerms: [],
+    };
+  }
+
   if (entity.kind === "train") {
     return {
       summaryTitle,

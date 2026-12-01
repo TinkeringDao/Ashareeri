@@ -246,11 +246,11 @@ export function DisasterModeDrawer({
     <aside
       aria-label={isMl ? "സുരക്ഷയും അണക്കെട്ടും" : "Safety, Weather & Dams"}
       lang={lang}
-      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px] border-amber-600/50"
+      className="atlas-float animate-sheet-left lg:animate-sheet-right fixed bottom-2.5 lg:bottom-12 left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex lg:w-[440px] flex-col overflow-hidden rounded-[12px] border-amber-600/50"
     >
       <header className="border-b border-amber-600/30 bg-amber-500/10 px-4 py-3">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 rounded-[4px] bg-amber-700 px-2 py-0.5 text-[11px] font-bold text-white">
               <Siren className="h-3 w-3" />
               <span>{isMl ? "സുരക്ഷാ മോഡ് സജീവം" : "SAFETY & WEATHER MODE ACTIVE"}</span>
@@ -309,14 +309,14 @@ export function DisasterModeDrawer({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(id)}
-              className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 border-0 border-b-2 px-1 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
                 active
                   ? "border-amber-600 bg-[var(--bg-surface)] text-amber-700 dark:text-amber-400"
                   : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="truncate">{isMl ? labelMl : labelEn}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="max-w-full truncate">{isMl ? labelMl : labelEn}</span>
             </button>
           );
         })}
@@ -353,12 +353,12 @@ export function DisasterModeDrawer({
         {/* 2. All 14 Districts Live Rainfall & IMD Severity Grid */}
         {tab === "alerts" && (
         <section className="px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="m-0 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
-              <CloudRain className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <h3 className="m-0 flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-[var(--ink-primary)]">
+              <CloudRain className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
               <span>{isMl ? "14 ജില്ലകളിലെ തത്സമയ മഴ & കാലാവസ്ഥ" : "All 14 Districts Live Rainfall & Weather"}</span>
             </h3>
-            <span className="text-[11px] text-[var(--ink-muted)]">IMD ≥64.5 mm</span>
+            <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">IMD ≥64.5 mm</span>
           </div>
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             {sortedWeather.map((w) => {
@@ -381,7 +381,7 @@ export function DisasterModeDrawer({
                       payload: w,
                     })
                   }
-                  className={`flex flex-col rounded-[6px] border p-2 text-left transition-colors cursor-pointer ${
+                  className={`flex min-w-0 flex-col overflow-hidden rounded-[6px] border p-2 text-left transition-colors cursor-pointer ${
                     isHeavy
                       ? "border-red-500/60 bg-red-500/10 hover:bg-red-500/15"
                       : isModerate
@@ -389,11 +389,11 @@ export function DisasterModeDrawer({
                         : "border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-[12px] font-semibold text-[var(--ink-primary)]">
+                  <div className="flex min-w-0 items-center justify-between gap-1">
+                    <span className="min-w-0 truncate text-[12px] font-semibold text-[var(--ink-primary)]">
                       {isMl ? formatDistrictMl(w.name) : w.name}
                     </span>
-                    <span className="tabular-nums text-[11px] font-bold text-[var(--ink-primary)]">
+                    <span className="shrink-0 tabular-nums text-[11px] font-bold text-[var(--ink-primary)]">
                       {todayMm.toFixed(1)} mm
                     </span>
                   </div>
@@ -445,11 +445,11 @@ export function DisasterModeDrawer({
         <>
           <section className="px-4 py-3.5">
             <div className="border-l-2 border-[var(--accent-earth-vivid)] pl-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-bold text-[var(--ink-primary)]">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="min-w-0 text-[13px] font-bold text-[var(--ink-primary)]">
                   {isMl ? "മുല്ലപ്പെരിയാർ അണക്കെട്ട് നിരീക്ഷണം" : "Mullaperiyar Dam Focus Watch"}
                 </span>
-                <span className="status-pill status-bill_pending">{isMl ? "പരിധി 142 അടി" : "SC Cap 142 ft"}</span>
+                <span className="shrink-0 status-pill status-bill_pending">{isMl ? "പരിധി 142 അടി" : "SC Cap 142 ft"}</span>
               </div>
               <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
                 {isMl
@@ -482,12 +482,12 @@ export function DisasterModeDrawer({
 
           {reservoirs.length > 0 && (
             <section className="px-4 py-3 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <h3 className="m-0 min-w-0 text-[12px] font-semibold text-[var(--ink-primary)]">
                   {isMl ? "KSEB ജലവൈദ്യുത റിസർവോയർ സംഭരണം (SLDC)" : "KSEB Hydel Reservoir Storage (SLDC)"}
                 </h3>
                 {typeof powerGrid?.hydro_storage_pct === "number" && (
-                  <span className="tabular-nums text-[11px] font-bold text-[var(--accent-primary)]">
+                  <span className="shrink-0 tabular-nums text-[11px] font-bold text-[var(--accent-primary)]">
                     {powerGrid.hydro_storage_pct}% {isMl ? "ആകെ" : "total"}
                   </span>
                 )}

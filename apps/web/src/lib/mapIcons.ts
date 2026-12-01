@@ -989,6 +989,8 @@ export function registerTrainSprites(map: MapLibreMap, theme: ThemeMode): void {
   const sprites: Array<{ id: string; url: string }> = [
     ...dirs.map((d) => ({ id: `icon-train-express-${d}`, url: `/rail/train-blue-iso-${d}.png` })),
     ...dirs.map((d) => ({ id: `icon-train-vande-${d}`, url: `/rail/train-vande-iso-${d}.png` })),
+    { id: "icon-rail-station", url: "/rail/kerala-railway-station.png" },
+    { id: "icon-ksrtc-bus", url: "/rail/ksrtc-aanavandi.png" },
   ];
 
   // Register lightweight placeholder synchronously so the layer never warns while PNGs load (~15ms)

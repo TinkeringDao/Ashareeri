@@ -275,10 +275,10 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
       </section>
 
       {/* 2. RBI Policy Benchmark + Public Savings Rates (All Inline with Direct Source Links) */}
-      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
-            <Wallet className="h-4 w-4 text-[var(--accent-primary)]" />
+      <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className="m-0 flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <Wallet className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
             <span>{isMl ? "ഔദ്യോഗിക പലിശ നിരക്കുകൾ (പൊതു സ്ഥാപനങ്ങൾ)" : "Official Public Interest Rates (p.a.)"}</span>
           </h3>
           <a
@@ -294,8 +294,8 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
         <div className="mt-2.5 space-y-2.5">
           {PUBLIC_RATE_BARS.map((item) => (
             <div key={item.id} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2 text-[12px]">
-                <span className="font-medium text-[var(--ink-primary)]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[12px]">
+                <span className="min-w-0 break-words font-medium text-[var(--ink-primary)]">
                   {isMl ? item.nameMl : item.nameEn}
                 </span>
                 <span className="shrink-0 font-bold tabular-nums text-[var(--ink-primary)]">
@@ -308,8 +308,8 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
                   style={{ width: `${item.pctWidth}%`, backgroundColor: item.color }}
                 />
               </div>
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--ink-secondary)]">
-                <span>{isMl ? item.backingMl : item.backingEn}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-[var(--ink-secondary)]">
+                <span className="min-w-0 break-words">{isMl ? item.backingMl : item.backingEn}</span>
                 <a
                   href={item.sourceUrl}
                   target="_blank"
@@ -342,13 +342,13 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
             <ArrowUpRight className="h-3 w-3" />
           </a>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[12px]">
-          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
+        <div className="mt-2 grid grid-cols-1 gap-1.5 text-[12px] sm:grid-cols-2">
+          <div className="min-w-0 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
             <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "KSFE സ്വർണപ്പണയം" : "KSFE Gold Loan"}</div>
             <div className="font-bold tabular-nums text-[var(--ink-primary)]">4.90% – 9.75%</div>
             <div className="text-[11px] text-[var(--ink-secondary)]">{isMl ? "ജനമിത്രം / ഓവർഡ്രാഫ്റ്റ്" : "Janamithram / Gold OD"}</div>
           </div>
-          <div className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
+          <div className="min-w-0 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2">
             <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "RBI സ്വർണ വായ്പ പരിധി" : "RBI Gold LTV Cap"}</div>
             <div className="font-bold tabular-nums text-[var(--ink-primary)]">≤ 75%</div>
             <div className="text-[11px] text-[var(--ink-secondary)]">{isMl ? "ആകെ സ്വർണവിലയുടെ" : "Of gold market value"}</div>
@@ -378,10 +378,10 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
 
       {showPower && (
       /* 4. KSEB Domestic Electricity Slabs (Displayed Directly) */
-      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="m-0 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
-            <Zap className="h-4 w-4 text-[var(--accent-primary)]" />
+      <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <h3 className="m-0 flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)]">
+            <Zap className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
             <span>{isMl ? "KSEB ഗാർഹിക വൈദ്യുതി നിരക്കുകൾ (KSERC)" : "KSEB Domestic Electricity Slabs (FY 2025–27)"}</span>
           </h3>
           <a
@@ -394,13 +394,13 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
             <ArrowUpRight className="h-3 w-3" />
           </a>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[11.5px]">
+        <div className="mt-2 grid grid-cols-1 gap-1.5 text-[11.5px] sm:grid-cols-2">
           {KSEB_DOMESTIC_SLABS.map((s) => (
             <div
               key={s.unitsEn}
-              className="flex items-center justify-between gap-1 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2 py-1.5 tabular-nums"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 px-2 py-1.5 tabular-nums"
             >
-              <span className="truncate text-[var(--ink-secondary)]">{isMl ? s.unitsMl : s.unitsEn}</span>
+              <span className="min-w-0 truncate text-[var(--ink-secondary)]">{isMl ? s.unitsMl : s.unitsEn}</span>
               <span className="shrink-0 font-bold text-[var(--ink-primary)]">{s.rate}</span>
             </div>
           ))}
@@ -479,44 +479,44 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
 
         {/* Live SLDC Kerala State Power Grid Pulse */}
         {powerGrid?.available && (
-          <div className="mt-3 rounded-[7px] border border-sky-500/25 bg-sky-500/5 p-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11.5px] font-semibold text-[var(--ink-primary)]">
+          <div className="mt-3 overflow-hidden rounded-[7px] border border-sky-500/25 bg-sky-500/5 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="min-w-0 text-[11.5px] font-semibold text-[var(--ink-primary)]">
                 {isMl ? "തത്സമയ കേരള വൈദ്യുതി ഗ്രിഡ് (SLDC)" : "Live Kerala Power Grid (SLDC)"}
               </span>
               <a
                 href={powerGrid.source_url || "https://sldckerala.com/"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                className="inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold text-[var(--accent-primary)] no-underline hover:underline"
               >
                 <span>SLDC ({powerGrid.as_of_date})</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
             <div className="mt-2 grid grid-cols-3 gap-1.5 text-center text-[11px]">
-              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "പ്രതിദിന ഉപഭോഗം" : "Daily Use"}</div>
-                <div className="mt-0.5 tabular-nums font-bold text-[var(--ink-primary)]">
+              <div className="min-w-0 overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 py-1.5">
+                <div className="break-words text-[10px] text-[var(--ink-muted)]">{isMl ? "പ്രതിദിന ഉപഭോഗം" : "Daily Use"}</div>
+                <div className="mt-0.5 break-words tabular-nums font-bold text-[var(--ink-primary)]">
                   {powerGrid.total_consumption_mu !== null ? `${powerGrid.total_consumption_mu} MU` : "—"}
                 </div>
               </div>
-              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "പുറത്തുനിന്നുള്ള വാങ്ങൽ" : "Import Share"}</div>
-                <div className="mt-0.5 tabular-nums font-bold text-amber-700 dark:text-amber-400">
+              <div className="min-w-0 overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 py-1.5">
+                <div className="break-words text-[10px] text-[var(--ink-muted)]">{isMl ? "പുറത്തുനിന്നുള്ള വാങ്ങൽ" : "Import Share"}</div>
+                <div className="mt-0.5 break-words tabular-nums font-bold text-amber-700 dark:text-amber-400">
                   {powerGrid.import_share_pct !== null ? `${powerGrid.import_share_pct}%` : "—"}
                 </div>
               </div>
-              <div className="rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-1.5">
-                <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ജലവൈദ്യുത സംഭരണം" : "Hydro Storage"}</div>
-                <div className="mt-0.5 tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
+              <div className="min-w-0 overflow-hidden rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 py-1.5">
+                <div className="break-words text-[10px] text-[var(--ink-muted)]">{isMl ? "ജലവൈദ്യുത സംഭരണം" : "Hydro Storage"}</div>
+                <div className="mt-0.5 break-words tabular-nums font-bold text-emerald-700 dark:text-emerald-400">
                   {powerGrid.hydro_storage_pct !== null ? `${powerGrid.hydro_storage_pct}%` : "—"}
                 </div>
               </div>
             </div>
             {peak?.evening_md_mw != null && (
               <div className="mt-1.5 rounded-[5px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[10.5px] tabular-nums">
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
                   <span className="text-[var(--ink-muted)]">
                     {isMl ? "ഇന്നലത്തെ ഉയർന്ന ആവശ്യം" : "Yesterday's peak demand"}
                   </span>
@@ -565,7 +565,7 @@ export function CitizenFinancePanel({ lang, asOfDate, powerGrid, section = "all"
                 </summary>
                 <ul className="m-0 mt-1 list-none space-y-1 p-0">
                   {reservoirs.map((r) => (
-                    <li key={r.name} className="grid grid-cols-[minmax(0,7.5rem)_1fr_2.75rem] items-center gap-1.5 tabular-nums">
+                    <li key={r.name} className="grid grid-cols-[minmax(0,5.5rem)_1fr_2.75rem] sm:grid-cols-[minmax(0,7.5rem)_1fr_2.75rem] items-center gap-1.5 tabular-nums">
                       <span className="truncate text-[var(--ink-primary)]">{isMl ? (RESERVOIR_NAMES_ML[r.name] ?? r.name) : r.name}</span>
                       <span className="h-1.5 overflow-hidden rounded-full bg-[var(--border-hairline)]" aria-hidden="true">
                         <span

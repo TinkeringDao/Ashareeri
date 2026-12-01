@@ -675,6 +675,16 @@ export type SelectedEntity =
       lat: number;
     }
   | {
+      kind: "rail-station";
+      id: string;
+      code: string;
+      name: string;
+      nameMl: string;
+      district: string;
+      lon: number;
+      lat: number;
+    }
+  | {
       kind: "train";
       id: string;
       number: string;

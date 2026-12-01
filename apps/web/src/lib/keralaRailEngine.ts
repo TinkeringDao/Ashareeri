@@ -683,6 +683,47 @@ export function buildKeralaStationsGeoJson() {
   };
 }
 
+export function getStationScheduledTrains(stationCode: string): Array<{
+  number: string;
+  name: string;
+  nameMl: string;
+  category: TrainCategory;
+  source: string;
+  destination: string;
+  timeIst: string;
+  minOfDay: number;
+}> {
+  const code = stationCode.toUpperCase();
+  const rows: Array<{
+    number: string;
+    name: string;
+    nameMl: string;
+    category: TrainCategory;
+    source: string;
+    destination: string;
+    timeIst: string;
+    minOfDay: number;
+  }> = [];
+  for (const train of KERALA_TRAINS) {
+    const stop = train.stops.find((st) => st.station === code);
+    if (!stop) continue;
+    const mod = ((stop.min % 1440) + 1440) % 1440;
+    const hh = Math.floor(mod / 60);
+    const mm = mod % 60;
+    rows.push({
+      number: train.number,
+      name: train.name,
+      nameMl: train.nameMl,
+      category: train.category,
+      source: train.source,
+      destination: train.destination,
+      timeIst: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} IST`,
+      minOfDay: mod,
+    });
+  }
+  return rows.sort((a, b) => a.minOfDay - b.minOfDay);
+}
+
 function interpolateAlongRailTrack(
   sA: RailStation,
   sB: RailStation,

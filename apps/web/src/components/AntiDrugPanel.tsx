@@ -135,20 +135,20 @@ export function AntiDrugPanel({
           </a>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 pt-1 border-t border-[var(--border-hairline)]">
+        <div className="grid grid-cols-1 gap-1.5 pt-1 border-t border-[var(--border-hairline)] sm:grid-cols-2">
           {ANTI_DRUG_HELPLINES.map((h) => (
             <a
               key={h.id}
               href={h.actionUrl}
               target={h.kind === "phone" ? undefined : "_blank"}
               rel={h.kind === "phone" ? undefined : "noopener noreferrer"}
-              className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-1.5 text-[11px] no-underline hover:border-[var(--accent-primary)]"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11px] no-underline hover:border-[var(--accent-primary)]"
             >
-              <span className="truncate font-semibold text-[var(--ink-primary)]">
+              <span className="min-w-0 truncate font-semibold text-[var(--ink-primary)]">
                 {isMl ? h.nameMl.split("(")[0] : h.nameEn.split("(")[0]}
               </span>
               <span className="inline-flex shrink-0 items-center gap-0.5 font-mono font-bold text-[var(--accent-primary)]">
-                <PhoneCall className="h-3 w-3" />
+                <PhoneCall className="h-3 w-3 shrink-0" />
                 {h.number}
               </span>
             </a>
@@ -254,10 +254,10 @@ export function AntiDrugPanel({
           {HC_NDPS_ACCOUNTABILITY.map((item) => (
             <div
               key={item.id}
-              className="rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5"
+              className="overflow-hidden rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
+              <div className="flex flex-wrap items-start justify-between gap-1.5">
+                <span className="min-w-0 break-words text-[12px] font-semibold text-[var(--ink-primary)]">
                   {isMl ? item.titleMl : item.titleEn}
                 </span>
                 <span className="shrink-0 rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--accent-primary)]">
@@ -274,14 +274,14 @@ export function AntiDrugPanel({
         {/* 1-Click Citizen / PTA / Journalist RTI Generator */}
         <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/70 p-3 space-y-2">
           <div className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
-            <FileText className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-            <span>
+            <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            <span className="min-w-0 break-words">
               {isMl
                 ? `1-ക്ലിക്ക് RTI അപേക്ഷ (${formatDistrictMl(activeDistrict)})`
                 : `1-Click Accountability RTI Draft (${activeDistrict})`}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-1">
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
             {(["fsl", "school", "ndps_court"] as const).map((k) => {
               const d = buildAntiDrugRtiDraft(k, activeDistrict, lang);
               const active = selectedRti === k;
@@ -348,9 +348,9 @@ export function AntiDrugPanel({
         <div className="space-y-2">
           {ENFORCEMENT_CONTEXT_BARS.map((bar) => (
             <div key={bar.labelEn} className="space-y-1">
-              <div className="flex items-baseline justify-between gap-2 text-[11.5px]">
-                <span className="font-semibold text-[var(--ink-primary)]">{isMl ? bar.labelMl : bar.labelEn}</span>
-                <span className="shrink-0 tabular-nums font-bold text-[var(--ink-primary)]">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11.5px]">
+                <span className="min-w-0 break-words font-semibold text-[var(--ink-primary)]">{isMl ? bar.labelMl : bar.labelEn}</span>
+                <span className="min-w-0 break-words tabular-nums font-bold text-[var(--ink-primary)]">
                   {isMl ? bar.valueTextMl : bar.valueText}
                 </span>
               </div>
