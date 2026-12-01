@@ -53,6 +53,7 @@ export const COPY: Record<
     layerNames: {
       "rain-radar": "Live District Weather & Sky",
       "live-flights": "Live Flights Over Kerala",
+      "live-trains": "Kerala Rail Tracks & Trains (IST)",
       airports: "Kerala Airports & INS Garuda (5)",
       maritime: "Ports, Water Metro & Jetties (31)",
       seamarks: "Nautical Marks & Lighthouses (13)",
@@ -76,6 +77,7 @@ export const COPY: Record<
     layerHelp: {
       "rain-radar": "Live 14-district temperature, cloud cover & airport METAR observations.",
       "live-flights": "Real-time aircraft altitude, speed & heading (ADS-B).",
+      "live-trains": "OSM broad-gauge Kerala rail network, 34 major stations & IST timetable-animated trains.",
       airports: "TRV, COK (CIAL), CCJ, CNN airports & INS Garuda Kochi.",
       maritime: "Vizhinjam, Cochin, Kollam, Beypore, Water Metro & jetties.",
       seamarks: "13 DGLL lighthouses, shipping lane & OpenSeaMap buoys.",
@@ -122,6 +124,7 @@ export const COPY: Record<
     layerNames: {
       "rain-radar": "തത്സമയ ജില്ലാ കാലാവസ്ഥ",
       "live-flights": "തത്സമയ വിമാനങ്ങൾ (ADS-B)",
+      "live-trains": "കേരള റെയിൽ പാതകളും ട്രെയിനുകളും",
       airports: "കേരള വിമാനത്താവളങ്ങൾ (5)",
       maritime: "തുറമുഖങ്ങൾ & വാട്ടർ മെട്രോ (31)",
       seamarks: "കടൽ അടയാളങ്ങൾ & ലൈറ്റ്ഹൗസ് (13)",
@@ -145,6 +148,7 @@ export const COPY: Record<
     layerHelp: {
       "rain-radar": "14 ജില്ലകളിലെ തത്സമയ മേഘാവരണവും ആനിമേറ്റഡ് മഴ റഡാറും.",
       "live-flights": "കേരള ആകാശത്തെ വിമാനങ്ങളുടെ തത്സമയ ഉയരവും വേഗവും.",
+      "live-trains": "കേരളത്തിലെ റെയിൽ പാതകളും 34 പ്രധാന സ്റ്റേഷനുകളും IST ടൈംടേബിൾ ട്രെയിനുകളും.",
       airports: "തിരുവനന്തപുരം, കൊച്ചി, കോഴിക്കോട്, കണ്ണൂർ & INS ഗരുഡ.",
       maritime: "വിഴിഞ്ഞം, കൊച്ചി, കൊല്ലം, ബേപ്പൂർ, വാട്ടർ മെട്രോ & ജെട്ടികൾ.",
       seamarks: "13 DGLL ലൈറ്റ്ഹൗസുകൾ, കപ്പൽപ്പാത & ഓപ്പൺസീമാപ്പ്.",

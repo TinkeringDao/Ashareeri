@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sun,
+  TrainFront,
   Trees,
   Trophy,
   Waves,
@@ -639,7 +640,7 @@ export function CivicInspector({
     const ac = new AbortController();
 
     // Skip single-model ground telemetry on district consensus weather nodes & airborne ADS-B aircraft
-    if (entity.kind === "weather" || entity.kind === "aircraft") {
+    if (entity.kind === "weather" || entity.kind === "aircraft" || entity.kind === "train") {
       setTelemetry(null);
     } else {
       fetch(`/api/telemetry?lat=${entity.lat.toFixed(4)}&lon=${entity.lon.toFixed(4)}`, { signal: ac.signal })
@@ -799,6 +800,10 @@ export function CivicInspector({
           ? isMl
             ? `വിമാനം ${entity.callsign}`
             : `Flight ${entity.callsign}`
+          : entity.kind === "train"
+            ? isMl
+              ? `${entity.number} ${entity.nameMl}`
+              : `${entity.number} ${entity.name}`
           : entity.kind === "pwd-road"
             ? entity.roadName
             : entity.kind === "ai-camera" || entity.kind === "landslide"
@@ -836,6 +841,10 @@ export function CivicInspector({
           ? isMl
             ? `തത്സമയ ADS-B വിമാനം (${entity.aircraftType || entity.source})`
             : `Live ADS-B Aircraft (${entity.aircraftType || entity.source})`
+          : entity.kind === "train"
+            ? isMl
+              ? `${entity.category} · IST ടൈംടേബിൾ സ്ഥാനം`
+              : `${entity.category} · Scheduled Position (IST)`
           : entity.kind === "airport"
             ? isMl
               ? `${hasValidIata ? entity.iata : entity.icao || "ICAO"} · ${hasValidIata ? "വിമാനത്താവളം" : "നാവിക വ്യോമകേന്ദ്രം"}`
@@ -911,6 +920,8 @@ export function CivicInspector({
         ? "https://entebhoomi.kerala.gov.in/"
         : entity.kind === "aircraft"
           ? `https://globe.adsbexchange.com/?icao=${encodeURIComponent(entity.hex.toLowerCase())}`
+          : entity.kind === "train"
+            ? "https://enquiry.indianrail.gov.in/mntes/"
           : entity.kind === "place"
             ? `https://www.openstreetmap.org/?mlat=${entity.lat.toFixed(5)}&mlon=${entity.lon.toFixed(5)}#map=17/${entity.lat.toFixed(5)}/${entity.lon.toFixed(5)}`
             : entity.kind === "pwd-road"
@@ -942,6 +953,7 @@ export function CivicInspector({
               ))}
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "train" && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime" &&
               (entity.subKind === "lighthouse" ? (
@@ -1106,8 +1118,113 @@ export function CivicInspector({
       {/* Scrollable Editorial Body */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain divide-y divide-[var(--border-hairline)]">
         {/* 0. ZERO-STORAGE ATTRIBUTED POI PHOTO OR AERIAL CONTEXT (Wikimedia / Panoramax / z17 Satellite) */}
-        {entity.kind !== "weather" && entity.kind !== "aircraft" && (
+        {entity.kind !== "weather" && entity.kind !== "aircraft" && entity.kind !== "train" && (
           <PoiPhotoBanner entity={entity} title={title} isMl={isMl} />
+        )}
+
+        {entity.kind === "train" && (
+          <section className="px-4 py-3.5 space-y-3 bg-[var(--bg-elevated)]/40">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 rounded-[5px] bg-amber-600/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                <TrainFront className="h-3.5 w-3.5" />
+                <span>{entity.category}</span>
+              </span>
+              <span className="text-[11px] font-mono text-[var(--ink-muted)]">
+                {isMl ? "IST ടൈംടേബിൾ · സതേൺ റെയിൽവേ" : "Scheduled (IST) · Southern Railway"}
+              </span>
+            </div>
+
+            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2 text-[12px]">
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                    {isMl ? "പുറപ്പെടൽ" : "Origin"}
+                  </div>
+                  <div className="font-semibold text-[var(--ink-primary)]">{entity.source}</div>
+                </div>
+                <div>
+                  <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
+                    {isMl ? "ലക്ഷ്യസ്ഥാനം" : "Destination"}
+                  </div>
+                  <div className="font-semibold text-[var(--ink-primary)]">{entity.destination}</div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1">
+                <div className="flex items-center justify-between text-[11.5px]">
+                  <span className="text-[var(--ink-secondary)]">
+                    {entity.prevStationName} ({entity.prevStation}) →{" "}
+                    <strong className="text-[var(--ink-primary)]">
+                      {entity.nextStationName} ({entity.nextStation})
+                    </strong>
+                  </span>
+                  <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.nextEtaIst}</span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
+                  <div
+                    className="h-full rounded-full bg-amber-600 transition-all"
+                    style={{ width: `${Math.max(4, Math.min(100, entity.segmentPct))}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-1.5">
+              <div className="text-[11.5px] font-bold text-[var(--ink-primary)]">
+                {isMl ? `കേരളത്തിലെ സ്റ്റോപ്പുകൾ (${entity.stops.length})` : `Kerala Corridor Stops (${entity.stops.length})`}
+              </div>
+              <div className="max-h-[210px] overflow-y-auto divide-y divide-[var(--border-hairline)]">
+                {entity.stops.map((st) => (
+                  <div
+                    key={`${st.code}-${st.timeIst}`}
+                    className={`flex items-center justify-between gap-2 py-1.5 text-[11.5px] ${
+                      st.passed ? "opacity-55" : "font-semibold"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`inline-block h-2 w-2 shrink-0 rounded-full ${
+                          st.code === entity.nextStation
+                            ? "bg-amber-600"
+                            : st.passed
+                              ? "bg-[var(--ink-muted)]"
+                              : "bg-[var(--accent-primary)]"
+                        }`}
+                      />
+                      <span className="truncate text-[var(--ink-primary)]">
+                        {isMl ? st.nameMl : st.name}{" "}
+                        <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">({st.code})</span>
+                      </span>
+                    </div>
+                    <span className="tabular-nums shrink-0 font-mono text-[11px] text-[var(--ink-secondary)]">
+                      {st.timeIst}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <a
+                href="https://enquiry.indianrail.gov.in/mntes/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-[6px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-semibold text-[var(--btn-primary-fg)] no-underline hover:opacity-95"
+              >
+                <span>{isMl ? "തത്സമയ വൈകൽ പരിശോധിക്കുക (NTES)" : "Verify Live Delay on Official NTES"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+              <a
+                href="https://railmadad.indianrailways.gov.in/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+              >
+                <span>{isMl ? "റെയിൽമദദ് 139" : "RailMadad 139"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              </a>
+            </div>
+          </section>
         )}
 
         {/* 1. PLAIN-LANGUAGE EDITORIAL LEAD */}

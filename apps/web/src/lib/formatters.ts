@@ -432,6 +432,7 @@ export function isRtiApplicable(entity: SelectedEntity): boolean {
   return (
     entity.kind !== "weather" &&
     entity.kind !== "aircraft" &&
+    entity.kind !== "train" &&
     entity.kind !== "airport" &&
     entity.kind !== "maritime" &&
     entity.kind !== "ksrtc" &&
@@ -455,6 +456,7 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
   const isCentral =
     entity.kind === "landslide" ||
     entity.kind === "aircraft" ||
+    entity.kind === "train" ||
     entity.kind === "nhai-highway" ||
     (entity.kind === "airport" && (entity.category.includes("AAI") || entity.category.includes("Navy"))) ||
     (entity.kind === "maritime" &&

@@ -22,6 +22,7 @@ import {
   Search,
   Signpost,
   TowerControl,
+  TrainFront,
   Trees,
   X,
 } from "lucide-react";
@@ -84,6 +85,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     items: [
       { id: "rain-radar", swatch: "#0e7490", icon: CloudRain },
       { id: "live-flights", swatch: "#0b5d63", icon: Plane },
+      { id: "live-trains", swatch: "#ea580c", icon: TrainFront },
       { id: "airports", swatch: "#154c8a", icon: TowerControl },
       { id: "maritime", swatch: "#0e7490", icon: Anchor },
       { id: "seamarks", swatch: "#b91c1c", icon: Anchor },
