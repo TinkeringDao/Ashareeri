@@ -269,6 +269,62 @@ export function persistVisibleLayers(
   }
 }
 
+export const THEME_STORAGE_KEY = "ashareeri.theme.v1";
+
+function isThemeMode(v: unknown): v is ThemeMode {
+  return v === "daylight" || v === "tactical";
+}
+
+/** Explicit user choice wins; otherwise follow the OS `prefers-color-scheme`. */
+export function loadInitialTheme(
+  storage?: Pick<Storage, "getItem"> | null,
+  prefersDark?: boolean,
+): ThemeMode {
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
+  try {
+    const saved = target?.getItem(THEME_STORAGE_KEY);
+    if (isThemeMode(saved)) return saved;
+  } catch {
+    // Ignore blocked storage
+  }
+  const dark =
+    prefersDark ??
+    (typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  return dark ? "tactical" : "daylight";
+}
+
+export function hasStoredTheme(storage?: Pick<Storage, "getItem"> | null): boolean {
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
+  try {
+    return isThemeMode(target?.getItem(THEME_STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
+/** Persist an explicit choice; clear it when it matches the OS so we keep following the system. */
+export function persistTheme(
+  theme: ThemeMode,
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
+  prefersDark?: boolean,
+): void {
+  const target = storage !== undefined ? storage : getSafeBrowserStorage("local");
+  if (!target) return;
+  const dark =
+    prefersDark ??
+    (typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  try {
+    if ((theme === "tactical") === dark) target.removeItem(THEME_STORAGE_KEY);
+    else target.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
 type PointFC = {
   features: Array<{ properties: Record<string, unknown>; geometry: { type?: string; coordinates: [number, number] } }>;
 };
@@ -301,7 +357,7 @@ export function App() {
       : null,
   );
 
-  const [theme, setTheme] = useState<ThemeMode>("daylight");
+  const [theme, setTheme] = useState<ThemeMode>(() => loadInitialTheme());
   const [basemap, setBasemap] = useState<BasemapMode>("vector");
   const [globe, setGlobe] = useState(false);
   // Default 3D Terrain ON for desktop GPUs; start in crisp 2D on compact/low-memory mobile WebViews to prevent WebGL context loss
@@ -582,6 +638,17 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
   }, [theme]);
+
+  // Follow live OS theme changes until the user makes an explicit choice
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!hasStoredTheme()) setTheme(e.matches ? "tactical" : "daylight");
+    };
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -1848,6 +1915,7 @@ export function App() {
           onClick={() =>
             setTheme((prev) => {
               const next: ThemeMode = prev === "daylight" ? "tactical" : "daylight";
+              persistTheme(next);
               diagnostics.captureViewChange({ viewToggle: "theme", theme: next, locale: lang });
               return next;
             })
