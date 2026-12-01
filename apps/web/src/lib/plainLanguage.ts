@@ -1130,3 +1130,42 @@ export function summarizeMarineForCitizen(marine: LiveMarineTelemetry, lang: Lan
 
   return { seaVerdict, currentText };
 }
+
+export interface MaritimeLinePopupInfo {
+  badge: string;
+  title: string;
+  description: string;
+  source: string;
+}
+
+export function describeMaritimeLine(
+  layerId: string,
+  lang: Language,
+): MaritimeLinePopupInfo | null {
+  const isMl = lang === "ml";
+  if (layerId === "seamarks-lane") {
+    return {
+      badge: isMl ? "സമുദ്ര കപ്പൽ പാത" : "MARITIME LANE",
+      title: isMl
+        ? "കേരള തീരദേശ അറബിക്കടൽ കപ്പൽ പാത"
+        : "Kerala Coastal & Arabian Sea Shipping Corridor",
+      description: isMl
+        ? "വിഴിഞ്ഞം അന്താരാഷ്ട്ര തുറമുഖം, കൊച്ചി / വല്ലാർപാടം, ബേപ്പൂർ, മംഗളൂരു എന്നിവയെ കിഴക്ക്–പടിഞ്ഞാറ് അന്താരാഷ്ട്ര കപ്പൽ പാതയുമായി ബന്ധിപ്പിക്കുന്ന കേരളത്തിന്റെ 590 കി.മീ തീരദേശ സമുദ്ര പാത."
+        : "Primary coastal shipping corridor along Kerala's 590 km Arabian Sea coastline linking Vizhinjam International Seaport, Cochin Port / Vallarpadam ICTT, Beypore, and Mangalore to the East–West international trunk route.",
+      source: "DGLL / OpenSeaMap",
+    };
+  }
+  if (layerId === "kerala-eez-outline") {
+    return {
+      badge: isMl ? "EEZ നിരീക്ഷണ അതിർത്തി" : "EEZ MONITORING ZONE",
+      title: isMl
+        ? "കേരള തീരദേശ അറബിക്കടൽ EEZ നിരീക്ഷണ മേഖല"
+        : "Kerala Coast & Arabian Sea EEZ Monitoring Zone",
+      description: isMl
+        ? "കേരള തീരക്കടൽ, ലക്ഷദ്വീപ് കടൽ, അറബിക്കടൽ EEZ എന്നിവയിലെ തുറമുഖ കപ്പലുകൾ, മത്സ്യബന്ധന ബോട്ടുകൾ, AIS ഓഫ് ചെയ്ത Sentinel-1 SAR റഡാർ കപ്പലുകൾ എന്നിവ നിരീക്ഷിക്കുന്ന അതിർത്തി (7.2°N–13.0°N, 72.0°E–77.6°E)."
+        : "Live satellite AIS and Sentinel-1 SAR radar monitoring perimeter (7.2°N–13.0°N, 72.0°E–77.6°E) covering Kerala's coastal waters, Lakshadweep Sea, and Arabian Sea EEZ for port visits, offshore vessels, and AIS-off dark vessels.",
+      source: "Global Fishing Watch v3",
+    };
+  }
+  return null;
+}

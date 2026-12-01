@@ -804,6 +804,69 @@ input[type="search"]::-webkit-search-decoration {
   filter: invert(0.92);
 }
 
+/* Clickable Maritime Corridor & EEZ Perimeter MapLibre Popup */
+.ashareeri-sea-popup .maplibregl-popup-content {
+  background: var(--bg-surface-elevated);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 11px 13px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+}
+
+.ashareeri-sea-popup .maplibregl-popup-tip {
+  border-top-color: var(--bg-surface-elevated);
+  border-bottom-color: var(--bg-surface-elevated);
+}
+
+.ashareeri-sea-popup .maplibregl-popup-close-button {
+  color: var(--ink-muted);
+  font-size: 16px;
+  padding: 2px 7px;
+  right: 2px;
+  top: 2px;
+}
+
+.ashareeri-sea-popup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 12px;
+}
+
+.ashareeri-sea-popup-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #0e7490;
+}
+
+[data-theme="tactical"] .ashareeri-sea-popup-badge {
+  color: #38d4de;
+}
+
+.ashareeri-sea-popup-title {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-primary);
+}
+
+.ashareeri-sea-popup-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.ashareeri-sea-popup-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
 /* Subtle tactical reticle overlay — non-blocking, pointer-events: none */
 .tactical-reticle {
   pointer-events: none;

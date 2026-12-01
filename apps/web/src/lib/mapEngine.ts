@@ -19,6 +19,7 @@ import {
   registerWeatherPillSprites,
 } from "./mapIcons";
 import { diagnostics } from "./telemetry";
+import { describeMaritimeLine } from "./plainLanguage";
 import type {
   BasemapMode,
   DistrictMeta,
@@ -161,6 +162,7 @@ export class AshareeriMapEngine {
   private theme: ThemeMode;
   private basemap: BasemapMode;
   private lang: Language;
+  private seaLinePopup: maplibregl.Popup | null = null;
   private globe: boolean;
   private terrain: boolean;
   private visibleLayers: Record<LayerId, boolean>;
@@ -2893,12 +2895,18 @@ export class AshareeriMapEngine {
       "nhai-highways-line",
       "kiifb-corridors-line",
       "pwd-roads-line",
+      "seamarks-lane",
+      "kerala-eez-outline",
       "taluks-fill",
       "lsgi-fill",
       "nilaavu-fill",
     ];
 
     this.map.on("click", (ev) => {
+      if (this.seaLinePopup) {
+        this.seaLinePopup.remove();
+        this.seaLinePopup = null;
+      }
       const present = interactiveIds.filter((id) => Boolean(this.map.getLayer(id)));
       const pad = 7;
       const hits = this.map
@@ -2992,6 +3000,9 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
+      } else if (top.layer.id === "seamarks-lane" || top.layer.id === "kerala-eez-outline") {
+        this.openSeaLinePopup(top.layer.id, lon, lat);
+        return;
       } else if (top.layer.id === "maritime-activity-dot") {
         const dur = Number(p.duration_hours);
         const dist = Number(p.distance_km);
@@ -3642,8 +3653,54 @@ export class AshareeriMapEngine {
     });
   }
 
+  private openSeaLinePopup(layerId: string, lon: number, lat: number) {
+    const info = describeMaritimeLine(layerId, this.lang);
+    if (!info) return;
+    if (this.seaLinePopup) {
+      this.seaLinePopup.remove();
+      this.seaLinePopup = null;
+    }
+
+    const wrap = document.createElement("div");
+    wrap.className = "ashareeri-sea-popup-body";
+
+    const badge = document.createElement("div");
+    badge.className = "ashareeri-sea-popup-badge";
+    badge.textContent = info.badge;
+    wrap.appendChild(badge);
+
+    const title = document.createElement("div");
+    title.className = "ashareeri-sea-popup-title";
+    title.textContent = info.title;
+    wrap.appendChild(title);
+
+    const desc = document.createElement("p");
+    desc.className = "ashareeri-sea-popup-desc";
+    desc.textContent = info.description;
+    wrap.appendChild(desc);
+
+    const meta = document.createElement("div");
+    meta.className = "ashareeri-sea-popup-meta";
+    meta.textContent = `${info.source} · ${lat.toFixed(3)}°N, ${lon.toFixed(3)}°E`;
+    wrap.appendChild(meta);
+
+    this.seaLinePopup = new maplibregl.Popup({
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: "300px",
+      className: "ashareeri-sea-popup",
+    })
+      .setLngLat([lon, lat])
+      .setDOMContent(wrap)
+      .addTo(this.map);
+  }
+
   public destroy() {
     this.destroyed = true;
+    if (this.seaLinePopup) {
+      this.seaLinePopup.remove();
+      this.seaLinePopup = null;
+    }
     if (this.pointerRaf !== null) {
       cancelAnimationFrame(this.pointerRaf);
       this.pointerRaf = null;
