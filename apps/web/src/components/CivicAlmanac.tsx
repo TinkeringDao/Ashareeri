@@ -14,6 +14,7 @@ import {
   Leaf,
   Megaphone,
   Scale,
+  ShieldAlert,
   Trees,
   UserCheck,
   X,
@@ -21,6 +22,7 @@ import {
 import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, CivicSlabsPayload, Language, SearchHit, StateSummary } from "../lib/types";
+import { AntiDrugPanel } from "./AntiDrugPanel";
 import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
 import { CivicSlabTabPanel } from "./CivicSlabsDrawer";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
@@ -97,13 +99,14 @@ interface CivicAlmanacProps {
   festivals: SearchHit[];
   dams: SearchHit[];
   cursor: { lat: number; lon: number; zoom: number };
+  defaultDistrict?: string;
   issueTelemetry?: string;
   initialTab?: TabId | "welfare";
   onClose: () => void;
   onJumpTo: (hit: SearchHit) => void;
 }
 
-export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report" | "pravasi";
+export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report" | "pravasi" | "antidrug";
 
 const REPO_URL = "https://github.com/TinkeringDao/Ashareeri";
 
@@ -116,6 +119,7 @@ export function CivicAlmanac({
   festivals,
   dams,
   cursor,
+  defaultDistrict = "Ernakulam",
   issueTelemetry = "",
   initialTab,
   onClose,
@@ -162,9 +166,9 @@ export function CivicAlmanac({
 
   const tabs: Array<{ id: TabId; labelEn: string; labelMl: string; icon: typeof Megaphone }> = [
     { id: "report", labelEn: "Report & RTI", labelMl: "പരാതി & RTI", icon: Megaphone },
-    { id: "stats", labelEn: "Welfare & Health", labelMl: "ക്ഷേമം & ആരോഗ്യം", icon: Scale },
+    { id: "antidrug", labelEn: "Anti-Drug", labelMl: "ലഹരി വിരുദ്ധം", icon: ShieldAlert },
+    { id: "stats", labelEn: "Welfare", labelMl: "ക്ഷേമം", icon: Scale },
     { id: "pravasi", labelEn: "Pravasi", labelMl: "പ്രവാസികൾ", icon: Globe2 },
-    { id: "changes", labelEn: "Changes", labelMl: "മാറ്റങ്ങൾ", icon: History },
   ];
 
   const totalBudgetCr = budget?.total_net_expenditure_cr ?? 227567;
@@ -1452,6 +1456,16 @@ export function CivicAlmanac({
           <div className="p-4">
             <CivicSlabTabPanel data={civicSlabs} lang={lang} tab="migration" />
           </div>
+        )}
+
+        {tab === "antidrug" && (
+          <AntiDrugPanel
+            lang={lang}
+            cursor={cursor}
+            defaultDistrict={defaultDistrict}
+            onJumpTo={onJumpTo}
+            onClose={onClose}
+          />
         )}
       </div>
     </aside>
