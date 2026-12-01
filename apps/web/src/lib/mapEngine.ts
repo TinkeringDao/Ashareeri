@@ -540,6 +540,31 @@ export class AshareeriMapEngine {
       ["get", "name_en"],
       ["get", "name"],
     ];
+    // Prevent duplicate city labels where Ashareeri already renders bilingual Kerala district sprites
+    const keralaDistrictNames = [
+      "Kasaragod",
+      "Kannur",
+      "Wayanad",
+      "Kozhikode",
+      "Malappuram",
+      "Palakkad",
+      "Thrissur",
+      "Ernakulam",
+      "Idukki",
+      "Kottayam",
+      "Alappuzha",
+      "Pathanamthitta",
+      "Kollam",
+      "Thiruvananthapuram",
+    ];
+    const notKeralaDistrictFilter: maplibregl.ExpressionSpecification = [
+      "!",
+      [
+        "in",
+        ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"], ""],
+        ["literal", keralaDistrictNames],
+      ],
+    ];
     for (const layer of style.layers) {
       const sourceLayer = "source-layer" in layer ? (layer["source-layer"] as string | undefined) : undefined;
       try {
@@ -552,6 +577,12 @@ export class AshareeriMapEngine {
           "text-field" in layer.layout
         ) {
           this.map.setLayoutProperty(layer.id, "text-field", cleanPlaceExpr);
+          const existingFilter = this.map.getFilter(layer.id);
+          if (existingFilter && Array.isArray(existingFilter)) {
+            this.map.setFilter(layer.id, ["all", existingFilter as maplibregl.ExpressionSpecification, notKeralaDistrictFilter]);
+          } else {
+            this.map.setFilter(layer.id, notKeralaDistrictFilter);
+          }
         }
       } catch {
         // ignore style transition races
