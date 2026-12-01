@@ -2991,11 +2991,17 @@ export function App() {
         </div>
       )}
 
-      {/* Mobile (<900px) Vertical Kerala Geographic Scale Stack — flush bottom-left (left-2 bottom-2.5) directly below the Left Rail */}
-      {!hasRightDrawer && !selected && !layersOpen && !geoFactsDismissed && (
+      {/* Vertical Kerala Geographic Scale & Population Card (bottom-left on mobile & desktop web view; avoids bottom-left MapLibre scale clutter) */}
+      {!geoFactsDismissed && (
         <aside
           aria-label={lang === "ml" ? "കേരള ഭൂമിശാസ്ത്ര അളവുകൾ" : "Kerala Geographic Scale"}
-          className="fixed bottom-2.5 left-2 z-20 w-[114px] min-[900px]:hidden rounded-[11px] border border-[var(--border-subtle)] dark:border-cyan-400/20 bg-white/90 dark:bg-[#07111b]/84 backdrop-blur-md px-2.5 py-2 shadow-md"
+          className={`fixed bottom-2.5 left-2 z-20 w-[120px] min-[900px]:w-[132px] rounded-[11px] border border-[var(--border-subtle)] dark:border-cyan-400/20 bg-white/90 dark:bg-[#07111b]/86 backdrop-blur-md px-2.5 py-2 shadow-md transition-all ${
+            hasRightDrawer || selected || layersOpen ? "max-[899px]:hidden" : ""
+          } ${
+            layersOpen
+              ? "min-[900px]:left-[412px] min-[900px]:bottom-[56px]"
+              : "min-[900px]:left-3 min-[900px]:bottom-3"
+          }`}
         >
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] dark:border-cyan-300/15 pb-1 mb-1.5">
             <span className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-[var(--accent-primary)] dark:text-cyan-300">

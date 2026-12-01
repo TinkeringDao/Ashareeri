@@ -259,7 +259,6 @@ export class AshareeriMapEngine {
 
     this.map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), "bottom-right");
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
-    this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
     const bootStartMs = typeof performance !== "undefined" ? performance.now() : 0;
 
