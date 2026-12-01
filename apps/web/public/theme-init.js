@@ -1,12 +1,16 @@
-// Applies saved / OS theme before first paint to avoid a light flash on reload.
+// Applies saved theme before first paint (defaults to OSINT dark / tactical).
 // Kept in sync with loadInitialTheme() in src/App.tsx (key: ashareeri.theme.v1).
 (function () {
   try {
     var t = null;
     try { t = localStorage.getItem("ashareeri.theme.v1"); } catch (e) {}
     if (t !== "daylight" && t !== "tactical") {
-      t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "tactical" : "daylight";
+      t = "tactical";
     }
-    if (t === "tactical") document.documentElement.dataset.theme = "tactical";
+    if (t === "tactical") {
+      document.documentElement.dataset.theme = "tactical";
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
   } catch (e) {}
 })();
