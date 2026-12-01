@@ -49,11 +49,11 @@ export function CitizenFinanceDrawer({
     <aside
       aria-label={isMl ? "പണവും ബില്ലും — വിലകൾ, വൈദ്യുതി, നിക്ഷേപം, ബജറ്റ്" : "Money & Bills — Prices, KSEB Power, Savings and State Budget"}
       lang={lang}
-      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[440px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-sheet-left lg:animate-sheet-right fixed bottom-2.5 lg:bottom-12 left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex lg:w-[440px] flex-col overflow-hidden rounded-[12px]"
     >
       <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-primary)]">
               <Wallet className="h-3.5 w-3.5" />
               <span>{isMl ? "പരസ്യങ്ങളില്ല · ഔദ്യോഗിക നിരക്കുകൾ മാത്രം" : "Zero Ads · Everyday Prices, Bills & Public Money"}</span>
@@ -95,14 +95,14 @@ export function CitizenFinanceDrawer({
               role="tab"
               aria-selected={active}
               onClick={() => setTab(id)}
-              className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 border-0 border-b-2 px-1 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
                 active
                   ? "border-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--accent-primary)]"
                   : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="truncate">{isMl ? labelMl : labelEn}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="max-w-full truncate">{isMl ? labelMl : labelEn}</span>
             </button>
           );
         })}

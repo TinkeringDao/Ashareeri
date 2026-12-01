@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Shield, ShieldAlert, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
+import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Scale, Shield, ShieldAlert, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import type { MoneyTabId } from "./components/CitizenFinanceDrawer";
@@ -383,7 +383,7 @@ export function App() {
   const [sitrepDistrict, setSitrepDistrict] = useState<string>(() => initialPermalink.district ?? "Idukki");
   const [slabsTab, setSlabsTab] = useState<CivicSlabTab>("policies");
   const [civicSlabs, setCivicSlabs] = useState<CivicSlabsPayload | null>(null);
-  const [almanacInitialTab, setAlmanacInitialTab] = useState<"report" | "antidrug" | "changes" | "welfare" | "pravasi">("report");
+  const [almanacInitialTab, setAlmanacInitialTab] = useState<"report" | "vigilance" | "antidrug" | "changes" | "welfare" | "pravasi">("report");
   const [moneyInitialTab, setMoneyInitialTab] = useState<MoneyTabId>(() =>
     initialPermalink.view === "almanac" ? "budget" : "prices",
   );
@@ -404,6 +404,7 @@ export function App() {
 
   const almanacOpen = rightSheet === "almanac";
   const aboutOpen = rightSheet === "about";
+  const [geoFactsDismissed, setGeoFactsDismissed] = useState(false);
   const narangamittayiOpen = rightSheet === "narangamittayi";
   const sitrepOpen = rightSheet === "sitrep";
   const slabsOpen = rightSheet === "slabs";
@@ -427,7 +428,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "antidrug" | "changes" | "welfare" | "pravasi") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "vigilance" | "antidrug" | "changes" | "welfare" | "pravasi") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -1822,6 +1823,7 @@ export function App() {
         lang={lang}
         theme={theme}
         layersOpen={layersOpen}
+        hideMobileTriggers={hasRightDrawer || Boolean(selected)}
         onSetLayersOpen={handleSetLayersOpen}
         liveStats={liveStats}
         summary={summary}
@@ -1839,7 +1841,7 @@ export function App() {
       {/* Top-Right Ultra-Slim Map Utility Dock (Map/Sat + 3D + Globe + Theme + Lang + Narangamittayi + About) */}
       <nav
         aria-label={lang === "ml" ? "ഭൂപട നിയന്ത്രണങ്ങൾ" : "Map view and language controls"}
-        className="atlas-float animate-dock fixed right-3 top-3 z-30 flex h-[40px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-400px)] lg:max-w-[calc(100vw-428px)] items-center divide-x divide-[var(--border-hairline)] overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-[10px]"
+        className="atlas-float animate-dock fixed right-2 min-[900px]:right-3 top-3 z-30 flex h-[40px] max-w-[calc(100vw-16px)] min-[900px]:max-w-[calc(100vw-400px)] lg:max-w-[calc(100vw-428px)] items-center divide-x divide-[var(--border-hairline)] overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-[10px]"
       >
         {/* Map vs Hybrid Satellite (with crisp street labels) */}
         <button
@@ -2012,7 +2014,7 @@ export function App() {
       {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — Direct 1-Click Discovery (Citizen + GovOps) */}
       <nav
         aria-label={lang === "ml" ? "പ്രധാന വിഭാഗങ്ങൾ (പൊതുജനം · ഭരണം)" : "Primary OSINT workspace rail (Citizen & GovOps)"}
-        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[62px] max-h-[calc(100vh-116px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
+        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[68px] max-h-[calc(100vh-116px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
       >
         <button
           type="button"
@@ -2022,7 +2024,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             financeOpen && moneyInitialTab === "prices"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-teal-500/[0.08] dark:bg-transparent text-teal-900 dark:text-[var(--ink-primary)] hover:bg-teal-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Store className="h-3.5 w-3.5 shrink-0" />
@@ -2037,7 +2039,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             financeOpen && moneyInitialTab === "power"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-emerald-500/[0.08] dark:bg-transparent text-emerald-900 dark:text-[var(--ink-primary)] hover:bg-emerald-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Zap className="h-3.5 w-3.5 shrink-0" />
@@ -2052,7 +2054,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             financeOpen && moneyInitialTab === "savings"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-cyan-500/[0.08] dark:bg-transparent text-cyan-900 dark:text-[var(--ink-primary)] hover:bg-cyan-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Wallet className="h-3.5 w-3.5 shrink-0" />
@@ -2067,7 +2069,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             financeOpen && moneyInitialTab === "budget"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-sky-500/[0.08] dark:bg-transparent text-sky-900 dark:text-[var(--ink-primary)] hover:bg-sky-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <IndianRupee className="h-3.5 w-3.5 shrink-0" />
@@ -2084,7 +2086,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             disasterOpen && safetyInitialTab === "alerts"
               ? "bg-amber-700 text-white"
-              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+              : "bg-amber-500/[0.10] dark:bg-transparent text-amber-900 dark:text-[var(--st-pending-fg)] hover:bg-amber-500/[0.18]"
           }`}
         >
           <Siren className="h-3.5 w-3.5 shrink-0" />
@@ -2099,7 +2101,7 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             disasterOpen && safetyInitialTab === "dams"
               ? "bg-amber-700 text-white"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-amber-500/15"
+              : "bg-sky-500/[0.09] dark:bg-transparent text-sky-900 dark:text-[var(--ink-primary)] hover:bg-sky-500/[0.18]"
           }`}
         >
           <Droplets className="h-3.5 w-3.5 shrink-0" />
@@ -2110,15 +2112,30 @@ export function App() {
           type="button"
           onClick={() => toggleRightSheet("almanac", "report")}
           aria-pressed={almanacOpen && almanacInitialTab === "report"}
-          title={lang === "ml" ? "പരാതി നൽകുക, RTI, ക്ഷേമം, പ്രവാസി സേവനങ്ങൾ" : "Report Broken Issue (8-Tile Router), RTI, Welfare & Pravasi"}
+          title={lang === "ml" ? "പരാതി നൽകുക, RTI" : "Fix & RTI — Civic Complaint Router & RTI"}
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             almanacOpen && almanacInitialTab === "report"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-violet-500/[0.08] dark:bg-transparent text-violet-900 dark:text-[var(--ink-primary)] hover:bg-violet-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Megaphone className="h-3.5 w-3.5 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
+          <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Fix & RTI"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac", "vigilance")}
+          aria-pressed={almanacOpen && almanacInitialTab === "vigilance"}
+          title={lang === "ml" ? "കൈക്കൂലി പരാതി — കേരള വിജിലൻസ് (1064)" : "Report Bribery — Kerala Vigilance (VACB 1064)"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen && almanacInitialTab === "vigilance"
+              ? "bg-amber-700 text-white"
+              : "bg-orange-500/[0.09] dark:bg-transparent text-orange-900 dark:text-[var(--st-pending-fg)] hover:bg-orange-500/[0.18]"
+          }`}
+        >
+          <Scale className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "കൈക്കൂലി" : "Anti-Bribe"}</span>
         </button>
 
         <button
@@ -2126,14 +2143,44 @@ export function App() {
           onClick={() => toggleRightSheet("almanac", "antidrug")}
           aria-pressed={almanacOpen && almanacInitialTab === "antidrug"}
           title={lang === "ml" ? "ലഹരി വിരുദ്ധ സഹായം — യോദ്ധാവ് (9995966666), വിമുക്തി 14 കേന്ദ്രങ്ങൾ, NDPS 64A, ഹൈക്കോടതി RTI" : "Anti-Drug Help & Accountability — Yodhav Tip, 14 Vimukthi Centres, NDPS 64A & HC RTIs"}
-          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             almanacOpen && almanacInitialTab === "antidrug"
-              ? "bg-amber-700 text-white"
-              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
+              ? "bg-rose-700 text-white"
+              : "bg-rose-500/[0.09] dark:bg-transparent text-rose-900 dark:text-[var(--st-pending-fg)] hover:bg-rose-500/[0.18]"
           }`}
         >
           <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
           <span className="max-w-full truncate">{lang === "ml" ? "ലഹരി" : "Anti-Drug"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac", "welfare")}
+          aria-pressed={almanacOpen && almanacInitialTab === "welfare"}
+          title={lang === "ml" ? "സാമൂഹിക ക്ഷേമ പെൻഷനുകൾ & പദ്ധതികൾ" : "Kerala Welfare Schemes & Pensions"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen && almanacInitialTab === "welfare"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-emerald-500/[0.08] dark:bg-transparent text-emerald-900 dark:text-[var(--ink-primary)] hover:bg-emerald-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "ക്ഷേമം" : "Welfare"}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleRightSheet("almanac", "pravasi")}
+          aria-pressed={almanacOpen && almanacInitialTab === "pravasi"}
+          title={lang === "ml" ? "പ്രവാസി & NORKA സേവനങ്ങൾ" : "Pravasi & NORKA Roots Services"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            almanacOpen && almanacInitialTab === "pravasi"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-cyan-500/[0.08] dark:bg-transparent text-cyan-900 dark:text-[var(--ink-primary)] hover:bg-cyan-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Globe className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "പ്രവാസി" : "Pravasi"}</span>
         </button>
 
         <div className="my-0.5 w-full border-t border-[var(--border-hairline)] pt-0.5 text-center text-[7.5px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
@@ -2144,15 +2191,15 @@ export function App() {
           type="button"
           onClick={() => openGovTab("district")}
           aria-pressed={sitrepOpen && govInitialTab === "district"}
-          title={lang === "ml" ? "14 ജില്ലകളുടെ DDC / DDMA അവലോകനം" : "District Brief — 14-District DDC & DDMA SitRep"}
+          title={lang === "ml" ? "14 ജില്ലകളുടെ Civic SitRep അവലോകനം" : "SitRep — 14-District Civic & DDMA SitRep"}
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             sitrepOpen && govInitialTab === "district"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-indigo-500/[0.08] dark:bg-transparent text-indigo-900 dark:text-[var(--ink-primary)] hover:bg-indigo-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Landmark className="h-3.5 w-3.5 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ജില്ല" : "District"}</span>
+          <span className="max-w-full truncate">{lang === "ml" ? "സിറ്റ്‌റെപ്" : "SitRep"}</span>
         </button>
 
         <button
@@ -2163,172 +2210,221 @@ export function App() {
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
             sitrepOpen && govInitialTab === "orders"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-slate-500/[0.08] dark:bg-transparent text-slate-800 dark:text-[var(--ink-primary)] hover:bg-slate-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <FileText className="h-3.5 w-3.5 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "G.O.s"}</span>
+          <span className="max-w-full truncate">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => openGovTab("police")}
-          aria-pressed={sitrepOpen && (govInitialTab === "police" || govInitialTab === "vigilance")}
-          title={lang === "ml" ? "കേരള പോലീസ് (SCRB), വിജിലൻസ് (VACB) & സി.എ.ജി ഓഡിറ്റ്" : "Police (SCRB), Vigilance (VACB) & CAG Audit"}
+          aria-pressed={sitrepOpen && govInitialTab === "police"}
+          title={lang === "ml" ? "കേരള പോലീസ് (SCRB) & കുറ്റകൃത്യ വിവരങ്ങൾ" : "Kerala Police (SCRB) & Enforcement"}
           className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            sitrepOpen && (govInitialTab === "police" || govInitialTab === "vigilance")
+            sitrepOpen && govInitialTab === "police"
               ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
+              : "bg-blue-500/[0.08] dark:bg-transparent text-blue-900 dark:text-[var(--ink-primary)] hover:bg-blue-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
           }`}
         >
           <Shield className="h-3.5 w-3.5 shrink-0" />
           <span className="max-w-full truncate">{lang === "ml" ? "പോലീസ്" : "Police"}</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => openGovTab("vigilance")}
+          aria-pressed={sitrepOpen && govInitialTab === "vigilance"}
+          title={lang === "ml" ? "സിറ്റിസൺ ഓഡിറ്റ് — CAG & വിജിലൻസ് ഓഡിറ്റ്" : "Citizen Audit — CAG & Public Accountability"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            sitrepOpen && govInitialTab === "vigilance"
+              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
+              : "bg-teal-500/[0.08] dark:bg-transparent text-teal-900 dark:text-[var(--ink-primary)] hover:bg-teal-500/[0.16] dark:hover:bg-[var(--bg-hover)]"
+          }`}
+        >
+          <Scale className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "വിജിലൻസ്" : "Vigilance"}</span>
+        </button>
       </nav>
 
-      {/* Mobile (< lg) Google Maps-Style Horizontal Scrollable Discovery Chips under Search */}
-      {!layersOpen && !hasRightDrawer && (
-        <div
-          role="navigation"
-          aria-label={lang === "ml" ? "ദ്രുത വിഭാഗങ്ങൾ" : "Quick civic discovery chips"}
-          className="fixed inset-x-3 top-[104px] z-20 flex items-center gap-1.5 overflow-x-auto pb-1 lg:hidden"
-        >
+      {/* Mobile Portrait (< lg) Single Unified Left-Edge Translucent OSINT Rail over the open Arabian Sea */}
+      {/* Compact content-fit height & translucent glass — zero empty tail, never blocks map */}
+      <nav
+        aria-label={lang === "ml" ? "അശരീരി പ്രധാന മെനു" : "Ashareeri civic and OSINT menu"}
+        className={`fixed left-2 ${!hasRightDrawer && !selected && !layersOpen && !geoFactsDismissed ? "bottom-[164px] max-h-[calc(100dvh-268px)]" : "bottom-2.5 max-h-[calc(100dvh-112px)]"} z-50 flex w-[50px] flex-col items-center gap-0.5 overflow-y-auto overscroll-contain rounded-[13px] border border-black/10 dark:border-white/15 bg-white/55 dark:bg-slate-950/45 backdrop-blur-md p-1 shadow-sm lg:hidden`}
+      >
           <button
             type="button"
-            onClick={() => toggleRightSheet("almanac", "report")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+            onClick={() => toggleRightSheet("finance")}
+            aria-pressed={financeOpen}
+            title={lang === "ml" ? "ധനകാര്യം — സ്വർണവില, KSEB, ബജറ്റ്" : "Finance — Prices, KSEB Power, Savings & Budget"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7.5px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              financeOpen
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-teal-500/[0.10] dark:bg-white/[0.04] text-teal-950 dark:text-slate-100"
+            }`}
           >
-            <Megaphone className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "പരാതി നൽകുക" : "Report Broken"}</span>
+            <Wallet className={`h-[18px] w-[18px] shrink-0 ${financeOpen ? "text-current" : "text-teal-700 dark:text-teal-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "ധനകാര്യം" : "Finance"}</span>
           </button>
+
           <button
             type="button"
-            onClick={() => toggleRightSheet("almanac", "antidrug")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--st-pending-fg)] cursor-pointer active:scale-[0.97]"
+            onClick={toggleDisasterMode}
+            aria-pressed={disasterOpen}
+            title={lang === "ml" ? "സുരക്ഷ — മഴ മുന്നറിയിപ്പ് & 38 അണക്കെട്ടുകൾ" : "Safety — Weather Alerts, 38 Dams & Triage"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7.5px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              disasterOpen
+                ? "bg-amber-700 text-white shadow-sm"
+                : "bg-amber-500/[0.11] dark:bg-white/[0.04] text-amber-950 dark:text-amber-300"
+            }`}
           >
-            <ShieldAlert className="h-3 w-3 text-amber-600" />
-            <span>{lang === "ml" ? "ലഹരി വിരുദ്ധം" : "Anti-Drug Help"}</span>
+            <Siren className={`h-[18px] w-[18px] shrink-0 ${disasterOpen ? "text-current" : "text-amber-700 dark:text-amber-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => openGovTab("police")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <Shield className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "പോലീസ് & ഓഡിറ്റ്" : "Police & Audit"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openMoneyTab("prices")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <Store className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "സ്വർണം & വിലകൾ" : "Gold & Prices"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openMoneyTab("power")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <Zap className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "KSEB വൈദ്യുതി" : "KSEB Power"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openSafetyTab("dams")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <Droplets className="h-3 w-3 text-amber-600" />
-            <span>{lang === "ml" ? "അണക്കെട്ടുകൾ" : "Dams"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openMoneyTab("budget")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <IndianRupee className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "സംസ്ഥാന ബജറ്റ്" : "State Budget"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => openGovTab("orders")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
-          >
-            <FileText className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "ഉത്തരവുകൾ (G.O.)" : "Govt Orders"}</span>
-          </button>
+
+          <div className="my-0.5 w-full border-t border-black/10 dark:border-white/15" />
+
           <button
             type="button"
             onClick={() => openGovTab("district")}
-            className="atlas-float inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-primary)] cursor-pointer active:scale-[0.97]"
+            aria-pressed={sitrepOpen && govInitialTab === "district"}
+            title={lang === "ml" ? "14 ജില്ലാ സിറ്റ്‌റെപ് അവലോകനം" : "14-District Civic SitRep"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7.5px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              sitrepOpen && govInitialTab === "district"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-indigo-500/[0.10] dark:bg-white/[0.04] text-indigo-950 dark:text-slate-100"
+            }`}
           >
-            <Landmark className="h-3 w-3 text-[var(--accent-primary)]" />
-            <span>{lang === "ml" ? "ജില്ലാ റിപ്പോർട്ട്" : "Districts"}</span>
+            <Landmark className={`h-[18px] w-[18px] shrink-0 ${sitrepOpen && govInitialTab === "district" ? "text-current" : "text-indigo-700 dark:text-indigo-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "സിറ്റ്‌റെപ്" : "SitRep"}</span>
           </button>
-        </div>
-      )}
 
-      {/* Mobile & Tablet (< lg) Persistent 4-Pillar Labeled Thumb-Zone Dock */}
-      <nav
-        aria-label={lang === "ml" ? "പ്രധാന പൊതുവിവര വിഭാഗങ്ങൾ" : "Primary civic sections"}
-        className="atlas-float animate-dock fixed inset-x-3 md:inset-x-auto md:left-1/2 md:-translate-x-1/2 md:w-[460px] bottom-3 z-50 grid grid-cols-4 divide-x divide-[var(--border-hairline)] overflow-hidden rounded-[12px] lg:hidden"
-      >
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("finance")}
-          aria-pressed={financeOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            financeOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Wallet className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "പണം & ബിൽ" : "Money"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("police")}
+            aria-pressed={sitrepOpen && govInitialTab === "police"}
+            title={lang === "ml" ? "കേരള പോലീസ് (SCRB)" : "Kerala Police (SCRB)"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7.5px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              sitrepOpen && govInitialTab === "police"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-blue-500/[0.10] dark:bg-white/[0.04] text-blue-950 dark:text-slate-100"
+            }`}
+          >
+            <Shield className={`h-[18px] w-[18px] shrink-0 ${sitrepOpen && govInitialTab === "police" ? "text-current" : "text-blue-700 dark:text-blue-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "പോലീസ്" : "Police"}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={toggleDisasterMode}
-          aria-pressed={disasterOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            disasterOpen
-              ? "bg-amber-700 text-white"
-              : "bg-transparent text-[var(--st-pending-fg)] hover:bg-amber-500/15"
-          }`}
-        >
-          <Siren className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("vigilance")}
+            aria-pressed={sitrepOpen && govInitialTab === "vigilance"}
+            title={lang === "ml" ? "വിജിലൻസ് (VACB) & സിറ്റിസൺ ഓഡിറ്റ്" : "Vigilance (VACB) & Citizen Audit"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              sitrepOpen && govInitialTab === "vigilance"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-sky-500/[0.10] dark:bg-white/[0.04] text-sky-950 dark:text-slate-100"
+            }`}
+          >
+            <Scale className={`h-[18px] w-[18px] shrink-0 ${sitrepOpen && govInitialTab === "vigilance" ? "text-current" : "text-sky-700 dark:text-sky-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "വിജിലൻസ്" : "Vigilance"}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("almanac", "report")}
-          aria-pressed={almanacOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            almanacOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Megaphone className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "പരാതി" : "Report"}</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => openGovTab("orders")}
+            aria-pressed={sitrepOpen && govInitialTab === "orders"}
+            title={lang === "ml" ? "സർക്കാർ ഉത്തരവുകൾ & നിയമങ്ങൾ" : "Government Orders & Passed Bills"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              sitrepOpen && govInitialTab === "orders"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-slate-500/[0.10] dark:bg-white/[0.04] text-slate-900 dark:text-slate-100"
+            }`}
+          >
+            <FileText className={`h-[16px] w-[16px] shrink-0 ${sitrepOpen && govInitialTab === "orders" ? "text-current" : "text-slate-700 dark:text-slate-300"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "ഉത്തരവ്" : "Orders"}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => toggleRightSheet("sitrep")}
-          aria-pressed={sitrepOpen || slabsOpen}
-          className={`flex flex-col items-center justify-center gap-0.5 border-0 px-1 py-2 text-[10.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
-            sitrepOpen || slabsOpen
-              ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-              : "bg-transparent text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Landmark className="h-4 w-4 shrink-0" />
-          <span className="max-w-full truncate">{lang === "ml" ? "ഭരണം · ജില്ല" : "GovOps"}</span>
-        </button>
-      </nav>
+          <div className="my-0.5 w-full border-t border-black/10 dark:border-white/15" />
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "antidrug")}
+            aria-pressed={almanacOpen && almanacInitialTab === "antidrug"}
+            title={lang === "ml" ? "ലഹരി വിരുദ്ധ സഹായം (യോദ്ധാവ് / വിമുക്തി)" : "Anti-Drug Help (Yodhav / Vimukthi)"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              almanacOpen && almanacInitialTab === "antidrug"
+                ? "bg-rose-700 text-white shadow-sm"
+                : "bg-rose-500/[0.10] dark:bg-white/[0.04] text-rose-950 dark:text-amber-300"
+            }`}
+          >
+            <ShieldAlert className={`h-[16px] w-[16px] shrink-0 ${almanacOpen && almanacInitialTab === "antidrug" ? "text-current" : "text-rose-700 dark:text-amber-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "ലഹരി" : "Anti-Drug"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "vigilance")}
+            aria-pressed={almanacOpen && almanacInitialTab === "vigilance"}
+            title={lang === "ml" ? "കൈക്കൂലി വിരുദ്ധ പരാതി (വിജിലൻസ് 1064)" : "Anti-Bribe — Report Bribery (Vigilance 1064)"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              almanacOpen && almanacInitialTab === "vigilance"
+                ? "bg-amber-700 text-white shadow-sm"
+                : "bg-orange-500/[0.10] dark:bg-white/[0.04] text-orange-950 dark:text-slate-100"
+            }`}
+          >
+            <Scale className={`h-[16px] w-[16px] shrink-0 ${almanacOpen && almanacInitialTab === "vigilance" ? "text-current" : "text-orange-700 dark:text-amber-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "കൈക്കൂലി" : "Anti-Bribe"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "report")}
+            aria-pressed={almanacOpen && almanacInitialTab === "report"}
+            title={lang === "ml" ? "റോഡ്, വൈദ്യുതി, വെള്ളം പരാതി & RTI" : "Fix & RTI — Civic Complaint Router"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              almanacOpen && almanacInitialTab === "report"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-violet-500/[0.10] dark:bg-white/[0.04] text-violet-950 dark:text-slate-100"
+            }`}
+          >
+            <Megaphone className={`h-[16px] w-[16px] shrink-0 ${almanacOpen && almanacInitialTab === "report" ? "text-current" : "text-violet-700 dark:text-violet-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "പരാതി" : "Fix & RTI"}</span>
+          </button>
+
+          <div className="my-0.5 w-full border-t border-black/10 dark:border-white/15" />
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "welfare")}
+            aria-pressed={almanacOpen && almanacInitialTab === "welfare"}
+            title={lang === "ml" ? "സാമൂഹിക ക്ഷേമ പെൻഷനുകളും പദ്ധതികളും" : "Welfare Schemes & Pensions"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              almanacOpen && almanacInitialTab === "welfare"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-emerald-500/[0.10] dark:bg-white/[0.04] text-emerald-950 dark:text-slate-100"
+            }`}
+          >
+            <ShieldCheck className={`h-[16px] w-[16px] shrink-0 ${almanacOpen && almanacInitialTab === "welfare" ? "text-current" : "text-emerald-700 dark:text-emerald-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "ക്ഷേമം" : "Welfare"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("almanac", "pravasi")}
+            aria-pressed={almanacOpen && almanacInitialTab === "pravasi"}
+            title={lang === "ml" ? "പ്രവാസി & NORKA സേവനങ്ങൾ" : "Pravasi & NORKA Services"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[8px] border-0 px-0.5 py-1.5 text-[7px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              almanacOpen && almanacInitialTab === "pravasi"
+                ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)] shadow-sm"
+                : "bg-cyan-500/[0.10] dark:bg-white/[0.04] text-cyan-950 dark:text-slate-100"
+            }`}
+          >
+            <Globe className={`h-[16px] w-[16px] shrink-0 ${almanacOpen && almanacInitialTab === "pravasi" ? "text-current" : "text-cyan-700 dark:text-cyan-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "പ്രവാസി" : "Pravasi"}</span>
+          </button>
+        </nav>
 
       {/* About Ashareeri, TinkeringDao Labs & Open Prior-Art Sheet */}
       {aboutOpen && (
@@ -2336,7 +2432,7 @@ export function App() {
           role="dialog"
           aria-label={lang === "ml" ? "അശരീരിയെക്കുറിച്ചും നിർമാതാവിനെക്കുറിച്ചും" : "About Ashareeri & TinkeringDao Labs"}
           lang={lang}
-          className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[416px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+          className="atlas-sheet animate-sheet-left lg:animate-sheet-right fixed left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] bottom-2.5 lg:bottom-12 z-40 min-[900px]:z-30 flex lg:w-[416px] flex-col overflow-hidden rounded-[12px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
             <div>
@@ -2615,7 +2711,7 @@ export function App() {
       {!hasRightDrawer && (
         <div
           aria-label={lang === "ml" ? "തത്സമയ കേരള ജാഗ്രതാ അറിയിപ്പുകൾ" : "Live Kerala civic watch alerts"}
-          className="fixed bottom-[170px] right-3 z-20 hidden w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2 min-[900px]:flex"
+          className="fixed bottom-[170px] right-3 lg:right-[88px] z-20 hidden w-[288px] max-w-[calc(100vw-24px)] flex-col gap-2 min-[900px]:flex"
         >
           {rainfallAlert && !dismissedAlerts.rain && (
             <div
@@ -2852,16 +2948,72 @@ export function App() {
         </div>
       )}
 
-      {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill (hidden on Tactical >=900px where .tactical-hud-bar already integrates these links) */}
+      {/* Mobile (<900px) Vertical Kerala Geographic Scale Stack — flush bottom-left (left-2 bottom-2.5) directly below the Left Rail */}
+      {!hasRightDrawer && !selected && !layersOpen && !geoFactsDismissed && (
+        <aside
+          aria-label={lang === "ml" ? "കേരള ഭൂമിശാസ്ത്ര അളവുകൾ" : "Kerala Geographic Scale"}
+          className="fixed bottom-2.5 left-2 z-20 w-[114px] min-[900px]:hidden rounded-[11px] border border-[var(--border-subtle)] dark:border-cyan-400/20 bg-white/90 dark:bg-[#07111b]/84 backdrop-blur-md px-2.5 py-2 shadow-md"
+        >
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] dark:border-cyan-300/15 pb-1 mb-1.5">
+            <span className="text-[8.5px] font-bold uppercase tracking-[0.12em] text-[var(--accent-primary)] dark:text-cyan-300">
+              {lang === "ml" ? "കേരളം" : "KERALA"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setGeoFactsDismissed(true)}
+              aria-label={lang === "ml" ? "അടയ്ക്കുക" : "Dismiss"}
+              className="inline-flex h-4 w-4 items-center justify-center rounded border-0 bg-transparent text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <div className="flex flex-col gap-1.5 leading-none">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "നീളം" : "N–S"}</span>
+              <span className="text-[11px] font-bold tabular-nums text-[var(--ink-primary)] dark:text-slate-100">~560 km</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "തീരം" : "Coast"}</span>
+              <span className="text-[11px] font-bold tabular-nums text-cyan-700 dark:text-cyan-300">590 km</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "വീതി" : "Width"}</span>
+              <span className="text-[10.5px] font-bold tabular-nums text-emerald-700 dark:text-emerald-300">15–120 km</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "വിസ്തൃതി" : "Area"}</span>
+              <span className="text-[10.5px] font-bold tabular-nums text-amber-700 dark:text-amber-300">38,863 km²</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-1 border-t border-[var(--border-hairline)] dark:border-cyan-300/10 pt-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "നദികൾ" : "Rivers"}</span>
+              <span className="text-[10.5px] font-bold tabular-nums text-[var(--ink-primary)] dark:text-sky-300">44</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-[8.5px] font-medium text-[var(--ink-secondary)] dark:text-slate-400">{lang === "ml" ? "ജനസംഖ്യ" : "Pop."}</span>
+              <span className="text-[10.5px] font-bold tabular-nums text-violet-700 dark:text-violet-300">
+                {lang === "ml" ? "3.58 കോടി" : "3.58 Cr"}
+              </span>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* Bottom Map-Corridor Coordinate, Narangamittayi Goodwill & Legal Whisper Pill (flush bottom-2.5 beside Zoom on mobile; full Whisper Pill on desktop) */}
       <div
-        className={`atlas-float fixed bottom-[70px] lg:bottom-3 left-3 min-[900px]:left-[388px] lg:left-[412px] z-20 ${hasRightDrawer || selected ? "hidden lg:flex" : "flex"} h-[28px] max-w-[calc(100vw-24px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center gap-2 overflow-hidden whitespace-nowrap rounded-[6px] px-2.5 text-[11px] text-[var(--ink-secondary)] ${
-          theme === "tactical" ? "min-[900px]:hidden" : ""
-        }`}
+        className={`fixed bottom-2.5 right-[44px] min-[900px]:right-auto min-[900px]:left-[388px] lg:left-[412px] z-20 ${
+          theme === "tactical"
+            ? hasRightDrawer || selected || layersOpen
+              ? "hidden"
+              : "flex min-[900px]:hidden"
+            : hasRightDrawer || selected || layersOpen
+              ? "hidden lg:flex"
+              : "flex"
+        } h-[30px] min-[900px]:h-[28px] max-w-[calc(100vw-96px)] min-[900px]:max-w-[calc(100vw-452px)] lg:max-w-[calc(100vw-476px)] items-center justify-center min-[900px]:justify-start gap-2 overflow-hidden whitespace-nowrap rounded-[10px] min-[900px]:rounded-[8px] border border-[var(--border-subtle)] dark:border-white/15 bg-white/92 dark:bg-slate-950/70 backdrop-blur-md px-3 min-[900px]:px-2.5 text-[10.5px] min-[900px]:text-[11px] text-[var(--ink-secondary)] shadow-md min-[900px]:atlas-float`}
       >
         <span className="tabular-nums shrink-0 font-medium text-[var(--ink-primary)]">
           {cursor.lat.toFixed(3)}°N {cursor.lon.toFixed(3)}°E
         </span>
-        <span className="tabular-nums shrink-0 text-[var(--ink-muted)]">
+        <span className="hidden min-[900px]:inline tabular-nums shrink-0 text-[var(--ink-muted)]">
           z{cursor.zoom.toFixed(1)}
         </span>
         {summary?.retrieved_at && (
@@ -2869,7 +3021,16 @@ export function App() {
             type="button"
             onClick={() => toggleRightSheet("almanac", "changes")}
             title={lang === "ml" ? "സ്വയം പ്രവർത്തിക്കുന്ന 6-മണിക്കൂർ ഡാറ്റാ പൈപ്പ്‌ലൈൻ നില കാണുക" : "Inspect autonomous 6-hour data pipeline freshness"}
-            className="inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline cursor-pointer"
+            aria-label={
+              pipelineFreshness.stale
+                ? lang === "ml"
+                  ? "പുതുക്കൽ വൈകി"
+                  : "Sync Stale"
+                : lang === "ml"
+                  ? "ഓട്ടോ-സിങ്ക് നില"
+                  : "Auto-Sync status"
+            }
+            className="hidden min-[900px]:inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--ink-primary)] hover:text-[var(--accent-primary)] hover:underline cursor-pointer"
           >
             <span
               className={`h-2 w-2 rounded-full ${pipelineFreshness.stale ? "bg-amber-500" : "bg-emerald-600"}`}
@@ -2889,7 +3050,7 @@ export function App() {
         <button
           type="button"
           onClick={() => toggleRightSheet("narangamittayi")}
-          className="nm-trigger relative inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer"
+          className="nm-trigger relative hidden min-[900px]:inline-flex shrink-0 items-center gap-1.5 border-0 border-l border-[var(--border-hairline)] bg-transparent py-0 pl-2 pr-0 text-[11px] font-semibold text-[var(--accent-earth)] hover:underline cursor-pointer"
         >
           <span className="relative inline-flex items-center justify-center">
             <span className="nm-beacon-ring" aria-hidden="true" />
@@ -2912,7 +3073,7 @@ export function App() {
           href="https://tinkeringdao.dev/impressum/"
           target="_blank"
           rel="noopener noreferrer"
-          className="shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
+          className="hidden min-[900px]:inline shrink-0 border-l border-[var(--border-hairline)] pl-2 text-[var(--ink-muted)] no-underline hover:text-[var(--ink-primary)] hover:underline"
         >
           {lang === "ml" ? "നിയമ വിവരം" : "Impressum"}
         </a>

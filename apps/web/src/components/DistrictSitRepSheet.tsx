@@ -513,20 +513,20 @@ export function DistrictSitRepSheet({
   };
 
   const govTabs: Array<{ id: GovOpsTabId; labelEn: string; labelMl: string; icon: typeof ShieldCheck }> = [
-    { id: "district", labelEn: "District", labelMl: "ജില്ല", icon: ShieldCheck },
-    { id: "orders", labelEn: "G.O.s", labelMl: "ഉത്തരവുകൾ", icon: FileText },
+    { id: "district", labelEn: "SitRep", labelMl: "സിറ്റ്‌റെപ്", icon: ShieldCheck },
     { id: "police", labelEn: "Police", labelMl: "പോലീസ്", icon: Shield },
-    { id: "vigilance", labelEn: "Audit", labelMl: "ഓഡിറ്റ്", icon: Scale },
+    { id: "vigilance", labelEn: "Vigilance", labelMl: "വിജിലൻസ്", icon: Scale },
+    { id: "orders", labelEn: "Orders", labelMl: "ഉത്തരവ്", icon: FileText },
   ];
 
   return (
     <aside
       aria-label={isMl ? `ഭരണകൂടം & ജില്ലാ അവലോകനം — ${districtMl}` : `District & GovOps Brief — ${district}`}
       lang={lang}
-      className="atlas-float animate-dock fixed bottom-[72px] lg:bottom-12 right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex w-[430px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-float animate-sheet-left lg:animate-sheet-right fixed bottom-2.5 lg:bottom-12 left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] z-40 min-[900px]:z-30 flex lg:w-[430px] flex-col overflow-hidden rounded-[12px]"
     >
-      {/* Header with GovOps Badge + 14-District Switcher + Shareable Permalink + Printable A4 SitRep */}
-      <header className="flex flex-col gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
+      {/* Fixed-Height Header (Zero vertical layout shift across SitRep, Police, Vigilance, Orders) */}
+      <header className="shrink-0 flex flex-col gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-4 py-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -534,11 +534,11 @@ export function DistrictSitRepSheet({
                 <ShieldCheck className="h-3 w-3" />
                 <span>{isMl ? "ഭരണം & ജില്ലാ അവലോകനം" : "District & GovOps"}</span>
               </span>
-              <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-                {isMl ? "DDC · DDMA · G.O. · ഓഡിറ്റ്" : "DDC · DDMA · G.O. · Audit"}
+              <span className="truncate text-[11px] font-medium text-[var(--ink-muted)]">
+                {isMl ? "സിറ്റ്‌റെപ് · പോലീസ് · വിജിലൻസ് · ഉത്തരവ്" : "SitRep · Police · Vigilance · Orders"}
               </span>
             </div>
-            <h2 className="mt-1 mb-0 truncate text-[17px] font-semibold tracking-tight text-[var(--ink-primary)]">
+            <h2 className="mt-1 mb-0 truncate text-[16.5px] font-semibold tracking-tight text-[var(--ink-primary)]">
               {govTab === "district"
                 ? isMl
                   ? districtMl
@@ -546,14 +546,14 @@ export function DistrictSitRepSheet({
                 : govTab === "orders"
                   ? isMl
                     ? "സർക്കാർ ഉത്തരവുകൾ & നിയമസഭാ ബില്ലുകൾ"
-                    : "Statutory G.O.s & Passed Bills"
+                    : "Government Orders & Passed Bills"
                   : govTab === "police"
                     ? isMl
                       ? "കേരള പോലീസ് (SCRB) സ്ഥിതിവിവരം"
                       : "Kerala Police (SCRB) Safety"
                     : isMl
-                      ? "വിജിലൻസ് (VACB) & സി.എ.ജി ഓഡിറ്റ്"
-                      : "Vigilance (VACB) & CAG Audit"}
+                      ? "വിജിലൻസ് (VACB) & സിറ്റിസൺ ഓഡിറ്റ്"
+                      : "Vigilance (VACB) & Citizen Audit"}
             </h2>
           </div>
           <button
@@ -566,38 +566,6 @@ export function DistrictSitRepSheet({
           </button>
         </div>
 
-        {govTab === "district" && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <select
-            aria-label={isMl ? "ജില്ല തിരഞ്ഞെടുക്കുക" : "Select Kerala district"}
-            value={district}
-            onChange={(e) => onChangeDistrict(e.target.value)}
-            className="h-[30px] flex-1 min-w-[140px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)]"
-          >
-            {KERALA_DISTRICTS.map((d) => (
-              <option key={d} value={d}>
-                {isMl ? `${formatDistrictMl(d)} (${d})` : d}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={handleCopyPermalink}
-            className="inline-flex h-[30px] items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
-          >
-            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
-            <span>{copiedLink ? (isMl ? "പകർത്തി" : "Copied") : isMl ? "ലിങ്ക്" : "Copy Link"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={handlePrintSitRep}
-            className="inline-flex h-[30px] items-center gap-1 rounded-[6px] border-0 bg-[var(--accent-primary)] px-2.5 text-[11px] font-semibold text-[var(--btn-primary-fg)] hover:opacity-95 cursor-pointer"
-          >
-            <Printer className="h-3.5 w-3.5" />
-            <span>{isMl ? "A4 പ്രിന്റ്" : "A4 SitRep"}</span>
-          </button>
-        </div>
-        )}
         <WhatsAppShareBar
           payload={buildDrawerWhatsAppShare("sitrep", lang, {
             district,
@@ -614,7 +582,7 @@ export function DistrictSitRepSheet({
       <div
         role="tablist"
         aria-label={isMl ? "ഭരണകൂട വിഭാഗങ്ങൾ" : "District & GovOps sections"}
-        className="grid grid-cols-4 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+        className="shrink-0 grid grid-cols-4 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
       >
         {govTabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
           const active = govTab === id;
@@ -625,14 +593,14 @@ export function DistrictSitRepSheet({
               role="tab"
               aria-selected={active}
               onClick={() => setGovTab(id)}
-              className={`flex flex-col items-center gap-0.5 border-0 border-b-2 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`flex min-w-0 flex-col items-center gap-0.5 border-0 border-b-2 px-1 py-2 text-[11px] font-semibold transition-colors cursor-pointer ${
                 active
                   ? "border-[var(--accent-primary)] bg-[var(--bg-surface)] text-[var(--accent-primary)]"
                   : "border-transparent bg-transparent text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
               }`}
             >
-              <Icon className="h-3.5 w-3.5" />
-              <span className="truncate">{isMl ? labelMl : labelEn}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span className="max-w-full truncate">{isMl ? labelMl : labelEn}</span>
             </button>
           );
         })}
@@ -656,17 +624,49 @@ export function DistrictSitRepSheet({
         )}
         {govTab === "district" && (
         <>
+        {/* District Selector + Permalink + A4 SitRep Print (inside SitRep body so top tab bar never shifts) */}
+        <section className="flex flex-wrap items-center gap-1.5 bg-[var(--bg-elevated)]/50 px-4 py-2.5">
+          <select
+            aria-label={isMl ? "ജില്ല തിരഞ്ഞെടുക്കുക" : "Select Kerala district"}
+            value={district}
+            onChange={(e) => onChangeDistrict(e.target.value)}
+            className="h-[30px] flex-1 min-w-[130px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-primary)] outline-none focus:border-[var(--accent-primary)]"
+          >
+            {KERALA_DISTRICTS.map((d) => (
+              <option key={d} value={d}>
+                {isMl ? `${formatDistrictMl(d)} (${d})` : d}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleCopyPermalink}
+            className="inline-flex h-[30px] items-center gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+          >
+            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />}
+            <span>{copiedLink ? (isMl ? "പകർത്തി" : "Copied") : isMl ? "ലിങ്ക്" : "Copy Link"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintSitRep}
+            className="inline-flex h-[30px] items-center gap-1 rounded-[6px] border-0 bg-[var(--accent-primary)] px-2.5 text-[11px] font-semibold text-[var(--btn-primary-fg)] hover:opacity-95 cursor-pointer"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>{isMl ? "A4 പ്രിന്റ്" : "A4 SitRep"}</span>
+          </button>
+        </section>
+
         {/* 1. Operational KPI Strip */}
         <section className="grid grid-cols-2 gap-2 px-4 py-3">
-          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+          <div className="min-w-0 overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-              <Building2 className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              <span>{isMl ? "കിഫ്ബി പദ്ധതികൾ" : "KIIFB Works"}</span>
+              <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <span className="truncate">{isMl ? "കിഫ്ബി പദ്ധതികൾ" : "KIIFB Works"}</span>
             </div>
-            <div className="mt-1 tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+            <div className="mt-1 break-words tabular-nums text-[15px] sm:text-[16px] font-bold text-[var(--ink-primary)]">
               {formatCount(filteredProjects.length)}
             </div>
-            <div className="text-[11px] text-[var(--ink-secondary)]">
+            <div className="break-words text-[11px] text-[var(--ink-secondary)]">
               {metrics.returnedToSpvCount > 0 ? (
                 <span className="font-semibold text-amber-700 dark:text-amber-400">
                   {metrics.returnedToSpvCount} {isMl ? "ഏജൻസിക്ക് മടക്കി" : "Returned to SPV"}
@@ -677,15 +677,15 @@ export function DistrictSitRepSheet({
             </div>
           </div>
 
-          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+          <div className="min-w-0 overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-              <Route className="h-3.5 w-3.5 text-[#b84a27]" />
-              <span>{isMl ? "റോഡ് ഇടനാഴികൾ" : "Road Corridors"}</span>
+              <Route className="h-3.5 w-3.5 shrink-0 text-[#b84a27]" />
+              <span className="truncate">{isMl ? "റോഡ് ഇടനാഴികൾ" : "Road Corridors"}</span>
             </div>
-            <div className="mt-1 tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+            <div className="mt-1 break-words tabular-nums text-[15px] sm:text-[16px] font-bold text-[var(--ink-primary)]">
               {formatCount(filteredCorridors.length)}
             </div>
-            <div className="text-[11px] text-[var(--ink-secondary)]">
+            <div className="break-words text-[11px] text-[var(--ink-secondary)]">
               <span className="tabular-nums font-semibold text-[#b84a27]">
                 {metrics.corridorsOverdueCount} {isMl ? "കാലാവധി കഴിഞ്ഞു" : "past date"}
               </span>
@@ -693,19 +693,19 @@ export function DistrictSitRepSheet({
             </div>
           </div>
 
-          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+          <div className="min-w-0 overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-              <Droplets className="h-3.5 w-3.5 text-[#5b2c7a]" />
-              <span>{isMl ? "ദുരന്ത നിരീക്ഷണം (DDMA)" : "DDMA Hazard Watch"}</span>
+              <Droplets className="h-3.5 w-3.5 shrink-0 text-[#5b2c7a]" />
+              <span className="truncate">{isMl ? "ദുരന്ത നിരീക്ഷണം (DDMA)" : "DDMA Hazard Watch"}</span>
             </div>
-            <div className="mt-1 tabular-nums text-[14px] font-bold text-[var(--ink-primary)]">
+            <div className="mt-1 break-words tabular-nums text-[13px] sm:text-[14px] font-bold text-[var(--ink-primary)]">
               {formatCount(distDams.length)} {isMl ? "അണക്കെട്ട്" : "Dams"} · {formatCount(distLandslides.length)}{" "}
               {isMl ? "ഉരുൾപൊട്ടൽ" : "Slides"}
             </div>
-            <div className="text-[11px] text-[var(--ink-secondary)]">
+            <div className="break-words text-[11px] text-[var(--ink-secondary)]">
               {weather ? (
                 <span className="inline-flex items-center gap-1">
-                  <CloudRain className="h-3 w-3 text-[#0e7490]" />
+                  <CloudRain className="h-3 w-3 shrink-0 text-[#0e7490]" />
                   {weather.tempC !== null ? `${Math.round(weather.tempC)}°C` : "—"} ·{" "}
                   {weather.rainMm > 0 ? `${weather.rainMm.toFixed(1)} mm` : isMl ? "മഴയില്ല" : "Dry"}
                 </span>
@@ -715,16 +715,16 @@ export function DistrictSitRepSheet({
             </div>
           </div>
 
-          <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
+          <div className="min-w-0 overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-ground)]/50 p-2.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-              <Radar className="h-3.5 w-3.5 text-[#0b5d63]" />
-              <span>{isMl ? "ഭരണകൂടം & റോഡ് സുരക്ഷ" : "Civic & Road Safety"}</span>
+              <Radar className="h-3.5 w-3.5 shrink-0 text-[#0b5d63]" />
+              <span className="truncate">{isMl ? "ഭരണകൂടം & റോഡ് സുരക്ഷ" : "Civic & Road Safety"}</span>
             </div>
-            <div className="mt-1 tabular-nums text-[14px] font-bold text-[var(--ink-primary)]">
+            <div className="mt-1 break-words tabular-nums text-[13px] sm:text-[14px] font-bold text-[var(--ink-primary)]">
               {formatCount(distTaluks.length)} {isMl ? "താലൂക്ക്" : "Taluks"} · {formatCount(distLsgis.length)}{" "}
               {isMl ? "തദ്ദേശ സ്ഥാപനം" : "LSGIs"}
             </div>
-            <div className="text-[11px] text-[var(--ink-secondary)]">
+            <div className="break-words text-[11px] text-[var(--ink-secondary)]">
               {formatCount(distCameras.length)} {isMl ? "AI ക്യാമറകൾ" : "Safe Kerala AI Cams"}
             </div>
           </div>
@@ -733,11 +733,11 @@ export function DistrictSitRepSheet({
         {/* 2. LSGD Nilaavu Streetlight Progress Bar */}
         {distMeta && (
           <section className="px-4 py-3">
-            <div className="flex items-center justify-between text-[12px]">
-              <span className="font-semibold text-[var(--ink-primary)]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-[12px]">
+              <span className="min-w-0 font-semibold text-[var(--ink-primary)]">
                 {isMl ? "നിലാവ് തെരുവുവിളക്ക് പുരോഗതി (LSGD)" : "Nilaavu LED Streetlight Rollout (LSGD)"}
               </span>
-              <span className="tabular-nums font-bold text-[var(--accent-primary)]">
+              <span className="shrink-0 tabular-nums font-bold text-[var(--accent-primary)]">
                 {distMeta.nilaavu_pct.toFixed(1)}%
               </span>
             </div>
@@ -750,7 +750,7 @@ export function DistrictSitRepSheet({
                 }}
               />
             </div>
-            <div className="mt-1 flex justify-between text-[11px] text-[var(--ink-muted)] tabular-nums">
+            <div className="mt-1 flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-[11px] text-[var(--ink-muted)] tabular-nums">
               <span>
                 {isMl ? "സ്ഥാപിച്ചത്:" : "Installed:"} {formatCount(distMeta.nilaavu_done)}
               </span>
@@ -763,11 +763,11 @@ export function DistrictSitRepSheet({
 
         {/* 3. Inter-Departmental KIIFB Bottleneck Horizontal Bar Slab */}
         <section className="px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="m-0 text-[12px] font-semibold text-[var(--ink-primary)]">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <h3 className="m-0 min-w-0 text-[12px] font-semibold text-[var(--ink-primary)]">
               {isMl ? "വകുപ്പുതല തടസ്സങ്ങൾ (കിഫ്ബി ഇടനാഴികൾ)" : "Inter-Departmental Bottlenecks (KIIFB Corridors)"}
             </h3>
-            <span className="text-[11px] text-[var(--ink-muted)]">gis.kiifb.org</span>
+            <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">gis.kiifb.org</span>
           </div>
           <div className="mt-2.5 space-y-2">
             {BLOCKER_ORDER.map((bKey) => {
@@ -776,9 +776,9 @@ export function DistrictSitRepSheet({
               const meta = BLOCKER_LABELS[bKey];
               return (
                 <div key={bKey} className="space-y-1">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-[var(--ink-secondary)]">{isMl ? meta.ml : meta.en}</span>
-                    <span className="tabular-nums font-semibold text-[var(--ink-primary)]">{count}</span>
+                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                    <span className="min-w-0 break-words text-[var(--ink-secondary)]">{isMl ? meta.ml : meta.en}</span>
+                    <span className="shrink-0 tabular-nums font-semibold text-[var(--ink-primary)]">{count}</span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
                     <div
@@ -983,7 +983,7 @@ export function DistrictSitRepSheet({
             <strong className="tabular-nums text-[var(--ink-primary)]">1077</strong> · SEOC{" "}
             <strong className="tabular-nums text-[var(--ink-primary)]">1070</strong>
             {" · "}
-            <span className="font-mono text-[11px]">{collectorEmail}</span>
+            <span className="break-all font-mono text-[11px]">{collectorEmail}</span>
           </div>
           <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
             {collectorRow?.portal && (

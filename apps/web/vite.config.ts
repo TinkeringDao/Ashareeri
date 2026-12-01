@@ -948,9 +948,16 @@ function keralaPwdProxyPlugin(): Plugin {
           }
         }
 
-        // Kerala live power demand (Vidyut PRAVAH): reuse the production edge handler as-is.
-        if (url.startsWith("/api/kerala-power-live")) {
-          const edgeRes = await edgeApiOnRequest({ request: new Request(`http://127.0.0.1${url}`) });
+        // Kerala live power demand (Vidyut PRAVAH) & GFW Maritime Activity: reuse the production edge handler as-is.
+        if (url.startsWith("/api/kerala-power-live") || url.startsWith("/api/maritime-activity")) {
+          const edgeRes = await edgeApiOnRequest({
+            request: new Request(`http://127.0.0.1${url}`),
+            env: {
+              GFW_API_TOKEN: process.env.GFW_API_TOKEN,
+              OPENSKY_CLIENT_ID: process.env.OPENSKY_CLIENT_ID,
+              OPENSKY_CLIENT_SECRET: process.env.OPENSKY_CLIENT_SECRET,
+            },
+          });
           res.statusCode = edgeRes.status;
           edgeRes.headers.forEach((v, k) => res.setHeader(k, v));
           res.end(Buffer.from(await edgeRes.arrayBuffer()));

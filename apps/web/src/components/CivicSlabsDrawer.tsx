@@ -11,15 +11,19 @@ interface CivicSlabsDrawerProps {
   onClose: () => void;
 }
 
+function cleanXmlText(raw: string): string {
+  return raw.replace(/<!\[CDATA\[/g, "").replace(/\]\]>/g, "").replace(/\s{2,}/g, " ").trim();
+}
+
 function LaymanBarCard({ bar, isMl }: { bar: CivicBarMetric; isMl: boolean }) {
   const clampedPct = Math.min(100, Math.max(4, bar.pct));
   return (
-    <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="text-[12px] font-semibold text-[var(--ink-primary)]">
+    <div className="overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <div className="min-w-0 break-words text-[12px] font-semibold text-[var(--ink-primary)]">
           {isMl ? bar.label_ml : bar.label_en}
         </div>
-        <div className="shrink-0 tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
+        <div className="min-w-0 break-words tabular-nums text-[12px] font-bold text-[var(--ink-primary)]">
           {isMl && bar.value_text_ml ? bar.value_text_ml : bar.value_text}
         </div>
       </div>
@@ -29,7 +33,7 @@ function LaymanBarCard({ bar, isMl }: { bar: CivicBarMetric; isMl: boolean }) {
           style={{ width: `${clampedPct}%`, backgroundColor: bar.color }}
         />
       </div>
-      <div className="mt-1.5 text-[12px] text-[var(--ink-secondary)]">
+      <div className="mt-1.5 break-words text-[12px] text-[var(--ink-secondary)]">
         {isMl ? bar.benchmark_ml : bar.benchmark_en}
       </div>
     </div>
@@ -68,21 +72,21 @@ export function CivicSlabTabPanel({
             {data.statutory_orders.map((ord) => (
               <article
                 key={ord.id}
-                className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
+                className="overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                  <span className="rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono font-semibold text-[var(--accent-primary)]">
-                    {ord.citation}
+                  <span className="max-w-full break-words rounded bg-[var(--accent-primary-soft)] px-1.5 py-0.5 font-mono font-semibold text-[var(--accent-primary)]">
+                    {cleanXmlText(ord.citation)}
                   </span>
                   <span className="tabular-nums text-[var(--ink-muted)]">
                     {ord.date} · {ord.dept}
                   </span>
                 </div>
-                <h3 className="mt-1.5 mb-1 text-[13px] font-semibold text-[var(--ink-primary)]">
-                  {isMl ? ord.title_ml : ord.title_en}
+                <h3 className="mt-1.5 mb-1 break-words text-[13px] font-semibold text-[var(--ink-primary)]">
+                  {cleanXmlText(isMl ? ord.title_ml : ord.title_en)}
                 </h3>
-                <p className="m-0 text-[12px] leading-relaxed text-[var(--ink-secondary)]">
-                  {isMl ? ord.layman_ml : ord.layman_en}
+                <p className="m-0 break-words text-[12px] leading-relaxed text-[var(--ink-secondary)]">
+                  {cleanXmlText(isMl ? ord.layman_ml : ord.layman_en)}
                 </p>
                 <div className="mt-2">
                   <a

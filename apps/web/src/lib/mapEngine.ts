@@ -169,7 +169,6 @@ export class AshareeriMapEngine {
   private pulseRaf: number | null = null;
   private poiHoverPulseRaf: number | null = null;
   private hoveredPoiKey = "";
-  private hoveredPoiColor = "#0e7c7b";
   private pointerRaf: number | null = null;
   private hoverRaf: number | null = null;
   private trainsTimer: number | null = null;
@@ -177,6 +176,8 @@ export class AshareeriMapEngine {
   private hoveredDistrictName = "";
   private pendingMoveCoords: { lon: number; lat: number; zoom: number } | null = null;
   private flightsTimer: number | null = null;
+  private flightRouteCache = new Map<string, { origin?: [number, number]; dest?: [number, number] } | null>();
+  private activeFlightArc: { callsign: string; lon: number; lat: number; pinned: boolean } | null = null;
   private hydrateTimer: number | null = null;
   private heavyHydrateTimer: number | null = null;
   private flightsPending = false;
@@ -211,7 +212,7 @@ export class AshareeriMapEngine {
       style: this.resolveStyle(),
       center: KERALA_CENTER,
       zoom: KERALA_ZOOM,
-      minZoom: 6.4,
+      minZoom: 5.5,
       maxZoom: 19,
       maxBounds: KERALA_MAX_BOUNDS,
       pitch: cfg.terrain ? 38 : 0,
@@ -220,7 +221,26 @@ export class AshareeriMapEngine {
       attributionControl: false,
     });
 
-    this.map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "bottom-right");
+    // Fit all 14 Kerala districts cleanly inside the open HUD safe zone on first load across any screen size
+    if (typeof window !== "undefined" && !window.location.search.includes("lat=")) {
+      const isCompact = window.innerWidth < 900;
+      const isShort = window.innerHeight < 760;
+      this.map.fitBounds(
+        [
+          [74.85, 8.26],
+          [77.42, 12.82],
+        ],
+        {
+          padding: isCompact
+            ? { top: isShort ? 52 : 60, bottom: isShort ? 54 : 62, left: 64, right: 64 }
+            : { top: 64, bottom: 48, left: 60, right: 86 },
+          animate: false,
+          maxZoom: 8.2,
+        },
+      );
+    }
+
+    this.map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), "bottom-right");
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     this.map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
@@ -1522,8 +1542,8 @@ export class AshareeriMapEngine {
         source: "ksrtc",
         layout: {
           visibility: this.visibleLayers.ksrtc ? "visible" : "none",
-          "icon-image": "icon-ksrtc",
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.46, 11, 0.82],
+          "icon-image": "icon-ksrtc-bus",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.34, 9, 0.50, 12, 0.74],
           "icon-allow-overlap": true,
         },
       });
@@ -1663,7 +1683,55 @@ export class AshareeriMapEngine {
       });
     }
 
-    // 12. Live ADS-B Flights over Kerala & Arabian Sea (heading-rotated real-time aircraft vectors)
+    // 12. Live ADS-B Flights over Kerala & Arabian Sea (source-verified Origin→Aircraft→Destination dotted geodesic routes)
+    if (!this.map.getSource("live-flight-routes")) {
+      this.map.addSource("live-flight-routes", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("live-flight-routes-line")) {
+      this.map.addLayer({
+        id: "live-flight-routes-line",
+        type: "line",
+        source: "live-flight-routes",
+        layout: {
+          visibility: this.visibleLayers["live-flights"] ? "visible" : "none",
+          "line-cap": "round",
+          "line-join": "round",
+        },
+        paint: {
+          "line-color": isDark ? "#38d4de" : "#0284c7",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.2, 11, 1.9],
+          "line-opacity": isDark ? 0.42 : 0.36,
+          "line-dasharray": [2.0, 2.6],
+        },
+      });
+    }
+    if (!this.map.getSource("live-flight-selected-path")) {
+      this.map.addSource("live-flight-selected-path", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("live-flight-selected-path-line")) {
+      this.map.addLayer({
+        id: "live-flight-selected-path-line",
+        type: "line",
+        source: "live-flight-selected-path",
+        layout: {
+          visibility: this.visibleLayers["live-flights"] ? "visible" : "none",
+          "line-cap": "round",
+          "line-join": "round",
+        },
+        paint: {
+          "line-color": isDark ? "#38d4de" : "#0284c7",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.0, 11, 3.0],
+          "line-opacity": 0.9,
+          "line-dasharray": [2.2, 2.2],
+        },
+      });
+    }
     if (!this.map.getSource("live-flights")) {
       this.map.addSource("live-flights", {
         type: "geojson",
@@ -1735,18 +1803,19 @@ export class AshareeriMapEngine {
         data: buildKeralaStationsGeoJson(),
       });
     }
-    if (!this.map.getLayer("kerala-rail-stations-circle")) {
+    if (!this.map.getLayer("kerala-rail-stations-symbol")) {
       this.map.addLayer({
-        id: "kerala-rail-stations-circle",
-        type: "circle",
+        id: "kerala-rail-stations-symbol",
+        type: "symbol",
         source: "kerala-rail-stations",
-        minzoom: 7.5,
-        layout: { visibility: railVis },
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 7.5, 2.5, 11, 4.5],
-          "circle-color": isDark ? "#0f172a" : "#ffffff",
-          "circle-stroke-width": 1.6,
-          "circle-stroke-color": isDark ? "#fbbf24" : "#334155",
+        filter: ["!=", ["get", "code"], "MAQ"],
+        minzoom: 6.2,
+        layout: {
+          visibility: railVis,
+          "icon-image": "icon-rail-station",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6.2, 0.28, 9, 0.44, 12, 0.64],
+          "icon-anchor": "bottom",
+          "icon-allow-overlap": true,
         },
       });
     }
@@ -1755,7 +1824,7 @@ export class AshareeriMapEngine {
         id: "kerala-rail-stations-label",
         type: "symbol",
         source: "kerala-rail-stations",
-        minzoom: 8.6,
+        minzoom: 7.4,
         layout: {
           visibility: railVis,
           "text-field": ["get", "code"],
@@ -1810,7 +1879,9 @@ export class AshareeriMapEngine {
               "icon-train-express-nw",
             ],
           ],
-          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.55, 9, 0.85, 12, 1.15],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.36, 9, 0.58, 12, 0.92],
+          "icon-rotate": ["get", "sprite_rotate"],
+          "icon-rotation-alignment": "map",
           "icon-anchor": "center",
           "icon-allow-overlap": true,
         },
@@ -1975,15 +2046,234 @@ export class AshareeriMapEngine {
       this.liveStats.flightsCount = features.length;
       this.liveStats.flightsSource = data.aircraft?.[0]?.source ?? "adsb.lol";
       this.emitLiveStats();
+      void this.hydrateLiveFlightRoutes(
+        (data.aircraft ?? [])
+          .filter((a) => !a.onGround && a.callsign && a.callsign !== "AIRCRAFT")
+          .map((a) => ({ callsign: a.callsign.trim().toUpperCase(), lon: a.lon, lat: a.lat, heading: a.heading })),
+      );
     } catch {
       // Ignore transient live ADS-B poll failures
     }
   }
 
+  private haversineKm(a: [number, number], b: [number, number]): number {
+    const toRad = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * toRad;
+    const dLon = (b[0] - a[0]) * toRad;
+    const s =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(a[1] * toRad) * Math.cos(b[1] * toRad) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  private bearingDeg(a: [number, number], b: [number, number]): number {
+    const toRad = Math.PI / 180;
+    const lat1 = a[1] * toRad;
+    const lat2 = b[1] * toRad;
+    const dLon = (b[0] - a[0]) * toRad;
+    const y = Math.sin(dLon) * Math.cos(lat2);
+    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+
+  private isRouteConsistent(
+    route: { origin?: [number, number]; dest?: [number, number] },
+    ac: [number, number],
+    heading?: number,
+  ): boolean {
+    if (route.origin && route.dest) {
+      const direct = this.haversineKm(route.origin, route.dest);
+      const via = this.haversineKm(route.origin, ac) + this.haversineKm(ac, route.dest);
+      if (direct > 50 && via > direct * 1.25) return false;
+    }
+    if (route.dest && typeof heading === "number" && Number.isFinite(heading)) {
+      const distToDest = this.haversineKm(ac, route.dest);
+      if (distToDest > 40) {
+        const brg = this.bearingDeg(ac, route.dest);
+        const diff = Math.abs(((brg - heading + 540) % 360) - 180);
+        if (diff > 60) return false;
+      }
+    }
+    return true;
+  }
+
+  private renderAllCachedFlightRoutes(aircraft: Array<{ callsign: string; lon: number; lat: number; heading?: number }>) {
+    const src = this.map.getSource("live-flight-routes") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const features: GeoJSON.Feature[] = [];
+    for (const ac of aircraft) {
+      const route = this.flightRouteCache.get(ac.callsign);
+      if (!route || (!route.origin && !route.dest)) continue;
+      if (!this.isRouteConsistent(route, [ac.lon, ac.lat], ac.heading)) continue;
+      const coords: Array<[number, number]> = [];
+      if (route.origin) {
+        coords.push(...this.interpolateGeodesic(route.origin, [ac.lon, ac.lat], 18));
+      } else {
+        coords.push([ac.lon, ac.lat]);
+      }
+      if (route.dest) {
+        coords.push(...this.interpolateGeodesic([ac.lon, ac.lat], route.dest, 18).slice(1));
+      }
+      if (coords.length >= 2) {
+        features.push({
+          type: "Feature",
+          properties: { callsign: ac.callsign },
+          geometry: { type: "LineString", coordinates: coords },
+        });
+      }
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }
+
+  private async hydrateLiveFlightRoutes(aircraft: Array<{ callsign: string; lon: number; lat: number; heading?: number }>) {
+    if (this.destroyed || !this.visibleLayers["live-flights"]) return;
+    // Render already-cached verified routes immediately with updated live aircraft midpoints
+    this.renderAllCachedFlightRoutes(aircraft);
+    const missing = aircraft.filter((a) => !this.flightRouteCache.has(a.callsign)).slice(0, 16);
+    if (missing.length === 0) return;
+    for (let i = 0; i < missing.length; i += 4) {
+      if (this.destroyed || !this.visibleLayers["live-flights"]) return;
+      const batch = missing.slice(i, i + 4);
+      await Promise.allSettled(
+        batch.map(async (ac) => {
+          try {
+            const r = await fetch(`/api/flight-route?callsign=${encodeURIComponent(ac.callsign)}`);
+            if (!r.ok) {
+              this.flightRouteCache.set(ac.callsign, null);
+              return;
+            }
+            const rt = (await r.json()) as {
+              available?: boolean;
+              origin?: { lat?: number | null; lon?: number | null } | null;
+              destination?: { lat?: number | null; lon?: number | null } | null;
+            };
+            const parsed =
+              rt?.available
+                ? {
+                    origin:
+                      typeof rt.origin?.lon === "number" && typeof rt.origin?.lat === "number"
+                        ? ([rt.origin.lon, rt.origin.lat] as [number, number])
+                        : undefined,
+                    dest:
+                      typeof rt.destination?.lon === "number" && typeof rt.destination?.lat === "number"
+                        ? ([rt.destination.lon, rt.destination.lat] as [number, number])
+                        : undefined,
+                  }
+                : null;
+            this.flightRouteCache.set(ac.callsign, parsed);
+          } catch {
+            // Leave uncached on transient network failure
+          }
+        }),
+      );
+      if (!this.destroyed && this.visibleLayers["live-flights"]) {
+        this.renderAllCachedFlightRoutes(aircraft);
+      }
+    }
+  }
+
+  private interpolateGeodesic(a: [number, number], b: [number, number], steps = 20): Array<[number, number]> {
+    const toRad = Math.PI / 180;
+    const toDeg = 180 / Math.PI;
+    const lat1 = a[1] * toRad;
+    const lon1 = a[0] * toRad;
+    const lat2 = b[1] * toRad;
+    const lon2 = b[0] * toRad;
+    const x1 = Math.cos(lat1) * Math.cos(lon1);
+    const y1 = Math.cos(lat1) * Math.sin(lon1);
+    const z1 = Math.sin(lat1);
+    const x2 = Math.cos(lat2) * Math.cos(lon2);
+    const y2 = Math.cos(lat2) * Math.sin(lon2);
+    const z2 = Math.sin(lat2);
+    const dot = Math.max(-1, Math.min(1, x1 * x2 + y1 * y2 + z1 * z2));
+    const omega = Math.acos(dot);
+    if (!Number.isFinite(omega) || omega < 1e-4) return [a, b];
+    const sinO = Math.sin(omega);
+    const out: Array<[number, number]> = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const k1 = Math.sin((1 - t) * omega) / sinO;
+      const k2 = Math.sin(t * omega) / sinO;
+      const x = k1 * x1 + k2 * x2;
+      const y = k1 * y1 + k2 * y2;
+      const z = k1 * z1 + k2 * z2;
+      out.push([Math.atan2(y, x) * toDeg, Math.atan2(z, Math.hypot(x, y)) * toDeg]);
+    }
+    return out;
+  }
+
+  private applyFlightArcGeometry(callsign: string, lon: number, lat: number, route: { origin?: [number, number]; dest?: [number, number] } | null) {
+    const s = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+    if (!s) return;
+    if (!route || (!route.origin && !route.dest)) {
+      s.setData(EMPTY_FC);
+      return;
+    }
+    const coords: Array<[number, number]> = [];
+    if (route.origin) {
+      coords.push(...this.interpolateGeodesic(route.origin, [lon, lat], 20));
+    } else {
+      coords.push([lon, lat]);
+    }
+    if (route.dest) {
+      const seg = this.interpolateGeodesic([lon, lat], route.dest, 20);
+      coords.push(...seg.slice(1));
+    }
+    if (coords.length >= 2) {
+      s.setData({
+        type: "FeatureCollection",
+        features: [{ type: "Feature", properties: { callsign }, geometry: { type: "LineString", coordinates: coords } }],
+      });
+    }
+  }
+
+  private renderSelectedFlightArc(callsign: string, lon: number, lat: number, pinned = true) {
+    const selSrc = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+    if (!selSrc) return;
+    const clean = callsign.trim().toUpperCase();
+    if (!clean || clean === "AIRCRAFT") {
+      this.activeFlightArc = null;
+      selSrc.setData(EMPTY_FC);
+      return;
+    }
+    this.activeFlightArc = { callsign: clean, lon, lat, pinned };
+    if (this.flightRouteCache.has(clean)) {
+      this.applyFlightArcGeometry(clean, lon, lat, this.flightRouteCache.get(clean) ?? null);
+      return;
+    }
+    // Never fabricate synthetic heading lines: clear previous arc and plot ONLY source-verified airport route coordinates
+    selSrc.setData(EMPTY_FC);
+    void fetch(`/api/flight-route?callsign=${encodeURIComponent(clean)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rt: { available?: boolean; origin?: { lat?: number | null; lon?: number | null } | null; destination?: { lat?: number | null; lon?: number | null } | null } | null) => {
+        if (this.destroyed) return;
+        const parsed =
+          rt?.available
+            ? {
+                origin:
+                  typeof rt.origin?.lon === "number" && typeof rt.origin?.lat === "number"
+                    ? ([rt.origin.lon, rt.origin.lat] as [number, number])
+                    : undefined,
+                dest:
+                  typeof rt.destination?.lon === "number" && typeof rt.destination?.lat === "number"
+                    ? ([rt.destination.lon, rt.destination.lat] as [number, number])
+                    : undefined,
+              }
+            : null;
+        this.flightRouteCache.set(clean, parsed);
+        if (this.activeFlightArc?.callsign === clean) {
+          this.applyFlightArcGeometry(clean, this.activeFlightArc.lon, this.activeFlightArc.lat, parsed);
+        }
+      })
+      .catch(() => {});
+  }
+
   private async enableLiveFlights() {
     this.stopFlightsLoop();
-    if (this.map.getLayer("live-flights-symbol")) {
-      this.map.setLayoutProperty("live-flights-symbol", "visibility", "visible");
+    for (const lid of ["live-flights-symbol", "live-flight-routes-line", "live-flight-selected-path-line"]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "visible");
+      }
     }
     this.flightsPending = true;
     try {
@@ -2000,8 +2290,10 @@ export class AshareeriMapEngine {
 
   private disableLiveFlights() {
     this.stopFlightsLoop();
-    if (this.map.getLayer("live-flights-symbol")) {
-      this.map.setLayoutProperty("live-flights-symbol", "visibility", "none");
+    for (const lid of ["live-flights-symbol", "live-flight-routes-line", "live-flight-selected-path-line"]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "none");
+      }
     }
   }
 
@@ -2016,23 +2308,32 @@ export class AshareeriMapEngine {
     }
     src.setData({
       type: "FeatureCollection",
-      features: active.map((tr) => ({
-        type: "Feature" as const,
-        properties: {
-          id: `train-${tr.number}`,
-          number: tr.number,
-          name: `${tr.number} ${tr.name}`,
-          route: `${tr.source} → ${tr.destination}`,
-          category: tr.category,
-          heading: tr.heading,
-          next_station: tr.nextStationName,
-          next_eta: tr.nextEtaIst,
-        },
-        geometry: {
-          type: "Point" as const,
-          coordinates: [tr.lon, tr.lat],
-        },
-      })),
+      features: active.map((tr) => {
+        // Each 3/4 isometric quadrant sprite has a built-in visual track angle:
+        // NE = 56 deg, SE = 124 deg, SW = 236 deg, NW = 304 deg.
+        // Apply the exact residual angle so the 3D isometric train stays upright AND locks 100% parallel to the track!
+        const h = ((tr.heading % 360) + 360) % 360;
+        const baseAngle = h < 90 ? 56 : h < 180 ? 124 : h < 270 ? 236 : 304;
+        const spriteRotate = Math.round(h - baseAngle);
+        return {
+          type: "Feature" as const,
+          properties: {
+            id: `train-${tr.number}`,
+            number: tr.number,
+            name: `${tr.number} ${tr.name}`,
+            route: `${tr.source} → ${tr.destination}`,
+            category: tr.category,
+            heading: h,
+            sprite_rotate: spriteRotate,
+            next_station: tr.nextStationName,
+            next_eta: tr.nextEtaIst,
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [tr.lon, tr.lat],
+          },
+        };
+      }),
     });
   }
 
@@ -2041,7 +2342,7 @@ export class AshareeriMapEngine {
     for (const lid of [
       "kerala-rail-tracks-casing",
       "kerala-rail-tracks-line",
-      "kerala-rail-stations-circle",
+      "kerala-rail-stations-symbol",
       "kerala-rail-stations-label",
       "live-trains-symbol",
       "live-trains-label",
@@ -2069,7 +2370,7 @@ export class AshareeriMapEngine {
     for (const lid of [
       "kerala-rail-tracks-casing",
       "kerala-rail-tracks-line",
-      "kerala-rail-stations-circle",
+      "kerala-rail-stations-symbol",
       "kerala-rail-stations-label",
       "live-trains-symbol",
       "live-trains-label",
@@ -2304,75 +2605,151 @@ export class AshareeriMapEngine {
         data: { type: "FeatureCollection", features: [] },
       });
     }
-    if (!this.map.getLayer("poi-hover-pulse")) {
+    if (!this.map.getLayer("poi-hover-dot")) {
       this.map.addLayer({
-        id: "poi-hover-pulse",
+        id: "poi-hover-dot",
         type: "circle",
         source: "poi-hover-halo",
+        filter: ["==", ["get", "mode"], "dot"],
         paint: {
-          "circle-radius": 18,
-          "circle-color": this.hoveredPoiColor,
-          "circle-opacity": 0.35,
-          "circle-stroke-width": 2,
-          "circle-stroke-color": this.hoveredPoiColor,
-          "circle-stroke-opacity": 0.7,
+          "circle-radius": 8.5,
+          "circle-color": ["coalesce", ["get", "color"], "#0e7c7b"],
+          "circle-opacity": 0.95,
+          "circle-stroke-width": 2.4,
+          "circle-stroke-color": "#ffffff",
         },
       });
     }
-    if (!this.map.getLayer("poi-hover-ring")) {
+    if (!this.map.getLayer("poi-hover-pop")) {
       this.map.addLayer({
-        id: "poi-hover-ring",
-        type: "circle",
+        id: "poi-hover-pop",
+        type: "symbol",
         source: "poi-hover-halo",
-        paint: {
-          "circle-radius": 15,
-          "circle-color": "transparent",
-          "circle-stroke-width": 2.6,
-          "circle-stroke-color": "#ffffff",
-          "circle-stroke-opacity": 0.95,
+        filter: ["==", ["get", "mode"], "icon"],
+        layout: {
+          "icon-image": ["get", "icon"],
+          "icon-size": 1.0,
+          "icon-rotate": ["coalesce", ["get", "rotate"], 0],
+          "icon-rotation-alignment": ["coalesce", ["get", "align"], "viewport"],
+          "icon-anchor": ["coalesce", ["get", "anchor"], "center"],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
         },
       });
     }
   }
 
-  private setPoiHoverPoint(lon: number | null, lat: number | null, color = "#0e7c7b") {
+  private resolveHoveredPoiVisual(
+    hit: maplibregl.MapGeoJSONFeature,
+  ): { icon: string; baseSize: number; rotate?: number; align?: "map" | "viewport"; anchor?: "center" | "bottom" } | null {
+    const p = (hit.properties ?? {}) as Record<string, unknown>;
+    const z = this.map.getZoom();
+    const lerp = (z0: number, v0: number, z1: number, v1: number) => {
+      const t = Math.max(0, Math.min(1, (z - z0) / (z1 - z0)));
+      return v0 + (v1 - v0) * t;
+    };
+    switch (hit.layer.id) {
+      case "kerala-rail-stations-symbol":
+        return { icon: "icon-rail-station", baseSize: z < 9 ? lerp(6.2, 0.28, 9, 0.44) : lerp(9, 0.44, 12, 0.64), anchor: "bottom" };
+      case "live-trains-symbol":
+        return {
+          icon: String(p.sprite_id ?? "icon-train-express-se"),
+          baseSize: z < 9 ? lerp(6.5, 0.36, 9, 0.58) : lerp(9, 0.58, 12, 0.92),
+          rotate: Number(p.sprite_rotate ?? 0),
+          align: "map",
+        };
+      case "live-flights-symbol":
+        return { icon: "icon-aircraft", baseSize: lerp(6, 0.58, 11, 0.88), rotate: Number(p.heading ?? 0), align: "map" };
+      case "airports-symbol":
+        return { icon: "icon-airport", baseSize: lerp(6, 0.54, 11, 0.88) };
+      case "maritime-symbol":
+        return { icon: ["port", "harbour"].includes(String(p.kind_sub ?? "")) ? "icon-port" : "icon-jetty", baseSize: lerp(6, 0.46, 11, 0.82) };
+      case "seamarks-lighthouses":
+        return { icon: "icon-lighthouse", baseSize: lerp(6, 0.48, 11, 0.82) };
+      case "ksrtc-symbol":
+        return { icon: "icon-ksrtc-bus", baseSize: z < 9 ? lerp(6, 0.34, 9, 0.50) : lerp(9, 0.50, 12, 0.74) };
+      case "universities-symbol":
+        return { icon: "icon-university", baseSize: lerp(6, 0.46, 11, 0.8) };
+      case "dams-symbol":
+        return { icon: "icon-dam", baseSize: lerp(6, 0.48, 11, 0.84) };
+      case "landslides-symbol":
+        return { icon: "icon-landslide", baseSize: lerp(6, 0.46, 11, 0.82) };
+      case "ai-cameras-symbol":
+        return { icon: "icon-camera", baseSize: lerp(7, 0.48, 12, 0.82) };
+      case "ecology-symbol":
+        return { icon: "icon-ecology", baseSize: lerp(6, 0.46, 11, 0.8) };
+      case "forests-symbol":
+        return { icon: "icon-forest", baseSize: lerp(6, 0.46, 11, 0.8) };
+      case "festivals-symbol":
+        return { icon: "icon-festival", baseSize: lerp(6, 0.46, 11, 0.8) };
+      case "public-industry-symbol":
+        return { icon: "icon-industry", baseSize: lerp(6, 0.46, 11, 0.8) };
+      case "kiifb-projects-symbol":
+        return { icon: `icon-kiifb-${String(p.sector ?? "infra")}`, baseSize: lerp(7, 0.46, 12, 0.8) };
+      default:
+        return null;
+    }
+  }
+
+  private setPoiHoverPoint(
+    lon: number | null,
+    lat: number | null,
+    color = "#0e7c7b",
+    visual: { icon: string; baseSize: number; rotate?: number; align?: "map" | "viewport"; anchor?: "center" | "bottom" } | null = null,
+  ) {
     if (!this.styleReady || this.destroyed) return;
     this.ensurePoiHoverLayers();
     const src = this.map.getSource("poi-hover-halo") as maplibregl.GeoJSONSource | undefined;
     if (!src) return;
+    this.stopPoiHoverPulse();
     if (lon === null || lat === null) {
-      this.stopPoiHoverPulse();
       src.setData({ type: "FeatureCollection", features: [] });
       return;
     }
-    this.hoveredPoiColor = color;
+    const hasIcon = Boolean(visual && this.map.hasImage(visual.icon));
     src.setData({
       type: "FeatureCollection",
-      features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lon, lat] } }],
+      features: [
+        {
+          type: "Feature",
+          properties: hasIcon && visual
+            ? {
+                mode: "icon",
+                icon: visual.icon,
+                rotate: visual.rotate ?? 0,
+                align: visual.align ?? "viewport",
+                anchor: visual.anchor ?? "center",
+              }
+            : { mode: "dot", color },
+          geometry: { type: "Point", coordinates: [lon, lat] },
+        },
+      ],
     });
-    if (this.map.getLayer("poi-hover-pulse")) {
-      this.map.setPaintProperty("poi-hover-pulse", "circle-color", color);
-      this.map.setPaintProperty("poi-hover-pulse", "circle-stroke-color", color);
+    if (!hasIcon || !visual || !this.map.getLayer("poi-hover-pop")) return;
+    const startScale = visual.baseSize;
+    const targetScale = visual.baseSize * 1.38;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.map.setLayoutProperty("poi-hover-pop", "icon-size", targetScale);
+      return;
     }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (this.poiHoverPulseRaf !== null) return;
     const t0 = performance.now();
+    const dur = 130;
     const tick = (now: number) => {
       if (this.destroyed || !this.hoveredPoiKey) {
         this.poiHoverPulseRaf = null;
         return;
       }
-      const phase = ((now - t0) % 1100) / 1100;
-      const eased = Math.sin(phase * Math.PI);
-      if (this.map.getLayer("poi-hover-pulse")) {
-        this.map.setPaintProperty("poi-hover-pulse", "circle-radius", 15 + eased * 11);
-        this.map.setPaintProperty("poi-hover-pulse", "circle-opacity", 0.42 - eased * 0.28);
-        this.map.setPaintProperty("poi-hover-pulse", "circle-stroke-opacity", 0.85 - eased * 0.55);
+      const p = Math.min(1, (now - t0) / dur);
+      // Smooth ease-out pop (no endless throbbing)
+      const eased = 1 - (1 - p) * (1 - p);
+      if (this.map.getLayer("poi-hover-pop")) {
+        this.map.setLayoutProperty("poi-hover-pop", "icon-size", startScale + (targetScale - startScale) * eased);
       }
-      if (this.map.getLayer("poi-hover-ring")) {
-        this.map.setPaintProperty("poi-hover-ring", "circle-radius", 14 + eased * 2.4);
+      if (p < 1) {
+        this.poiHoverPulseRaf = requestAnimationFrame(tick);
+      } else {
+        this.poiHoverPulseRaf = null;
       }
-      this.poiHoverPulseRaf = requestAnimationFrame(tick);
     };
     this.poiHoverPulseRaf = requestAnimationFrame(tick);
   }
@@ -2455,6 +2832,7 @@ export class AshareeriMapEngine {
       "kerala-weather-pills",
       "live-flights-symbol",
       "live-trains-symbol",
+      "kerala-rail-stations-symbol",
       "maritime-activity-dot",
       "airports-symbol",
       "maritime-symbol",
@@ -2560,6 +2938,20 @@ export class AshareeriMapEngine {
             lat: tr.lat,
           });
         }
+      } else if (top.layer.id === "kerala-rail-stations-symbol") {
+        const stCode = String(p.code ?? "");
+        const stName = String(p.name ?? stCode);
+        const stNameMl = String(p.name_ml ?? stName);
+        this.callbacks.onSelect({
+          kind: "rail-station",
+          id: `rail-station-${stCode.toLowerCase()}`,
+          code: stCode,
+          name: stName,
+          nameMl: stNameMl,
+          district: String(p.district ?? "Kerala"),
+          lon,
+          lat,
+        });
       } else if (top.layer.id === "maritime-activity-dot") {
         const dur = Number(p.duration_hours);
         const dist = Number(p.distance_km);
@@ -2589,11 +2981,13 @@ export class AshareeriMapEngine {
           lat,
         });
       } else if (top.layer.id === "live-flights-symbol") {
+        const acCallsign = String(p.callsign ?? "AIRCRAFT");
+        this.renderSelectedFlightArc(acCallsign, lon, lat);
         this.callbacks.onSelect({
           kind: "aircraft",
           id: String(p.id ?? p.hex ?? "ac"),
           hex: String(p.hex ?? ""),
-          callsign: String(p.callsign ?? "AIRCRAFT"),
+          callsign: acCallsign,
           registration: String(p.registration ?? ""),
           aircraftType: String(p.aircraft_type ?? ""),
           originCountry: String(p.origin_country ?? ""),
@@ -2910,6 +3304,7 @@ export class AshareeriMapEngine {
       "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
       "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
       "live-trains-symbol": { label: "Kerala Train (IST)", color: "#1d4ed8" },
+      "kerala-rail-stations-symbol": { label: "Railway Station", color: "#b45309" },
       "maritime-activity-dot": { label: "Kerala EEZ Vessel (GFW)", color: "#dc2626" },
     };
 
@@ -2919,6 +3314,11 @@ export class AshareeriMapEngine {
           this.hoveredPoiKey = "";
           this.setPoiHoverPoint(null, null);
         }
+        if (this.activeFlightArc && !this.activeFlightArc.pinned) {
+          this.activeFlightArc = null;
+          const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+          selFlight?.setData(EMPTY_FC);
+        }
         this.callbacks.onHoverPoi?.(null);
         return;
       }
@@ -2927,6 +3327,11 @@ export class AshareeriMapEngine {
         if (this.hoveredPoiKey) {
           this.hoveredPoiKey = "";
           this.setPoiHoverPoint(null, null);
+        }
+        if (this.activeFlightArc && !this.activeFlightArc.pinned) {
+          this.activeFlightArc = null;
+          const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+          selFlight?.setData(EMPTY_FC);
         }
         this.callbacks.onHoverPoi?.(null);
         return;
@@ -2950,7 +3355,16 @@ export class AshareeriMapEngine {
       const key = `${hit.layer.id}:${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
       if (key !== this.hoveredPoiKey) {
         this.hoveredPoiKey = key;
-        this.setPoiHoverPoint(coords[0], coords[1], meta.color);
+        this.setPoiHoverPoint(coords[0], coords[1], meta.color, this.resolveHoveredPoiVisual(hit));
+        if (hit.layer.id === "live-flights-symbol") {
+          if (!this.activeFlightArc?.pinned) {
+            this.renderSelectedFlightArc(String(props.callsign ?? ""), coords[0], coords[1], false);
+          }
+        } else if (this.activeFlightArc && !this.activeFlightArc.pinned) {
+          this.activeFlightArc = null;
+          const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+          selFlight?.setData(EMPTY_FC);
+        }
       }
       this.callbacks.onHoverPoi?.({
         name: rawName || meta.label,
@@ -3034,10 +3448,13 @@ export class AshareeriMapEngine {
 
   public clearFocusMarker() {
     this.focusPoint = null;
+    this.activeFlightArc = null;
     this.stopPulse();
     this.stopPoiHoverPulse();
     if (this.styleReady) {
       this.renderFocusMarkerLayer();
+      const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+      selFlight?.setData(EMPTY_FC);
     }
   }
 

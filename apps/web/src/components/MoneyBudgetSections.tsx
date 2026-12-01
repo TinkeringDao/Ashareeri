@@ -36,27 +36,27 @@ export function DailyPricesSection({
   return (
     <div className="space-y-3.5 text-[12.5px]">
       {ind?.gold_rates && (
-        <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+        <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="min-w-0 text-[12.5px] font-bold text-[var(--ink-primary)]">
               {isMl ? "കേരള സ്വർണവില (22K / 916)" : "Kerala 22K Gold Rate (AKGSMA Reference)"}
             </span>
-            <span className="text-[11px] text-[var(--ink-muted)]">
+            <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">
               {isMl ? "നവംബർ 2026 സൂചന" : ind.gold_rates.as_of}
             </span>
           </div>
           <div className="grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
-            <div className="pr-3">
+            <div className="min-w-0 pr-2.5 sm:pr-3">
               <div className="text-[11px] text-[var(--ink-muted)]">
                 {isMl ? "1 പവൻ (8 ഗ്രാം)" : "1 Sovereign / Pavan (8g)"}
               </div>
-              <div className="tabular-nums text-[17px] font-bold text-[var(--ink-primary)]">
+              <div className="break-words tabular-nums text-[15px] sm:text-[17px] font-bold text-[var(--ink-primary)]">
                 ₹{formatCount(ind.gold_rates.rate_22k_sovereign_8g_inr)}
               </div>
             </div>
-            <div className="pl-3">
+            <div className="min-w-0 pl-2.5 sm:pl-3">
               <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "1 ഗ്രാം (22K)" : "1 Gram (22K)"}</div>
-              <div className="tabular-nums text-[17px] font-bold text-[var(--ink-primary)]">
+              <div className="break-words tabular-nums text-[15px] sm:text-[17px] font-bold text-[var(--ink-primary)]">
                 ₹{formatCount(ind.gold_rates.rate_22k_gram_inr)}
               </div>
             </div>
@@ -79,23 +79,23 @@ export function DailyPricesSection({
       )}
 
       {ind?.grocery_rates && (
-        <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[12.5px] font-bold text-[var(--ink-primary)]">
+        <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="min-w-0 text-[12.5px] font-bold text-[var(--ink-primary)]">
               {isMl ? "സപ്ലൈകോ സബ്സിഡി അവശ്യസാധന വില" : "Supplyco Subsidized Grocery Prices"}
             </span>
-            <span className="text-[11px] text-[var(--ink-muted)]">{isMl ? "റേഷൻ കാർഡ്" : "Ration Card"}</span>
+            <span className="shrink-0 text-[11px] text-[var(--ink-muted)]">{isMl ? "റേഷൻ കാർഡ്" : "Ration Card"}</span>
           </div>
           <div className="divide-y divide-[var(--border-hairline)]">
             {ind.grocery_rates.items.map((row) => (
-              <div key={row.item} className="flex items-center justify-between py-1.5">
-                <div>
+              <div key={row.item} className="flex items-center justify-between gap-2.5 py-1.5">
+                <div className="min-w-0 break-words">
                   <span className="font-medium text-[var(--ink-primary)]">
                     {isMl ? row.item_ml : row.item}
-                  </span>
-                  <span className="ml-1.5 text-[11px] text-[var(--ink-muted)]">({row.unit})</span>
+                  </span>{" "}
+                  <span className="text-[11px] text-[var(--ink-muted)]">({row.unit})</span>
                 </div>
-                <span className="tabular-nums font-semibold text-[var(--ink-primary)]">{row.price_inr}</span>
+                <span className="shrink-0 tabular-nums font-semibold text-[var(--ink-primary)]">{row.price_inr}</span>
               </div>
             ))}
           </div>
@@ -140,9 +140,9 @@ export function StateBudgetSection({
 
   return (
     <div className="space-y-3.5 text-[12.5px]">
-      <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
+      <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <div className="text-[12.5px] font-bold text-[var(--ink-primary)]">
               {isMl ? "നികുതിദായകരുടെ ഓരോ ₹100 എവിടെ പോകുന്നു?" : "Where Every ₹100 of Kerala Taxpayer Money Goes"}
             </div>
@@ -161,21 +161,21 @@ export function StateBudgetSection({
         </div>
 
         <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
-          <div className="pr-2">
-            <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ആകെ ചെലവ്" : "Net Spending"}</div>
-            <div className="tabular-nums text-[14px] font-bold text-[var(--ink-primary)]">
+          <div className="min-w-0 pr-1.5 sm:pr-2">
+            <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ആകെ ചെലവ്" : "Net Spending"}</div>
+            <div className="break-words tabular-nums text-[11.5px] sm:text-[14px] leading-tight font-bold text-[var(--ink-primary)]">
               ₹{formatCount(budget.total_net_expenditure_cr)} {isMl ? "കോടി" : "Cr"}
             </div>
           </div>
-          <div className="px-2">
-            <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നിർബന്ധിത ചെലവ്*" : "Committed*"}</div>
-            <div className="tabular-nums text-[14px] font-bold text-[var(--accent-earth)]">
+          <div className="min-w-0 px-1.5 sm:px-2">
+            <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "നിർബന്ധിത ചെലവ്*" : "Committed*"}</div>
+            <div className="break-words tabular-nums text-[11.5px] sm:text-[14px] leading-tight font-bold text-[var(--accent-earth)]">
               {budget.committed_share_revenue_pct}% {isMl ? "വരുമാനത്തിന്റെ" : "of Rev"}
             </div>
           </div>
-          <div className="pl-2">
-            <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "മൂലധന നിക്ഷേപം" : "Capital Outlay"}</div>
-            <div className="tabular-nums text-[14px] font-bold text-[var(--accent-primary)]">
+          <div className="min-w-0 pl-1.5 sm:pl-2">
+            <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "മൂലധന നിക്ഷേപം" : "Capital Outlay"}</div>
+            <div className="break-words tabular-nums text-[11.5px] sm:text-[14px] leading-tight font-bold text-[var(--accent-primary)]">
               ₹{formatCount(budget.capital_outlay_cr)} {isMl ? "കോടി" : "Cr"}
             </div>
           </div>
@@ -231,33 +231,33 @@ export function StateBudgetSection({
       </section>
 
       {econ && (
-        <section className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
-              <Factory className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-              {isMl ? "പൊതുമേഖലാ ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}
+        <section className="overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+              <Factory className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+              <span>{isMl ? "പൊതുമേഖലാ ഫാക്ടറികൾ (PSUs), മാലിന്യം & തൊഴിൽ" : "State PSUs, Waste Management & Unemployment"}</span>
             </span>
-            <a href={econ.source_url} target="_blank" rel="noopener noreferrer" className="text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline">
+            <a href={econ.source_url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] font-semibold text-[var(--accent-primary)] no-underline hover:underline">
               {isMl ? "സാമ്പത്തിക അവലോകനം ↗" : "SPB ER2024 ↗"}
             </a>
           </div>
 
           <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)] border-y border-[var(--border-hairline)] py-2">
-            <div className="pr-2">
+            <div className="min-w-0 pr-1.5 sm:pr-2">
               <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "സംസ്ഥാന PSU വിറ്റുവരവ്" : "State PSU Sales"}</div>
-              <div className="tabular-nums text-[13px] font-bold">
+              <div className="break-words tabular-nums text-[11.5px] sm:text-[13px] leading-tight font-bold">
                 ₹{formatCount(Math.round(econ.state_psu_turnover_cr))} {isMl ? "കോടി" : "Cr"}
               </div>
             </div>
-            <div className="px-2">
+            <div className="min-w-0 px-1.5 sm:px-2">
               <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "മൊത്തം നഷ്ടം" : "Combined Net Loss"}</div>
-              <div className="tabular-nums text-[13px] font-bold text-[var(--accent-earth)]">
+              <div className="break-words tabular-nums text-[11.5px] sm:text-[13px] leading-tight font-bold text-[var(--accent-earth)]">
                 -₹{formatCount(Math.round(econ.state_psu_net_loss_cr))} {isMl ? "കോടി" : "Cr"}
               </div>
             </div>
-            <div className="pl-2">
+            <div className="min-w-0 pl-1.5 sm:pl-2">
               <div className="text-[10px] text-[var(--ink-muted)]">{isMl ? "ലാഭമുള്ള PSU" : "Profitable PSUs"}</div>
-              <div className="tabular-nums text-[13px] font-bold">
+              <div className="break-words tabular-nums text-[11.5px] sm:text-[13px] leading-tight font-bold">
                 {econ.state_psu_profitable_count} {isMl ? "എണ്ണം" : "units"}
               </div>
             </div>

@@ -37,6 +37,7 @@ interface LayerRailProps {
   lang: Language;
   theme?: ThemeMode;
   layersOpen: boolean;
+  hideMobileTriggers?: boolean;
   onSetLayersOpen: (next: boolean | ((prev: boolean) => boolean)) => void;
   liveStats?: LiveOsintStats | null;
   summary: StateSummary | null;
@@ -185,6 +186,7 @@ export const LayerRail = memo(function LayerRail({
   lang,
   theme = "daylight",
   layersOpen,
+  hideMobileTriggers = false,
   onSetLayersOpen,
   liveStats = null,
   summary,
@@ -376,9 +378,10 @@ export const LayerRail = memo(function LayerRail({
   };
 
   return (
+    <>
     <div
       lang={lang}
-      className="pointer-events-none fixed left-3 top-3 z-50 min-[900px]:z-30 flex w-[calc(100vw-24px)] min-[900px]:w-[364px] lg:w-[392px] flex-col gap-2 animate-dock"
+      className="pointer-events-none fixed left-2 min-[900px]:left-3 top-3 z-50 min-[900px]:z-30 flex w-[calc(100vw-16px)] min-[900px]:w-[364px] lg:w-[392px] flex-col gap-2 min-[900px]:animate-dock"
     >
       {/* Row 1: Compact Mobile Wordmark (pointer-events-none wrapper lets top-right nav receive 100% of taps) + Full Desktop Wordmark + Desktop Layers Pill */}
       <div className="pointer-events-none flex items-center justify-between gap-2 px-0.5 pt-0.5">
@@ -418,16 +421,18 @@ export const LayerRail = memo(function LayerRail({
         </button>
       </div>
 
-      {/* Row 2: Universal Kerala Search Bar + Dedicated Mobile Layers Pill (0px overlap on <900px) */}
-      <div className="pointer-events-auto flex items-center gap-2">
+      {/* Row 2: Compact Right-Aligned Search Bar on Mobile (<900px, sized to sit cleanly over Karnataka/Mysuru without blocking Kerala) / Full Search Bar on Desktop */}
+      <div className="pointer-events-none flex items-center justify-end min-[900px]:justify-start gap-2">
         <div
           onPointerEnter={() => onSearchIntent?.()}
-          className="atlas-float relative flex h-[38px] min-[900px]:h-[40px] flex-1 items-center rounded-[10px] px-3"
+          className={`pointer-events-auto relative h-[34px] min-[900px]:h-[40px] w-[min(220px,56vw)] min-[900px]:w-full min-[900px]:flex-1 items-center rounded-[10px] min-[900px]:rounded-[12px] border border-[var(--border-subtle)] dark:border-white/15 bg-white/92 dark:bg-slate-950/75 backdrop-blur-md px-2.5 min-[900px]:px-3 shadow-md min-[900px]:atlas-float ${
+            hideMobileTriggers && !query ? "hidden min-[900px]:flex" : "flex"
+          }`}
         >
           {geoLoading ? (
             <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--accent-primary)]" />
           ) : (
-            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--ink-muted)]" />
+            <Search className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)] min-[900px]:text-[var(--ink-muted)]" />
           )}
           <input
             type="search"
@@ -438,7 +443,7 @@ export const LayerRail = memo(function LayerRail({
               setQuery(e.target.value);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Escape" && query) {
+              if (e.key === "Escape") {
                 e.stopPropagation();
                 setQuery("");
               } else if (e.key === "Enter" && combinedResults.length > 0) {
@@ -450,50 +455,24 @@ export const LayerRail = memo(function LayerRail({
             }}
             placeholder={t.searchPlaceholder}
             aria-label={isMl ? "വാർഡ്, തെരുവ്, റോഡ്, വനം, പദ്ധതി തിരയുക" : "Search Kerala ward, street, road, forest, or project"}
-            className="min-w-0 w-full border-0 bg-transparent py-1 pl-2 pr-6 text-[13.5px] leading-tight text-[var(--ink-primary)] placeholder:text-[12.5px] placeholder:text-[var(--ink-muted)] focus:outline-none"
+            className="min-w-0 w-full border-0 bg-transparent py-1 pl-2 pr-5 text-[12.5px] min-[900px]:text-[13.5px] leading-tight text-[var(--ink-primary)] placeholder:text-[11.5px] min-[900px]:placeholder:text-[12.5px] placeholder:text-[var(--ink-secondary)] focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label={isMl ? "തിരയൽ മായ്ക്കുക" : "Clear search"}
-              className="absolute right-2 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer bg-transparent border-0 p-1 touch-manipulation"
+              className="absolute right-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer bg-transparent border-0 p-1 touch-manipulation"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={() => onSetLayersOpen((o) => !o)}
-          aria-expanded={layersOpen}
-          aria-label={t.layersHeading}
-          className={`atlas-float inline-flex min-[900px]:hidden h-[38px] shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[12px] font-semibold leading-none whitespace-nowrap transition-colors cursor-pointer touch-manipulation active:scale-[0.97] ${
-            layersOpen
-              ? "!bg-[var(--accent-primary)] !border-[var(--accent-primary)] !text-[var(--btn-primary-fg)]"
-              : "text-[var(--ink-primary)] hover:bg-[var(--bg-hover)]"
-          }`}
-        >
-          <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" style={layersOpen ? { color: "currentColor" } : undefined} />
-          <span>{isMl ? "പാളികൾ" : "Layers"}</span>
-          <span
-            className={`tabular-nums rounded-[4px] px-1.5 py-0.5 text-[10.5px] font-bold ${
-              layersOpen
-                ? "bg-black/20 text-current"
-                : activeLayerCount > 0
-                  ? "bg-[var(--accent-primary)] text-[var(--btn-primary-fg)]"
-                  : "bg-black/15 text-[var(--ink-muted)]"
-            }`}
-          >
-            {activeLayerCount}
-          </span>
-        </button>
       </div>
 
-      {/* Live Unfurling Search Results */}
+      {/* Live Unfurling Search Results (Opens cleanly to the right of the single Left Rail on <lg) */}
       {trimmedQuery.length >= 2 && (
-        <div className="pointer-events-auto atlas-float animate-unfurl max-h-[calc(100vh-160px)] supports-[height:100dvh]:max-h-[calc(100dvh-160px)] min-[900px]:max-h-[340px] overflow-y-auto overscroll-contain rounded-[10px]">
+        <div className="pointer-events-auto atlas-float animate-unfurl fixed left-[64px] right-2 top-[96px] z-50 max-h-[calc(100vh-112px)] supports-[height:100dvh]:max-h-[calc(100dvh-112px)] lg:static lg:z-auto lg:max-h-[340px] overflow-y-auto overscroll-contain rounded-[10px]">
           {combinedResults.length > 0 ? (
             <ul className="m-0 divide-y divide-[var(--border-hairline)] p-0 list-none">
               {combinedResults.map((hit) => (
@@ -533,12 +512,27 @@ export const LayerRail = memo(function LayerRail({
         </div>
       )}
 
-      {/* Clean Grouped Layers & Region Dashboard */}
+      {/* Clean Grouped Layers & Region Dashboard (Opens cleanly below Search & right of Left Rail on <lg, Docked on Desktop lg+) */}
       {layersOpen && trimmedQuery.length < 2 && (
         <aside
           aria-label={t.layersHeading}
-          className="pointer-events-auto atlas-float animate-unfurl flex max-h-[calc(100vh-154px)] supports-[height:100dvh]:max-h-[calc(100dvh-154px)] min-[900px]:max-h-[calc(100vh-204px)] min-[900px]:supports-[height:100dvh]:max-h-[calc(100dvh-204px)] flex-col overflow-hidden rounded-[10px]"
+          className="pointer-events-auto atlas-float animate-sheet-left lg:animate-unfurl fixed left-[64px] right-2 top-[96px] bottom-2.5 z-50 lg:static lg:z-auto lg:w-auto lg:max-h-[calc(100vh-204px)] lg:supports-[height:100dvh]:max-h-[calc(100dvh-204px)] flex flex-col overflow-hidden rounded-[12px]"
         >
+          {/* Compact Mobile Drawer Header with Close Button */}
+          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-elevated)]/80 px-3 py-2 min-[900px]:hidden">
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-[var(--ink-primary)]">
+              <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+              <span>{isMl ? `ഭൂപട പാളികൾ (${activeLayerCount})` : `Map Layers (${activeLayerCount})`}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onSetLayersOpen(false)}
+              aria-label={isMl ? "പാളികൾ അടയ്ക്കുക" : "Close layers"}
+              className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
           {/* Compact Kerala Ledger Pulse Strip */}
           {summary && (
             <div className="shrink-0 grid grid-cols-4 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60 px-1 py-1.5 text-center">
@@ -641,14 +635,6 @@ export const LayerRail = memo(function LayerRail({
                   {isMl ? "സാധാരണം" : "Default"}
                 </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onSetLayersOpen(false)}
-                aria-label={isMl ? "പാളികൾ അടയ്ക്കുക" : "Close layers panel"}
-                className="inline-flex min-[900px]:hidden h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--ink-primary)] cursor-pointer touch-manipulation"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
           </div>
 
@@ -821,5 +807,32 @@ export const LayerRail = memo(function LayerRail({
         </aside>
       )}
     </div>
+
+    {/* Standalone Mobile (<900px) Layers Trigger Pill aligned on the 8px left grid above the Left Sidebar */}
+    {!hideMobileTriggers && !layersOpen && trimmedQuery.length < 2 && (
+      <button
+        type="button"
+        onClick={() => onSetLayersOpen(true)}
+        aria-expanded={false}
+        aria-label={t.layersHeading}
+        className="fixed left-2 top-[56px] z-30 inline-flex min-[900px]:hidden h-[34px] items-center gap-1.5 rounded-[10px] border border-[var(--border-subtle)] dark:border-white/15 bg-white/92 dark:bg-slate-950/70 backdrop-blur-md px-2.5 text-[11.5px] font-bold leading-none text-[var(--ink-primary)] shadow-md transition-colors cursor-pointer touch-manipulation active:scale-[0.96]"
+      >
+        <Layers className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+        <span>{isMl ? "പാളികൾ" : "Layers"}</span>
+        <span className="tabular-nums rounded-full bg-[var(--accent-primary)] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[var(--btn-primary-fg)]">
+          {activeLayerCount}
+        </span>
+      </button>
+    )}
+
+    {/* Mobile Tap-Outside Scrim when Left Slide-In Layers Drawer is Open */}
+    {layersOpen && trimmedQuery.length < 2 && (
+      <div
+        aria-hidden="true"
+        onClick={() => onSetLayersOpen(false)}
+        className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] min-[900px]:hidden"
+      />
+    )}
+    </>
   );
 });

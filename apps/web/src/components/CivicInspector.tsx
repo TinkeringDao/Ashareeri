@@ -41,7 +41,7 @@ import {
 import { AccountabilityTree } from "./AccountabilityTree";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import { fetchCivicJson } from "../lib/civicCache";
-import { getKeralaRailSecurityInfo } from "../lib/keralaRailEngine";
+import { getKeralaRailSecurityInfo, getStationScheduledTrains } from "../lib/keralaRailEngine";
 import { buildEntityWhatsAppShare } from "../lib/whatsappShare";
 import { diagnostics } from "../lib/telemetry";
 import {
@@ -645,6 +645,7 @@ export function CivicInspector({
       entity.kind === "weather" ||
       entity.kind === "aircraft" ||
       entity.kind === "train" ||
+      entity.kind === "rail-station" ||
       entity.kind === "maritime-activity"
     ) {
       setTelemetry(null);
@@ -810,6 +811,10 @@ export function CivicInspector({
             ? isMl
               ? `${entity.number} ${entity.nameMl}`
               : `${entity.number} ${entity.name}`
+          : entity.kind === "rail-station"
+            ? isMl
+              ? `${entity.nameMl} (${entity.code})`
+              : `${entity.name} (${entity.code})`
           : entity.kind === "maritime-activity"
             ? entity.vesselName
           : entity.kind === "pwd-road"
@@ -853,6 +858,10 @@ export function CivicInspector({
             ? isMl
               ? `${entity.category} · IST ടൈംടേബിൾ സ്ഥാനം`
               : `${entity.category} · Scheduled Position (IST)`
+          : entity.kind === "rail-station"
+            ? isMl
+              ? `റെയിൽവേ സ്റ്റേഷൻ · ${entity.code}`
+              : `Southern Railway Station · ${entity.code}`
           : entity.kind === "maritime-activity"
             ? isMl
               ? `കേരള EEZ കടൽ നിരീക്ഷണം (${entity.source === "gfw-sar-v3" ? "Sentinel-1 SAR" : "GFW AIS v3"})`
@@ -932,7 +941,7 @@ export function CivicInspector({
         ? "https://entebhoomi.kerala.gov.in/"
         : entity.kind === "aircraft"
           ? `https://globe.adsbexchange.com/?icao=${encodeURIComponent(entity.hex.toLowerCase())}`
-          : entity.kind === "train"
+          : entity.kind === "train" || entity.kind === "rail-station"
             ? "https://enquiry.indianrail.gov.in/mntes/"
           : entity.kind === "maritime-activity"
             ? `https://globalfishingwatch.org/map?latitude=${entity.lat.toFixed(3)}&longitude=${entity.lon.toFixed(3)}&zoom=7`
@@ -950,7 +959,7 @@ export function CivicInspector({
       role="dialog"
       aria-label={title}
       lang={lang}
-      className="atlas-sheet animate-sheet-right fixed right-3 lg:right-[82px] top-[102px] min-[900px]:top-[60px] bottom-[72px] lg:bottom-12 z-40 min-[900px]:z-30 flex w-[400px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-[10px]"
+      className="atlas-sheet animate-sheet-left lg:animate-sheet-right fixed left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] bottom-2.5 lg:bottom-12 z-40 min-[900px]:z-30 flex lg:w-[400px] flex-col overflow-hidden rounded-[12px]"
     >
       {/* Editorial Dossier Header */}
       <div key={entityKey} className="animate-swap flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-3.5">
@@ -967,7 +976,7 @@ export function CivicInspector({
               ))}
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
-            {entity.kind === "train" && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
+            {(entity.kind === "train" || entity.kind === "rail-station") && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime-activity" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime" &&
@@ -1136,6 +1145,7 @@ export function CivicInspector({
         {entity.kind !== "weather" &&
           entity.kind !== "aircraft" &&
           entity.kind !== "train" &&
+          entity.kind !== "rail-station" &&
           entity.kind !== "maritime-activity" && (
             <PoiPhotoBanner entity={entity} title={title} isMl={isMl} />
           )}
@@ -1170,18 +1180,18 @@ export function CivicInspector({
               </span>
             </div>
 
-            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 grid grid-cols-2 gap-2.5 text-[12px]">
-              <div>
+            <div className="overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 grid grid-cols-2 gap-2.5 text-[12px]">
+              <div className="min-w-0">
                 <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
                   {isMl ? "കപ്പൽ / ലക്ഷ്യം" : "Vessel / Target"}
                 </div>
-                <div className="font-semibold text-[var(--ink-primary)]">{entity.vesselName}</div>
+                <div className="break-words font-semibold text-[var(--ink-primary)]">{entity.vesselName}</div>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
                   {isMl ? "പതാക / ക്ലാസ്" : "Flag / Class"}
                 </div>
-                <div className="font-semibold text-[var(--ink-primary)]">
+                <div className="break-words font-semibold text-[var(--ink-primary)]">
                   {[entity.flag, entity.vesselType].filter(Boolean).join(" · ") || "—"}
                 </div>
               </div>
@@ -1237,6 +1247,85 @@ export function CivicInspector({
           </section>
         )}
 
+        {entity.kind === "rail-station" && (() => {
+          const stationTrains = getStationScheduledTrains(entity.code);
+          const sec = getKeralaRailSecurityInfo(entity.code);
+          return (
+            <section className="px-4 py-3.5 space-y-3 bg-[var(--bg-elevated)]/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 rounded-[5px] bg-amber-600/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+                  <TrainFront className="h-3.5 w-3.5" />
+                  <span>{entity.code} · {isMl ? sec.grpStationMl : sec.grpStation}</span>
+                </span>
+                <span className="text-[11px] font-mono text-[var(--ink-muted)]">
+                  {isMl ? formatDistrictMl(entity.district) : entity.district}
+                </span>
+              </div>
+
+              <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 space-y-1.5">
+                <div className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                  {isMl
+                    ? `ഈ സ്റ്റേഷനിലെ പ്രധാന ട്രെയിനുകൾ (${stationTrains.length})`
+                    : `Major Scheduled Trains (${stationTrains.length})`}
+                </div>
+                {stationTrains.length > 0 ? (
+                  <div className="max-h-[168px] overflow-y-auto divide-y divide-[var(--border-hairline)] text-[11.5px]">
+                    {stationTrains.map((tr) => (
+                      <div key={`${tr.number}-${tr.timeIst}`} className="flex items-center justify-between gap-2 py-1.5">
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[var(--ink-primary)]">
+                            {tr.number} · {isMl ? tr.nameMl : tr.name}
+                          </div>
+                          <div className="truncate text-[10px] text-[var(--ink-muted)]">
+                            {tr.source} → {tr.destination}
+                          </div>
+                        </div>
+                        <span className="shrink-0 font-mono text-[10.5px] font-bold text-[var(--accent-primary)]">
+                          {tr.timeIst}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[var(--ink-muted)]">
+                    {isMl ? "തത്സമയ ട്രെയിൻ സമയത്തിനായി NTES പരിശോധിക്കുക." : "Check NTES live board below for branch/passenger schedules."}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 space-y-1.5 text-[11.5px]">
+                <div className="text-[10.5px] font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                  {isMl ? "ഔദ്യോഗിക റെയിൽവേ പോലീസ് (GRP) & RPF" : "Official Railway Police (GRP) & RPF"}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <a href={`tel:${sec.railMadad}`} className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--accent-primary-soft)] px-2 py-1 font-semibold text-[var(--accent-primary)] no-underline">
+                    RailMadad {sec.railMadad}
+                  </a>
+                  <a href={`tel:${sec.rpfHelpline}`} className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline">
+                    RPF {sec.rpfHelpline}
+                  </a>
+                  <a href={`tel:${sec.grpLandline.replace(/[^0-9+]/g, "")}`} className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline">
+                    GRP: {sec.grpLandline}
+                  </a>
+                  <a href={`tel:${sec.rpfControlLandline.replace(/[^0-9+]/g, "")}`} className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline">
+                    RPF Ctrl: {sec.rpfControlLandline}
+                  </a>
+                </div>
+              </div>
+
+              <a
+                href="https://enquiry.indianrail.gov.in/mntes/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[6px] bg-[var(--accent-primary)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--btn-primary-fg)] no-underline"
+              >
+                <span>{isMl ? "NTES ലൈവ് സ്റ്റേഷൻ ബോർഡ്" : "NTES Live Station Board"}</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </a>
+            </section>
+          );
+        })()}
+
         {entity.kind === "train" && (
           <section className="px-4 py-3.5 space-y-3 bg-[var(--bg-elevated)]/40">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1249,31 +1338,31 @@ export function CivicInspector({
               </span>
             </div>
 
-            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
+            <div className="overflow-hidden rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
               <div className="grid grid-cols-2 gap-2 text-[12px]">
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
                     {isMl ? "പുറപ്പെടൽ" : "Origin"}
                   </div>
-                  <div className="font-semibold text-[var(--ink-primary)]">{entity.source}</div>
+                  <div className="break-words font-semibold text-[var(--ink-primary)]">{entity.source}</div>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[10.5px] font-semibold uppercase text-[var(--ink-muted)]">
                     {isMl ? "ലക്ഷ്യസ്ഥാനം" : "Destination"}
                   </div>
-                  <div className="font-semibold text-[var(--ink-primary)]">{entity.destination}</div>
+                  <div className="break-words font-semibold text-[var(--ink-primary)]">{entity.destination}</div>
                 </div>
               </div>
 
               <div className="pt-2 border-t border-[var(--border-hairline)] space-y-1">
-                <div className="flex items-center justify-between text-[11.5px]">
-                  <span className="text-[var(--ink-secondary)]">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px]">
+                  <span className="min-w-0 break-words text-[var(--ink-secondary)]">
                     {entity.prevStationName} ({entity.prevStation}) →{" "}
                     <strong className="text-[var(--ink-primary)]">
                       {entity.nextStationName} ({entity.nextStation})
                     </strong>
                   </span>
-                  <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.nextEtaIst}</span>
+                  <span className="shrink-0 tabular-nums font-bold text-[var(--accent-primary)]">{entity.nextEtaIst}</span>
                 </div>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-hover)]">
                   <div
@@ -1406,6 +1495,152 @@ export function CivicInspector({
           </section>
         )}
 
+        {/* 0c. LIVE AIRCRAFT ROUTE (ORIGIN -> DEST, AIRLINE, LIVE ETA) & TELEMETRY STRIP — Top of Sidebar */}
+        {entity.kind === "aircraft" && (() => {
+          const prog = flightRoute?.available
+            ? estimateFlightProgress({
+                originLat: flightRoute.origin?.lat ?? null,
+                originLon: flightRoute.origin?.lon ?? null,
+                destLat: flightRoute.destination?.lat ?? null,
+                destLon: flightRoute.destination?.lon ?? null,
+                currLat: entity.lat,
+                currLon: entity.lon,
+                speedKts: entity.speedKts,
+                onGround: entity.onGround,
+              })
+            : null;
+          return (
+            <>
+              <section className="px-4 py-3 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
+                    <Plane className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                    {flightRoute?.airlineName
+                      ? `${flightRoute.airlineName}${flightRoute.flightIata ? ` · ${flightRoute.flightIata}` : ""}`
+                      : isMl
+                        ? `വിമാന റൂട്ട് (${entity.callsign})`
+                        : `Flight Route (${entity.callsign})`}
+                  </span>
+                  {entity.registration && (
+                    <span className="tabular-nums text-[10.5px] font-semibold text-[var(--ink-muted)]">
+                      {entity.registration}
+                    </span>
+                  )}
+                </div>
+
+                {loadingRoute ? (
+                  <div className="text-[11.5px] text-[var(--ink-secondary)]">
+                    {isMl ? "വിമാനത്തിന്റെ പുറപ്പെടൽ & ലക്ഷ്യസ്ഥാനം പരിശോധിക്കുന്നു..." : "Resolving live origin, destination & ETA..."}
+                  </div>
+                ) : flightRoute?.available && (flightRoute.origin || flightRoute.destination) ? (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/60 px-2.5 py-2">
+                      <div className="min-w-0">
+                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+                          {flightRoute.origin?.iata || flightRoute.origin?.icao || "—"}
+                        </div>
+                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
+                          {flightRoute.origin?.city || flightRoute.origin?.name || (isMl ? "പുറപ്പെടൽ" : "Origin")}
+                        </div>
+                      </div>
+                      <div className="flex flex-col items-center px-1 text-[var(--accent-primary)]">
+                        <Plane className="h-3.5 w-3.5 rotate-90" />
+                        {prog?.remainingKm !== null && prog?.remainingKm !== undefined && (
+                          <span className="tabular-nums mt-0.5 text-[9.5px] font-semibold text-[var(--ink-muted)]">
+                            {formatCount(prog.remainingKm)} km
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
+                          {flightRoute.destination?.iata || flightRoute.destination?.icao || "—"}
+                        </div>
+                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
+                          {flightRoute.destination?.city || flightRoute.destination?.name || (isMl ? "ലക്ഷ്യസ്ഥാനം" : "Destination")}
+                        </div>
+                      </div>
+                    </div>
+
+                    {prog?.progressPct !== null && prog?.progressPct !== undefined && (
+                      <div className="space-y-1">
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent-primary)]"
+                            style={{ width: `${prog.progressPct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)]">
+                          <span className="tabular-nums">
+                            {isMl ? `പൂർത്തിയായത്: ${prog.progressPct}%` : `En route: ${prog.progressPct}%`}
+                          </span>
+                          {prog.etaIst && (
+                            <span className="tabular-nums font-semibold text-[var(--accent-primary)]">
+                              {isMl ? `എത്താൻ സാധ്യത: ${prog.etaIst}` : `Est. Arrival: ${prog.etaIst}`}
+                              {prog.etaMinutes !== null ? ` (~${prog.etaMinutes}m)` : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">
+                    {isMl
+                      ? `${entity.callsign} റൂട്ട് ഡാറ്റ പൊതു രജിസ്റ്ററിൽ ലഭ്യമല്ല — താഴെയുള്ള ലൈവ് ഷെഡ്യൂൾ കാണുക.`
+                      : `Public callsign route not published for ${entity.callsign} — check live schedule below.`}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  <a
+                    href={`https://www.flightaware.com/live/flight/${encodeURIComponent(entity.callsign)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--accent-primary-soft)] px-2 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
+                  >
+                    <span>{isMl ? "ഷെഡ്യൂൾ & ഗേറ്റ് (FlightAware)" : "Scheduled Arrival / Gate (FlightAware)"}</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                  <a
+                    href={`https://www.flightradar24.com/${encodeURIComponent(entity.callsign)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+                  >
+                    <span>Flightradar24</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
+                <div className="min-w-0 px-2.5 sm:px-3.5 py-2.5">
+                  <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ഉയരം" : "Altitude"}</div>
+                  <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
+                    {entity.onGround
+                      ? isMl ? "നിലത്ത്" : "Ground"
+                      : entity.altitudeFt !== null
+                        ? `${formatCount(entity.altitudeFt)} ft`
+                        : "—"}
+                  </div>
+                </div>
+                <div className="min-w-0 px-2.5 sm:px-3.5 py-2.5">
+                  <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "വേഗം" : "Ground Speed"}</div>
+                  <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
+                    {entity.speedKts !== null ? `${entity.speedKts} kts` : "—"}
+                  </div>
+                </div>
+                <div className="min-w-0 px-2.5 sm:px-3.5 py-2.5">
+                  <div className="text-[10px] sm:text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ദിശ / സ്ക്വാക്ക്" : "Heading / Squawk"}</div>
+                  <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
+                    {entity.heading}° {entity.squawk ? `· ${entity.squawk}` : ""}
+                  </div>
+                </div>
+              </section>
+            </>
+          );
+        })()}
+
         {/* 1. PLAIN-LANGUAGE EDITORIAL LEAD */}
         <section className="px-4 py-3.5">
           <div className="border-l-2 border-[var(--accent-primary)] pl-3 space-y-2">
@@ -1438,12 +1673,12 @@ export function CivicInspector({
                 ? "അഡ്വാൻസ് നൽകും മുൻപ് നിലം/പുരയിടം തരം, ഭൂമി ന്യായവില, റോഡ് വീതി, ഉരുൾപൊട്ടൽ/പ്രളയ സാധ്യത എന്നിവ ഔദ്യോഗിക പോർട്ടലുകളിൽ ഉറപ്പാക്കുക."
                 : "Verify Nilam vs. Purayidam land class, official Fair Value, road width, and landslide/flood risk before paying an advance."}
             </p>
-            <div className="grid grid-cols-2 gap-1.5 text-[11.5px]">
+            <div className="grid grid-cols-1 gap-1.5 text-[11.5px] sm:grid-cols-2">
               <a
                 href="https://igr.kerala.gov.in/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
+                className="flex min-w-0 items-center justify-between gap-1 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-medium text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)] hover:text-[var(--accent-primary)]"
               >
                 <span className="truncate">{isMl ? "IGR ന്യായവില" : "IGR Fair Value"}</span>
                 <ArrowUpRight className="h-3 w-3 shrink-0 text-[var(--accent-primary)]" />
@@ -1612,39 +1847,39 @@ export function CivicInspector({
               </div>
 
               {/* 3 Scannable Metric Tiles */}
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
-                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center">
+                <div className="min-w-0 overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 sm:px-2 py-2">
+                  <div className="text-[10px] sm:text-[10.5px] font-medium text-[var(--ink-muted)]">
                     {isMl ? "ഇന്ന് ആകെ മഴ" : "Today Rain"}
                   </div>
-                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--accent-primary)]">
+                  <div className="mt-0.5 break-words tabular-nums text-[13px] sm:text-[15px] leading-tight font-bold text-[var(--accent-primary)]">
                     {rainToday.toFixed(1)} mm
                   </div>
                 </div>
-                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
-                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                <div className="min-w-0 overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 sm:px-2 py-2">
+                  <div className="text-[10px] sm:text-[10.5px] font-medium text-[var(--ink-muted)]">
                     {isMl ? "അടുത്ത 6 മണിക്കൂർ" : "Next 6h Rain"}
                   </div>
-                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--ink-primary)]">
+                  <div className="mt-0.5 break-words tabular-nums text-[13px] sm:text-[15px] leading-tight font-bold text-[var(--ink-primary)]">
                     {(entity.next6hRainMm ?? 0).toFixed(1)} mm
                   </div>
                 </div>
-                <div className="rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-2">
-                  <div className="text-[10.5px] font-medium text-[var(--ink-muted)]">
+                <div className="min-w-0 overflow-hidden rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 sm:px-2 py-2">
+                  <div className="text-[10px] sm:text-[10.5px] font-medium text-[var(--ink-muted)]">
                     {isMl ? "കാറ്റിന്റെ വേഗത" : "Wind Speed"}
                   </div>
-                  <div className="mt-0.5 tabular-nums text-[15px] font-bold text-[var(--ink-primary)]">
+                  <div className="mt-0.5 break-words tabular-nums text-[13px] sm:text-[15px] leading-tight font-bold text-[var(--ink-primary)]">
                     {entity.windKmh !== null ? `${entity.windKmh} km/h` : "—"}
                   </div>
                 </div>
               </div>
 
               {entity.peakRainHourIst && (
-                <div className="flex items-center justify-between rounded-[7px] border border-sky-500/25 bg-[var(--accent-primary-soft)] px-3 py-2 text-[12px] text-[var(--ink-primary)]">
-                  <span className="font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-[7px] border border-sky-500/25 bg-[var(--accent-primary-soft)] px-3 py-2 text-[12px] text-[var(--ink-primary)]">
+                  <span className="min-w-0 font-semibold">
                     {isMl ? "ഇന്ന് കൂടുതൽ മഴയ്ക്ക് സാധ്യത:" : "Peak rainfall window today:"}
                   </span>
-                  <span className="tabular-nums font-bold text-[var(--accent-primary)]">{entity.peakRainHourIst}</span>
+                  <span className="shrink-0 tabular-nums font-bold text-[var(--accent-primary)]">{entity.peakRainHourIst}</span>
                 </div>
               )}
 
@@ -1685,152 +1920,6 @@ export function CivicInspector({
                 </a>
               </div>
             </section>
-          );
-        })()}
-
-        {/* 1b. LIVE AIRCRAFT ROUTE (ORIGIN -> DEST, AIRLINE, LIVE ETA) & TELEMETRY STRIP */}
-        {entity.kind === "aircraft" && (() => {
-          const prog = flightRoute?.available
-            ? estimateFlightProgress({
-                originLat: flightRoute.origin?.lat ?? null,
-                originLon: flightRoute.origin?.lon ?? null,
-                destLat: flightRoute.destination?.lat ?? null,
-                destLon: flightRoute.destination?.lon ?? null,
-                currLat: entity.lat,
-                currLon: entity.lon,
-                speedKts: entity.speedKts,
-                onGround: entity.onGround,
-              })
-            : null;
-          return (
-            <>
-              <section className="px-4 py-3 space-y-2">
-                <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                  <span className="flex items-center gap-1.5 font-bold text-[var(--ink-primary)]">
-                    <Plane className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                    {flightRoute?.airlineName
-                      ? `${flightRoute.airlineName}${flightRoute.flightIata ? ` · ${flightRoute.flightIata}` : ""}`
-                      : isMl
-                        ? `വിമാന റൂട്ട് (${entity.callsign})`
-                        : `Flight Route (${entity.callsign})`}
-                  </span>
-                  {entity.registration && (
-                    <span className="tabular-nums text-[10.5px] font-semibold text-[var(--ink-muted)]">
-                      {entity.registration}
-                    </span>
-                  )}
-                </div>
-
-                {loadingRoute ? (
-                  <div className="text-[11.5px] text-[var(--ink-secondary)]">
-                    {isMl ? "വിമാനത്തിന്റെ പുറപ്പെടൽ & ലക്ഷ്യസ്ഥാനം പരിശോധിക്കുന്നു..." : "Resolving live origin, destination & ETA..."}
-                  </div>
-                ) : flightRoute?.available && (flightRoute.origin || flightRoute.destination) ? (
-                  <div className="space-y-2">
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-ground)]/60 px-2.5 py-2">
-                      <div className="min-w-0">
-                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
-                          {flightRoute.origin?.iata || flightRoute.origin?.icao || "—"}
-                        </div>
-                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
-                          {flightRoute.origin?.city || flightRoute.origin?.name || (isMl ? "പുറപ്പെടൽ" : "Origin")}
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-center px-1 text-[var(--accent-primary)]">
-                        <Plane className="h-3.5 w-3.5 rotate-90" />
-                        {prog?.remainingKm !== null && prog?.remainingKm !== undefined && (
-                          <span className="tabular-nums mt-0.5 text-[9.5px] font-semibold text-[var(--ink-muted)]">
-                            {formatCount(prog.remainingKm)} km
-                          </span>
-                        )}
-                      </div>
-                      <div className="min-w-0 text-right">
-                        <div className="tabular-nums text-[16px] font-bold text-[var(--ink-primary)]">
-                          {flightRoute.destination?.iata || flightRoute.destination?.icao || "—"}
-                        </div>
-                        <div className="truncate text-[10.5px] text-[var(--ink-secondary)]">
-                          {flightRoute.destination?.city || flightRoute.destination?.name || (isMl ? "ലക്ഷ്യസ്ഥാനം" : "Destination")}
-                        </div>
-                      </div>
-                    </div>
-
-                    {prog?.progressPct !== null && prog?.progressPct !== undefined && (
-                      <div className="space-y-1">
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-hairline)]">
-                          <div
-                            className="h-full rounded-full bg-[var(--accent-primary)]"
-                            style={{ width: `${prog.progressPct}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-[11px] text-[var(--ink-secondary)]">
-                          <span className="tabular-nums">
-                            {isMl ? `പൂർത്തിയായത്: ${prog.progressPct}%` : `En route: ${prog.progressPct}%`}
-                          </span>
-                          {prog.etaIst && (
-                            <span className="tabular-nums font-semibold text-[var(--accent-primary)]">
-                              {isMl ? `എത്താൻ സാധ്യത: ${prog.etaIst}` : `Est. Arrival: ${prog.etaIst}`}
-                              {prog.etaMinutes !== null ? ` (~${prog.etaMinutes}m)` : ""}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="text-[11.5px] text-[var(--ink-muted)]">
-                    {isMl
-                      ? `${entity.callsign} റൂട്ട് ഡാറ്റ പൊതു രജിസ്റ്ററിൽ ലഭ്യമല്ല — താഴെയുള്ള ലൈവ് ഷെഡ്യൂൾ കാണുക.`
-                      : `Public callsign route not published for ${entity.callsign} — check live schedule below.`}
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-2 text-[11px]">
-                  <a
-                    href={`https://www.flightaware.com/live/flight/${encodeURIComponent(entity.callsign)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--accent-primary-soft)] px-2 py-1 font-semibold text-[var(--accent-primary)] no-underline hover:underline"
-                  >
-                    <span>{isMl ? "ഷെഡ്യൂൾ & ഗേറ്റ് (FlightAware)" : "Scheduled Arrival / Gate (FlightAware)"}</span>
-                    <ArrowUpRight className="h-3 w-3" />
-                  </a>
-                  <a
-                    href={`https://www.flightradar24.com/${encodeURIComponent(entity.callsign)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 rounded-[5px] border border-[var(--border-subtle)] px-2 py-1 font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
-                  >
-                    <span>Flightradar24</span>
-                    <ArrowUpRight className="h-3 w-3" />
-                  </a>
-                </div>
-              </section>
-
-              <section className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
-                <div className="px-3.5 py-2.5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ഉയരം" : "Altitude"}</div>
-                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                    {entity.onGround
-                      ? isMl ? "നിലത്ത്" : "Ground"
-                      : entity.altitudeFt !== null
-                        ? `${formatCount(entity.altitudeFt)} ft`
-                        : "—"}
-                  </div>
-                </div>
-                <div className="px-3.5 py-2.5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "വേഗം" : "Ground Speed"}</div>
-                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                    {entity.speedKts !== null ? `${entity.speedKts} kts` : "—"}
-                  </div>
-                </div>
-                <div className="px-3.5 py-2.5">
-                  <div className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "ദിശ / സ്ക്വാക്ക്" : "Heading / Squawk"}</div>
-                  <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
-                    {entity.heading}° {entity.squawk ? `· ${entity.squawk}` : ""}
-                  </div>
-                </div>
-              </section>
-            </>
           );
         })()}
 
@@ -2027,23 +2116,23 @@ export function CivicInspector({
         {entity.kind === "kiifb-corridor" && (
           <section className="divide-y divide-[var(--border-hairline)]">
             <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
-              <div className="px-3.5 py-3">
-                <div className="text-[11px] text-[var(--ink-muted)]">
+              <div className="min-w-0 px-2.5 sm:px-3.5 py-3">
+                <div className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)]">
                   {entity.pkgCr ? (isMl ? "പാക്കേജ് തുക" : "Reach Pkg") : isMl ? "ഭരണാനുമതി" : "Budget (AS)"}
                 </div>
-                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+                <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
                   {formatInrFromCrores(entity.pkgCr ?? entity.contrCr ?? entity.asCr).compact}
                 </div>
               </div>
-              <div className="px-3.5 py-3">
-                <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "നൽകിയ തുക" : "Paid"}</div>
-                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+              <div className="min-w-0 px-2.5 sm:px-3.5 py-3">
+                <div className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)]">{isMl ? "നൽകിയ തുക" : "Paid"}</div>
+                <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
                   {formatInrFromCrores(entity.paidCr).compact}
                 </div>
               </div>
-              <div className="px-3.5 py-3">
-                <div className="text-[11px] text-[var(--ink-muted)]">{isMl ? "പുരോഗതി" : "Progress"}</div>
-                <div className="tabular-nums mt-0.5 text-[14.5px] font-bold">
+              <div className="min-w-0 px-2.5 sm:px-3.5 py-3">
+                <div className="text-[10.5px] sm:text-[11px] text-[var(--ink-muted)]">{isMl ? "പുരോഗതി" : "Progress"}</div>
+                <div className="break-words tabular-nums mt-0.5 text-[12.5px] sm:text-[14.5px] leading-tight font-bold">
                   {entity.achievedPct !== null ? `${entity.achievedPct}%` : "—"}
                 </div>
               </div>
@@ -2051,7 +2140,7 @@ export function CivicInspector({
             {(entity.finishDt || entity.progressNote) && (
               <div className="space-y-1 bg-[var(--bg-ground)]/40 px-4 py-2.5 text-[12px]">
                 {entity.finishDt && (
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-[var(--ink-muted)]">{isMl ? "കരാർ കാലാവധി:" : "Contract Finish:"}</span>
                     <span className={`tabular-nums font-semibold ${entity.isOverdue ? "text-amber-700 dark:text-amber-400" : "text-[var(--ink-primary)]"}`}>
                       {entity.finishDt} {entity.isOverdue ? (isMl ? "(കാലാവധി കഴിഞ്ഞു)" : "(Past Finish Date)") : ""}
@@ -2611,23 +2700,23 @@ export function CivicInspector({
 
                 {telemetry?.available && (
                   <dl className="m-0 grid grid-cols-3 gap-2 border-t border-[var(--border-hairline)] pt-2">
-                    <div>
+                    <div className="min-w-0">
                       <dt className="text-[10.5px] text-[var(--ink-muted)]">PM2.5 / PM10</dt>
-                      <dd className="tabular-nums m-0 font-medium">
+                      <dd className="break-words tabular-nums m-0 font-medium">
                         {telemetry.airQuality?.pm25 ?? "—"} / {telemetry.airQuality?.pm10 ?? "—"}
                       </dd>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <dt className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "മണ്ണിന്റെ ചൂട്" : "Soil Temp"}</dt>
-                      <dd className="tabular-nums m-0 font-medium">
+                      <dd className="break-words tabular-nums m-0 font-medium">
                         {telemetry.soil?.tempC !== null && telemetry.soil?.tempC !== undefined
                           ? `${telemetry.soil.tempC.toFixed(1)}°C`
                           : "—"}
                       </dd>
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <dt className="text-[10.5px] text-[var(--ink-muted)]">{isMl ? "UV / കാറ്റ്" : "UV / Wind"}</dt>
-                      <dd className="tabular-nums m-0 font-medium">
+                      <dd className="break-words tabular-nums m-0 font-medium">
                         {telemetry.airQuality?.uvIndex ?? "—"} / {telemetry.weather?.windKmh ?? "—"} km/h
                       </dd>
                     </div>
@@ -2684,7 +2773,7 @@ export function CivicInspector({
                   <pre className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5 text-[11px] leading-relaxed text-[var(--ink-primary)] font-mono">
                     {rti.draftText}
                   </pre>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={copyDraft}

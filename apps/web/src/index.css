@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="tactical"], [data-theme="tactical"] *));
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 /* ==========================================================================
@@ -498,8 +499,23 @@ input[type="search"]::-webkit-search-decoration {
   animation: dock-enter 320ms var(--ease-out-expo) both;
 }
 
+@keyframes sheet-enter-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 .animate-sheet-right {
   animation: sheet-enter-right 280ms var(--ease-out-expo) both;
+}
+
+.animate-sheet-left {
+  animation: sheet-enter-left 280ms var(--ease-out-expo) both;
 }
 
 .animate-unfurl {
@@ -716,17 +732,21 @@ input[type="search"]::-webkit-search-decoration {
 
 /* MapLibre Chrome Alignment (zero-overlap positioning across 360px/390px mobile, 768px portrait tablet, 900px+ split & 1280px+ desktop) */
 .maplibregl-ctrl-bottom-left {
-  bottom: 48px !important;
-  left: 12px !important;
+  display: none !important;
 }
 
 .maplibregl-ctrl-bottom-right {
-  bottom: 48px !important;
-  right: 12px !important;
+  bottom: 8px !important;
+  right: 6px !important;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+  display: none !important;
 }
 
 @media (min-width: 900px) {
   .maplibregl-ctrl-bottom-left {
+    display: block !important;
     bottom: 48px !important;
     left: 388px !important;
   }
@@ -734,6 +754,10 @@ input[type="search"]::-webkit-search-decoration {
   .maplibregl-ctrl-bottom-right {
     bottom: 12px !important;
     right: 12px !important;
+  }
+
+  .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+    display: block !important;
   }
 }
 

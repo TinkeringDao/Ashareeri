@@ -103,47 +103,47 @@ export function VigilancePanel({ lang, defaultDistrict = "Ernakulam" }: Vigilanc
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
             href="tel:1064"
-            className="flex items-center justify-between gap-2 rounded-[7px] border border-red-600/25 bg-red-600/10 px-3 py-2 text-[12px] font-bold text-red-800 dark:text-red-300 no-underline hover:bg-red-600/15"
+            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-red-600/25 bg-red-600/10 px-3 py-2 text-[12px] font-bold text-red-800 dark:text-red-300 no-underline hover:bg-red-600/15"
           >
-            <span className="flex items-center gap-1.5">
-              <Phone className="h-3.5 w-3.5" />
-              <span>{isMl ? "ടോൾ-ഫ്രീ 1064" : "Toll-Free 1064"}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Phone className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{isMl ? "ടോൾ-ഫ്രീ 1064" : "Toll-Free 1064"}</span>
             </span>
-            <span className="font-mono text-[10.5px] opacity-80">24×7</span>
+            <span className="shrink-0 font-mono text-[10.5px] opacity-80">24×7</span>
           </a>
 
           <a
             href="https://wa.me/919447789100"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 rounded-[7px] border border-emerald-600/25 bg-emerald-600/10 px-3 py-2 text-[12px] font-bold text-emerald-800 dark:text-emerald-300 no-underline hover:bg-emerald-600/15"
+            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-emerald-600/25 bg-emerald-600/10 px-3 py-2 text-[12px] font-bold text-emerald-800 dark:text-emerald-300 no-underline hover:bg-emerald-600/15"
           >
-            <span className="flex items-center gap-1.5">
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>{isMl ? "VACB വാട്സ്ആപ്പ്" : "VACB WhatsApp"}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{isMl ? "VACB വാട്സ്ആപ്പ്" : "VACB WhatsApp"}</span>
             </span>
-            <ArrowUpRight className="h-3.5 w-3.5" />
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
           </a>
 
           <a
             href="https://vigilance.kerala.gov.in/"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
           >
-            <span>{isMl ? "വിജിലൻസ് പോർട്ടൽ" : "vigilance.kerala.gov.in"}</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span className="min-w-0 truncate">{isMl ? "വിജിലൻസ് പോർട്ടൽ" : "vigilance.kerala.gov.in"}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
           </a>
 
           <a
             href="mailto:vig.vacb@kerala.gov.in"
-            className="flex items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
           >
-            <span className="truncate">vig.vacb@kerala.gov.in</span>
-            <ArrowUpRight className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+            <span className="min-w-0 truncate">vig.vacb@kerala.gov.in</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
           </a>
         </div>
       </section>
@@ -179,8 +179,8 @@ export function VigilancePanel({ lang, defaultDistrict = "Ernakulam" }: Vigilanc
 
       {/* 3. Copy-Ready Vigilance Complaint / Right-to-Service RTI Draft */}
       <section className="px-4 py-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-bold text-[var(--ink-primary)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="min-w-0 text-[12px] font-bold text-[var(--ink-primary)]">
             {isMl ? "പരാതി / RTI മാതൃക (കോപ്പി ചെയ്യാം)" : "Copy-Ready Complaint & RTI Drafts"}
           </span>
           <select
@@ -222,7 +222,7 @@ export function VigilancePanel({ lang, defaultDistrict = "Ernakulam" }: Vigilanc
           {draft.body}
         </pre>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={handleCopy}
