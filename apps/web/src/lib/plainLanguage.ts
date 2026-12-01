@@ -1141,6 +1141,7 @@ export interface MaritimeLinePopupInfo {
 export function describeMaritimeLine(
   layerId: string,
   lang: Language,
+  props: Record<string, unknown> = {},
 ): MaritimeLinePopupInfo | null {
   const isMl = lang === "ml";
   if (layerId === "seamarks-lane") {
@@ -1165,6 +1166,115 @@ export function describeMaritimeLine(
         ? "കേരള തീരക്കടൽ, ലക്ഷദ്വീപ് കടൽ, അറബിക്കടൽ EEZ എന്നിവയിലെ തുറമുഖ കപ്പലുകൾ, മത്സ്യബന്ധന ബോട്ടുകൾ, AIS ഓഫ് ചെയ്ത Sentinel-1 SAR റഡാർ കപ്പലുകൾ എന്നിവ നിരീക്ഷിക്കുന്ന അതിർത്തി (7.2°N–13.0°N, 72.0°E–77.6°E)."
         : "Live satellite AIS and Sentinel-1 SAR radar monitoring perimeter (7.2°N–13.0°N, 72.0°E–77.6°E) covering Kerala's coastal waters, Lakshadweep Sea, and Arabian Sea EEZ for port visits, offshore vessels, and AIS-off dark vessels.",
       source: "Global Fishing Watch v3",
+    };
+  }
+  if (layerId === "live-flight-routes-line" || layerId === "live-flight-selected-path-line") {
+    const callsign = String(props.callsign ?? "").trim() || "Flight";
+    const originCode = String(props.originCode ?? "").trim();
+    const destCode = String(props.destCode ?? "").trim();
+    const originName = String(props.originName ?? "").trim();
+    const destName = String(props.destName ?? "").trim();
+    const airline = String(props.airline ?? "").trim();
+    const routeTag = originCode && destCode ? `${originCode} → ${destCode}` : originCode || destCode;
+    const title = routeTag ? `${callsign} · ${routeTag}` : `${callsign} · ${isMl ? "വിമാന പാത" : "Live Airway"}`;
+    const routeDetail =
+      originName && destName
+        ? `${originName} → ${destName}`
+        : originName || destName || (isMl ? "കേരള / അറബിക്കടൽ വ്യോമപാത" : "Kerala & Arabian Sea airspace");
+    return {
+      badge: isMl ? "വ്യോമപാത · ADS-B" : "AIRWAY ROUTE · ADS-B",
+      title,
+      description: isMl
+        ? `${airline ? `${airline} · ` : ""}${routeDetail}. വിമാനത്തിന്റെ ഉത്ഭവ–ലക്ഷ്യ വിമാനത്താവളങ്ങളെ ബന്ധിപ്പിക്കുന്ന ഗ്രേറ്റ്-സർക്കിൾ വ്യോമപാത.`
+        : `${airline ? `${airline} · ` : ""}${routeDetail}. Source-verified great-circle airway path connecting origin and destination airports over Kerala / Arabian Sea airspace.`,
+      source: "ADS-B / OpenSky",
+    };
+  }
+  if (layerId === "boundary_2" || layerId === "boundary_3") {
+    const isMaritime = Number(props.maritime ?? 0) === 1 || props.maritime === true;
+    if (!isMaritime) return null;
+    const adminLevel = Number(props.admin_level ?? 2);
+    return {
+      badge: isMl ? "സമുദ്ര അതിർത്തി · UNCLOS" : "MARITIME BOUNDARY · UNCLOS",
+      title:
+        adminLevel === 2
+          ? isMl
+            ? "ഇന്ത്യയുടെ സമുദ്ര അതിർത്തി (12 നോട്ടിക്കൽ മൈൽ)"
+            : "India Maritime / Territorial Sea Boundary (12 NM)"
+          : isMl
+            ? "സംസ്ഥാന തീരദേശ സമുദ്ര അതിർത്തി"
+            : "Coastal State Maritime Boundary",
+      description:
+        adminLevel === 2
+          ? isMl
+            ? "UNCLOS പ്രകാരം ഇന്ത്യയുടെ 12 നോട്ടിക്കൽ മൈൽ പ്രാദേശിക സമുദ്ര അതിർത്തി (Territorial Sea) — അറബിക്കടലിലെ ഇന്ത്യൻ തീരസംരക്ഷണ സേനയുടെയും നാവികസേനയുടെയും അധികാരപരിധി."
+            : "UNCLOS 12-nautical-mile territorial sea boundary in the Arabian Sea marking Indian sovereign coastal waters and Indian Coast Guard / Navy patrol jurisdiction."
+          : isMl
+            ? "കേരളവും അയൽ തീരദേശ സംസ്ഥാനങ്ങളും തമ്മിലുള്ള സമുദ്ര അതിർത്തി രേഖ."
+            : "Inter-state coastal maritime boundary separating Kerala coastal waters from neighbouring coastal states.",
+      source: "OpenStreetMap / UNCLOS",
+    };
+  }
+  if (layerId === "kerala-rail-tracks-line") {
+    const name = String(props.name ?? "").trim() || (isMl ? "സതേൺ റെയിൽവേ കേരള ബ്രോഡ്-ഗേജ് പാത" : "Southern Railway Kerala Broad-Gauge Corridor");
+    return {
+      badge: isMl ? "റെയിൽവേ പാത · SR" : "RAIL CORRIDOR · SOUTHERN RAILWAY",
+      title: name,
+      description: isMl
+        ? "തിരുവനന്തപുരം–എറണാകുളം–ഷൊർണൂർ–മംഗളൂരു / പാലക്കാട്–കോയമ്പത്തൂർ മേഖലകളെ ബന്ധിപ്പിക്കുന്ന സതേൺ റെയിൽവേ വൈദ്യുതീകരിച്ച ബ്രോഡ്-ഗേജ് റെയിൽ പാത."
+        : "Electrified broad-gauge Southern Railway trunk and branch corridor linking Thiruvananthapuram, Kollam, Alappuzha/Kottayam, Ernakulam, Thrissur, Shoranur, Palakkad, Kozhikode, Kannur, and Kasaragod.",
+      source: "Southern Railway / OSM",
+    };
+  }
+  return null;
+}
+
+export interface HoverBoundaryTarget {
+  mode: "district" | "lsgi" | "taluk";
+  filterKey: "district" | "id";
+  filterValue: string;
+  label: string;
+  sublabel: string;
+  district: string;
+}
+
+export function resolveHoverBoundaryTarget(
+  zoom: number,
+  layerId: string,
+  props: Record<string, unknown>,
+): HoverBoundaryTarget | null {
+  const district = String(props.district ?? "").trim();
+  const id = String(props.id ?? "").trim();
+  const name = String(props.name ?? "").trim();
+  if (layerId === "taluks-fill" && id && name) {
+    return {
+      mode: "taluk",
+      filterKey: "id",
+      filterValue: id,
+      label: name,
+      sublabel: "Taluk",
+      district,
+    };
+  }
+  if ((layerId === "lsgi-fill" || layerId === "nilaavu-fill") && zoom >= 8.8 && id && name) {
+    const lsgType = String(props.lsg_type ?? "Local Body").trim() || "Local Body";
+    return {
+      mode: "lsgi",
+      filterKey: "id",
+      filterValue: id,
+      label: name,
+      sublabel: lsgType,
+      district,
+    };
+  }
+  if (district) {
+    return {
+      mode: "district",
+      filterKey: "district",
+      filterValue: district,
+      label: district,
+      sublabel: "",
+      district,
     };
   }
   return null;
