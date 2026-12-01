@@ -14,6 +14,7 @@ import {
   registerCivicMapIcons,
   registerDistrictLabelSprites,
   registerRegionLabelSprites,
+  registerTrainSprites,
   registerWeatherPillSprites,
 } from "./mapIcons";
 import { diagnostics } from "./telemetry";
@@ -300,6 +301,7 @@ export class AshareeriMapEngine {
       const iconTheme = this.effectiveIconTheme();
       registerDistrictLabelSprites(this.map, this.districts, iconTheme);
       registerRegionLabelSprites(this.map, iconTheme);
+      registerTrainSprites(this.map, iconTheme);
       registerCivicMapIcons(this.map, iconTheme);
       this.mountCivicSourcesAndLayers();
       this.applyMapLanguage();
@@ -898,6 +900,9 @@ export class AshareeriMapEngine {
     if (this.visibleLayers["live-trains"]) {
       this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson", epoch);
       this.enableLiveTrains();
+    }
+    if (this.visibleLayers.maritime) {
+      void this.enableMaritimeActivity();
     }
 
     // Stagger the two ~1.5 MB statewide GeoJSON datasets by 160ms so workers stay silky-smooth
@@ -1524,7 +1529,104 @@ export class AshareeriMapEngine {
       });
     }
 
-    // 10. Kerala Maritime: Major/Minor Ports, Harbours, Kochi Water Metro & SWTD Boat Jetties
+    // 10. Kerala Maritime: Major/Minor Ports, Harbours, Kochi Water Metro, SWTD Jetties & GFW EEZ Activity
+    const maritimeVis = this.visibleLayers.maritime ? "visible" : "none";
+    if (!this.map.getSource("kerala-eez-aoi")) {
+      this.map.addSource("kerala-eez-aoi", {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              properties: { name: "Kerala Coast & Arabian Sea EEZ Monitoring Zone" },
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [72.0, 7.2],
+                    [77.6, 7.2],
+                    [77.6, 13.0],
+                    [72.0, 13.0],
+                    [72.0, 7.2],
+                  ],
+                ],
+              },
+            },
+          ],
+        },
+      });
+    }
+    if (!this.map.getLayer("kerala-eez-outline")) {
+      this.map.addLayer({
+        id: "kerala-eez-outline",
+        type: "line",
+        source: "kerala-eez-aoi",
+        layout: { visibility: maritimeVis },
+        paint: {
+          "line-color": isDark ? "rgba(56, 212, 222, 0.35)" : "rgba(14, 116, 144, 0.30)",
+          "line-width": 1.3,
+          "line-dasharray": [4, 4],
+        },
+      });
+    }
+    if (!this.map.getSource("maritime-activity")) {
+      this.map.addSource("maritime-activity", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("maritime-activity-halo")) {
+      this.map.addLayer({
+        id: "maritime-activity-halo",
+        type: "circle",
+        source: "maritime-activity",
+        layout: { visibility: maritimeVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 7, 10, 13],
+          "circle-color": [
+            "match",
+            ["get", "event_type"],
+            "sar_dark",
+            "#ef4444",
+            "ais_gap",
+            "#ef4444",
+            "encounter",
+            "#f59e0b",
+            "loitering",
+            "#f59e0b",
+            "#06b6d4",
+          ],
+          "circle-opacity": 0.24,
+        },
+      });
+    }
+    if (!this.map.getLayer("maritime-activity-dot")) {
+      this.map.addLayer({
+        id: "maritime-activity-dot",
+        type: "circle",
+        source: "maritime-activity",
+        layout: { visibility: maritimeVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3.8, 10, 6.5],
+          "circle-color": [
+            "match",
+            ["get", "event_type"],
+            "sar_dark",
+            "#dc2626",
+            "ais_gap",
+            "#ef4444",
+            "encounter",
+            "#d97706",
+            "loitering",
+            "#f59e0b",
+            "#0891b2",
+          ],
+          "circle-stroke-width": 1.6,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+    }
     this.ensureEmptyGeoJsonSource("maritime");
     if (!this.map.getLayer("maritime-symbol")) {
       this.map.addLayer({
@@ -1532,7 +1634,7 @@ export class AshareeriMapEngine {
         type: "symbol",
         source: "maritime",
         layout: {
-          visibility: this.visibleLayers.maritime ? "visible" : "none",
+          visibility: maritimeVis,
           "icon-image": [
             "case",
             ["in", ["get", "kind_sub"], ["literal", ["port", "harbour"]]],
@@ -1609,8 +1711,8 @@ export class AshareeriMapEngine {
         source: "kerala-rail-tracks",
         layout: { visibility: railVis, "line-cap": "round", "line-join": "round" },
         paint: {
-          "line-color": isDark ? "rgba(15, 23, 42, 0.85)" : "rgba(255, 255, 255, 0.88)",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 4.2],
+          "line-color": isDark ? "#020617" : "#1e293b",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 3.2, 11, 5.8],
         },
       });
     }
@@ -1621,9 +1723,9 @@ export class AshareeriMapEngine {
         source: "kerala-rail-tracks",
         layout: { visibility: railVis, "line-cap": "butt", "line-join": "round" },
         paint: {
-          "line-color": isDark ? "#f59e0b" : "#475569",
-          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.2, 11, 2.3],
-          "line-dasharray": [3, 2],
+          "line-color": isDark ? "#fbbf24" : "#f8fafc",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.8, 11, 3.2],
+          "line-dasharray": [2.2, 2.2],
         },
       });
     }
@@ -1675,46 +1777,23 @@ export class AshareeriMapEngine {
         data: { type: "FeatureCollection", features: [] },
       });
     }
-    if (!this.map.getLayer("live-trains-halo")) {
+    if (!this.map.getLayer("live-trains-symbol")) {
       this.map.addLayer({
-        id: "live-trains-halo",
-        type: "circle",
+        id: "live-trains-symbol",
+        type: "symbol",
         source: "live-trains",
-        layout: { visibility: railVis },
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 8.5, 11, 13],
-          "circle-color": [
-            "match",
-            ["get", "category"],
-            "Vande Bharat",
-            "#ea580c",
-            "Jan Shatabdi",
-            "#0284c7",
-            "#0f766e",
+        layout: {
+          visibility: railVis,
+          "icon-image": [
+            "case",
+            ["==", ["get", "category"], "Vande Bharat"],
+            "icon-train-vande",
+            "icon-train-express",
           ],
-          "circle-opacity": 0.24,
-        },
-      });
-    }
-    if (!this.map.getLayer("live-trains-dot")) {
-      this.map.addLayer({
-        id: "live-trains-dot",
-        type: "circle",
-        source: "live-trains",
-        layout: { visibility: railVis },
-        paint: {
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 4.8, 11, 7],
-          "circle-color": [
-            "match",
-            ["get", "category"],
-            "Vande Bharat",
-            "#ea580c",
-            "Jan Shatabdi",
-            "#0284c7",
-            "#0f766e",
-          ],
-          "circle-stroke-width": 2,
-          "circle-stroke-color": "#ffffff",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.48, 9, 0.72, 12, 1.05],
+          "icon-rotate": ["get", "heading"],
+          "icon-rotation-alignment": "map",
+          "icon-allow-overlap": true,
         },
       });
     }
@@ -1723,18 +1802,18 @@ export class AshareeriMapEngine {
         id: "live-trains-label",
         type: "symbol",
         source: "live-trains",
-        minzoom: 7.4,
+        minzoom: 7.2,
         layout: {
           visibility: railVis,
           "text-field": ["get", "number"],
           "text-font": ["Noto Sans Bold"],
           "text-size": 10,
-          "text-offset": [0, -1.35],
+          "text-offset": [0, 1.85],
           "text-allow-overlap": false,
           "text-optional": true,
         },
         paint: {
-          "text-color": isDark ? "#fed7aa" : "#9a3412",
+          "text-color": isDark ? "#93c5fd" : "#1e3a8a",
           "text-halo-color": isDark ? "rgba(9, 15, 21, 0.94)" : "rgba(255, 255, 255, 0.95)",
           "text-halo-width": 1.6,
         },
@@ -1924,6 +2003,7 @@ export class AshareeriMapEngine {
           id: `train-${tr.number}`,
           number: tr.number,
           name: `${tr.number} ${tr.name}`,
+          route: `${tr.source} → ${tr.destination}`,
           category: tr.category,
           heading: tr.heading,
           next_station: tr.nextStationName,
@@ -1944,8 +2024,7 @@ export class AshareeriMapEngine {
       "kerala-rail-tracks-line",
       "kerala-rail-stations-circle",
       "kerala-rail-stations-label",
-      "live-trains-halo",
-      "live-trains-dot",
+      "live-trains-symbol",
       "live-trains-label",
     ]) {
       if (this.map.getLayer(lid)) {
@@ -1973,13 +2052,75 @@ export class AshareeriMapEngine {
       "kerala-rail-tracks-line",
       "kerala-rail-stations-circle",
       "kerala-rail-stations-label",
-      "live-trains-halo",
-      "live-trains-dot",
+      "live-trains-symbol",
       "live-trains-label",
     ]) {
       if (this.map.getLayer(lid)) {
         this.map.setLayoutProperty(lid, "visibility", "none");
       }
+    }
+  }
+
+  private maritimeActivityLoaded = false;
+  private maritimeActivityPending = false;
+
+  private async enableMaritimeActivity() {
+    if (this.maritimeActivityLoaded || this.maritimeActivityPending) return;
+    this.maritimeActivityPending = true;
+    try {
+      const resp = await fetch("/api/maritime-activity?days=14");
+      if (!resp.ok || this.destroyed) return;
+      const data = (await resp.json()) as {
+        available?: boolean;
+        events?: Array<{
+          id: string;
+          eventType: "ais_gap" | "loitering" | "encounter" | "fishing" | "sar_dark";
+          lat: number;
+          lon: number;
+          start: string | null;
+          end: string | null;
+          durationHours: number | null;
+          vesselName: string;
+          flag: string | null;
+          vesselType: string | null;
+          ssvid: string | null;
+          distanceFromShoreKm: number | null;
+          detections: number | null;
+          source: "gfw-events-v3" | "gfw-sar-v3";
+        }>;
+      };
+      if (this.destroyed || !data.available || !Array.isArray(data.events)) return;
+      const src = this.map.getSource("maritime-activity") as maplibregl.GeoJSONSource | undefined;
+      if (!src) return;
+      this.maritimeActivityLoaded = true;
+      src.setData({
+        type: "FeatureCollection",
+        features: data.events.map((ev) => ({
+          type: "Feature" as const,
+          properties: {
+            id: ev.id,
+            event_type: ev.eventType,
+            name: ev.vesselName,
+            flag: ev.flag ?? "",
+            vessel_type: ev.vesselType ?? "",
+            ssvid: ev.ssvid ?? "",
+            start: ev.start ?? "",
+            end: ev.end ?? "",
+            duration_hours: ev.durationHours ?? -1,
+            distance_km: ev.distanceFromShoreKm ?? -1,
+            detections: ev.detections ?? -1,
+            source: ev.source,
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [ev.lon, ev.lat],
+          },
+        })),
+      });
+    } catch {
+      // Optional GFW maritime feed degrades silently when offline/unconfigured
+    } finally {
+      this.maritimeActivityPending = false;
     }
   }
 
@@ -2294,7 +2435,8 @@ export class AshareeriMapEngine {
     const interactiveIds = [
       "kerala-weather-pills",
       "live-flights-symbol",
-      "live-trains-dot",
+      "live-trains-symbol",
+      "maritime-activity-dot",
       "airports-symbol",
       "maritime-symbol",
       "seamarks-lighthouses",
@@ -2373,7 +2515,7 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
-      } else if (top.layer.id === "live-trains-dot") {
+      } else if (top.layer.id === "live-trains-symbol") {
         const num = String(p.number ?? "");
         const tr = this.activeTrainsByNumber.get(num);
         if (tr) {
@@ -2399,6 +2541,34 @@ export class AshareeriMapEngine {
             lat: tr.lat,
           });
         }
+      } else if (top.layer.id === "maritime-activity-dot") {
+        const dur = Number(p.duration_hours);
+        const dist = Number(p.distance_km);
+        const det = Number(p.detections);
+        this.callbacks.onSelect({
+          kind: "maritime-activity",
+          id: String(p.id ?? "gfw-ev"),
+          name: String(p.name ?? "Unidentified Vessel"),
+          district: "Kerala EEZ · Arabian Sea",
+          eventType: (String(p.event_type ?? "fishing") as
+            | "ais_gap"
+            | "loitering"
+            | "encounter"
+            | "fishing"
+            | "sar_dark"),
+          vesselName: String(p.name ?? "Unidentified Vessel"),
+          flag: p.flag ? String(p.flag) : null,
+          vesselType: p.vessel_type ? String(p.vessel_type) : null,
+          ssvid: p.ssvid ? String(p.ssvid) : null,
+          start: p.start ? String(p.start) : null,
+          end: p.end ? String(p.end) : null,
+          durationHours: Number.isFinite(dur) && dur >= 0 ? dur : null,
+          distanceFromShoreKm: Number.isFinite(dist) && dist >= 0 ? dist : null,
+          detections: Number.isFinite(det) && det > 0 ? det : null,
+          source: p.source === "gfw-sar-v3" ? "gfw-sar-v3" : "gfw-events-v3",
+          lon,
+          lat,
+        });
       } else if (top.layer.id === "live-flights-symbol") {
         this.callbacks.onSelect({
           kind: "aircraft",
@@ -2720,7 +2890,8 @@ export class AshareeriMapEngine {
       "public-industry-symbol": { label: "Public Industry", color: "#4338ca" },
       "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
       "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
-      "live-trains-dot": { label: "Kerala Train (IST)", color: "#ea580c" },
+      "live-trains-symbol": { label: "Kerala Train (IST)", color: "#1d4ed8" },
+      "maritime-activity-dot": { label: "Kerala EEZ Vessel (GFW)", color: "#dc2626" },
     };
 
     const applyPoiHover = (hit: maplibregl.MapGeoJSONFeature | null, pt: maplibregl.Point | null) => {
@@ -2746,6 +2917,17 @@ export class AshareeriMapEngine {
       const rawName = String(
         props.name ?? props.location ?? props.callsign ?? props.road_name ?? props.district ?? meta.label,
       ).trim();
+      const dynamicCategory =
+        hit.layer.id === "live-trains-symbol"
+          ? [
+              props.route ? String(props.route) : String(props.category ?? "Southern Railway"),
+              props.next_station
+                ? `Next: ${String(props.next_station)}${props.next_eta ? ` (${String(props.next_eta)} IST)` : ""}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : meta.label;
       const key = `${hit.layer.id}:${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
       if (key !== this.hoveredPoiKey) {
         this.hoveredPoiKey = key;
@@ -2753,7 +2935,7 @@ export class AshareeriMapEngine {
       }
       this.callbacks.onHoverPoi?.({
         name: rawName || meta.label,
-        category: meta.label,
+        category: dynamicCategory,
         color: meta.color,
         x: pt.x,
         y: pt.y,
@@ -2927,7 +3109,7 @@ export class AshareeriMapEngine {
     }
     const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights" | "live-trains">, string[]> = {
       airports: ["airports-symbol"],
-      maritime: ["maritime-symbol"],
+      maritime: ["maritime-symbol", "kerala-eez-outline", "maritime-activity-halo", "maritime-activity-dot"],
       seamarks: ["seamarks-layer", "seamarks-lane", "seamarks-lighthouses"],
       ksrtc: ["ksrtc-symbol"],
       lsgi: ["lsgi-fill", "lsgi-outline"],

@@ -464,6 +464,43 @@ export function resolveAccountabilityChain(
     ];
   }
 
+  if (entity.kind === "maritime-activity") {
+    return [
+      {
+        tier: "Level 1 · Maritime Search, Rescue & EEZ Patrol",
+        tierMl: "തലം 1 · ഇന്ത്യൻ കോസ്റ്റ് ഗാർഡ് (MRCC കൊച്ചി)",
+        role: "Indian Coast Guard — Maritime Rescue Coordination Centre (Kochi)",
+        roleMl: "ഇന്ത്യൻ കോസ്റ്റ് ഗാർഡ് — MRCC കൊച്ചി",
+        incumbent: "Ministry of Defence · GoI",
+        incumbentMl: "പ്രതിരോധ മന്ത്രാലയം · കേന്ദ്ര സർക്കാർ",
+        incumbentNote: "Monitors India's Exclusive Economic Zone (EEZ), dark vessels & offshore emergencies",
+        incumbentNoteMl: "ഇന്ത്യയുടെ EEZ കടൽമേഖല, AIS ഇല്ലാത്ത കപ്പലുകൾ, കടൽ സുരക്ഷ എന്നിവ നിരീക്ഷിക്കുന്നു",
+        duty: "24x7 Maritime distress, suspicious offshore vessel reporting & coastal security coordination (Toll-free 1554).",
+        dutyMl: "24x7 കടൽ രക്ഷാപ്രവർത്തനം, സംശയാസ്പദ കപ്പലുകളുടെ വിവരശേഖരണം, തീരദേശ സുരക്ഷ (ടോൾ-ഫ്രീ 1554).",
+        helpline: "1554",
+        portalLabel: "Indian Coast Guard",
+        portalLabelMl: "ഇന്ത്യൻ കോസ്റ്റ് ഗാർഡ്",
+        portalUrl: "https://indiancoastguard.gov.in/",
+      },
+      {
+        tier: "Level 2 · State Coastal Policing & Fisheries",
+        tierMl: "തലം 2 · കേരള കോസ്റ്റൽ പോലീസ് & ഫിഷറീസ്",
+        role: "ADGP Coastal Security / Director of Fisheries, Kerala",
+        roleMl: "കോസ്റ്റൽ പോലീസ് / ഫിഷറീസ് ഡയറക്ടറേറ്റ്, കേരളം",
+        incumbent: "Government of Kerala",
+        incumbentMl: "കേരള സർക്കാർ",
+        incumbentNote: "Coordinates territorial waters (12 NM) policing, fishing permits & harbour vigilance",
+        incumbentNoteMl: "12 നോട്ടിക്കൽ മൈൽ തീരക്കടൽ സുരക്ഷയും മത്സ്യബന്ധന നിയന്ത്രണവും ഏകോപിപ്പിക്കുന്നു",
+        duty: "Enforces Kerala Marine Fishing Regulation Act (KMFR) & coastal police station patrols (Emergency 112 / 1093).",
+        dutyMl: "കേരള മറൈൻ ഫിഷിംഗ് നിയമം നടപ്പാക്കലും തീരദേശ പോലീസ് പട്രോളിംഗും (ഹെൽപ്‌ലൈൻ 112 / 1093).",
+        helpline: "1093",
+        portalLabel: "Kerala Fisheries",
+        portalLabelMl: "കേരള ഫിഷറീസ്",
+        portalUrl: "https://fisheries.kerala.gov.in/",
+      },
+    ];
+  }
+
   if (entity.kind === "airport" || entity.kind === "aircraft") {
     return [
       {

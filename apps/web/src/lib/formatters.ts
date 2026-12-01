@@ -457,6 +457,7 @@ export function buildRtiRoute(entity: SelectedEntity, lang: Language): RtiRouteI
     entity.kind === "landslide" ||
     entity.kind === "aircraft" ||
     entity.kind === "train" ||
+    entity.kind === "maritime-activity" ||
     entity.kind === "nhai-highway" ||
     (entity.kind === "airport" && (entity.category.includes("AAI") || entity.category.includes("Navy"))) ||
     (entity.kind === "maritime" &&
