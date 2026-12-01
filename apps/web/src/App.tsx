@@ -2504,7 +2504,7 @@ export function App() {
               festivals={festivalHits}
               dams={damHits}
               cursor={cursor}
-              defaultDistrict={hoveredDistrict?.district ?? sitrepDistrict}
+              defaultDistrict={hoveredDistrict?.name ?? sitrepDistrict}
               issueTelemetry={issueTelemetry}
               initialTab={almanacInitialTab}
               onClose={() => setRightSheet(null)}
