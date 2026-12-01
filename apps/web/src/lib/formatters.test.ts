@@ -6,9 +6,12 @@ import {
   DISASTER_TRIAGE_LAYERS,
   INITIAL_LAYERS,
   isChunkLoadError,
+  loadInitialTheme,
   loadInitialVisibleLayers,
+  persistTheme,
   persistVisibleLayers,
   reloadOnceForStaleChunk,
+  THEME_STORAGE_KEY,
   VISIBLE_LAYERS_STORAGE_KEY,
 } from "../App";
 import { resolveAccountabilityChain } from "../components/AccountabilityTree";
@@ -1077,5 +1080,39 @@ describe("formatters & layman civic public seam", () => {
     expect(route.draftText).toContain("RDSS");
     expect(route.draftText).toContain("feeder interruptions");
     expect(route.draftText).not.toContain("net profit/loss");
+  });
+});
+
+describe("theme persistence", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+      m,
+    };
+  };
+
+  it("falls back to OS preference when nothing saved", () => {
+    expect(loadInitialTheme(mem(), true)).toBe("tactical");
+    expect(loadInitialTheme(mem(), false)).toBe("daylight");
+    expect(loadInitialTheme(null, true)).toBe("tactical");
+  });
+
+  it("saved choice overrides OS preference", () => {
+    const s = mem();
+    persistTheme("tactical", s, false);
+    expect(s.m.get(THEME_STORAGE_KEY)).toBe("tactical");
+    expect(loadInitialTheme(s, false)).toBe("tactical");
+  });
+
+  it("clears stored choice when it matches OS, ignores junk", () => {
+    const s = mem();
+    s.setItem(THEME_STORAGE_KEY, "tactical");
+    persistTheme("tactical", s, true);
+    expect(s.m.has(THEME_STORAGE_KEY)).toBe(false);
+    s.setItem(THEME_STORAGE_KEY, "neon");
+    expect(loadInitialTheme(s, false)).toBe("daylight");
   });
 });
