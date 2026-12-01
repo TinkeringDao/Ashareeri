@@ -22,6 +22,7 @@ import { formatCount, formatDistrictMl } from "../lib/formatters";
 import { evaluatePipelineFreshness, formatLastRefreshed, toKollavarsham } from "../lib/keralaCalendar";
 import type { CivicChangeEntry, CivicSlabsPayload, Language, SearchHit, StateSummary } from "../lib/types";
 import { AntiDrugPanel } from "./AntiDrugPanel";
+import { VigilancePanel } from "./VigilancePanel";
 import { CitizenWelfarePanel } from "./CitizenWelfarePanel";
 import { CivicSlabTabPanel } from "./CivicSlabsDrawer";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
@@ -105,7 +106,7 @@ interface CivicAlmanacProps {
   onJumpTo: (hit: SearchHit) => void;
 }
 
-export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report" | "pravasi" | "antidrug";
+export type TabId = "budget" | "changes" | "mullaperiyar" | "markets" | "stats" | "report" | "pravasi" | "antidrug" | "vigilance";
 
 const REPO_URL = "https://github.com/TinkeringDao/Ashareeri";
 
@@ -165,9 +166,10 @@ export function CivicAlmanac({
 
   const tabs: Array<{ id: TabId; labelEn: string; labelMl: string; icon: typeof Megaphone }> = [
     { id: "report", labelEn: "Report & RTI", labelMl: "പരാതി & RTI", icon: Megaphone },
-    { id: "antidrug", labelEn: "Anti-Drug", labelMl: "ലഹരി വിരുദ്ധം", icon: ShieldAlert },
-    { id: "stats", labelEn: "Welfare", labelMl: "ക്ഷേമം", icon: Scale },
-    { id: "pravasi", labelEn: "Pravasi", labelMl: "പ്രവാസികൾ", icon: Globe2 },
+    { id: "vigilance", labelEn: "Anti-Bribery", labelMl: "കൈക്കൂലി", icon: Scale },
+    { id: "antidrug", labelEn: "Anti-Drug", labelMl: "ലഹരി", icon: ShieldAlert },
+    { id: "stats", labelEn: "Welfare", labelMl: "ക്ഷേമം", icon: UserCheck },
+    { id: "pravasi", labelEn: "Pravasi", labelMl: "പ്രവാസി", icon: Globe2 },
   ];
 
   const totalBudgetCr = budget?.total_net_expenditure_cr ?? 227567;
@@ -218,7 +220,7 @@ export function CivicAlmanac({
       <div
         role="tablist"
         aria-label={isMl ? "പരാതിയും അവകാശവും വിഭാഗങ്ങൾ" : "Report & Rights sections"}
-        className="grid grid-cols-4 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
+        className="grid grid-cols-5 border-b border-[var(--border-hairline)] bg-[var(--bg-ground)]/60"
       >
         {tabs.map(({ id, labelEn, labelMl, icon: Icon }) => {
           const active = tab === id;
@@ -1465,6 +1467,10 @@ export function CivicAlmanac({
             onJumpTo={onJumpTo}
             onClose={onClose}
           />
+        )}
+
+        {tab === "vigilance" && (
+          <VigilancePanel lang={lang} defaultDistrict={defaultDistrict} />
         )}
       </div>
     </aside>
