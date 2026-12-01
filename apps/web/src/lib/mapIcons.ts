@@ -38,7 +38,47 @@ export type MapIconId =
   | "icon-kiifb-power"
   | "icon-kiifb-infra"
   | "icon-kiifb-stalled"
-  | "icon-focus-pin";
+  | "icon-focus-pin"
+  | "icon-vessel-ais"
+  | "icon-vessel-port"
+  | "icon-vessel-alert"
+  | "icon-vessel-sar";
+
+export type MaritimeVesselIconId =
+  | "icon-vessel-ais"
+  | "icon-vessel-port"
+  | "icon-vessel-alert"
+  | "icon-vessel-sar";
+
+export function resolveMaritimeVesselIcon(eventType: string): MaritimeVesselIconId {
+  const t = eventType.trim().toLowerCase();
+  if (t === "port_visit" || t.includes("port")) return "icon-vessel-port";
+  if (t === "sar_dark" || t === "ais_gap" || t.includes("sar") || t.includes("gap")) {
+    return "icon-vessel-sar";
+  }
+  if (t === "encounter" || t === "loitering" || t.includes("encounter") || t.includes("loiter")) {
+    return "icon-vessel-alert";
+  }
+  return "icon-vessel-ais";
+}
+
+export function buildMaritimeVesselIconExpr(): DataDrivenPropertyValueSpecification<string> {
+  return [
+    "match",
+    ["get", "event_type"],
+    "port_visit",
+    "icon-vessel-port",
+    "sar_dark",
+    "icon-vessel-sar",
+    "ais_gap",
+    "icon-vessel-sar",
+    "encounter",
+    "icon-vessel-alert",
+    "loitering",
+    "icon-vessel-alert",
+    "icon-vessel-ais",
+  ];
+}
 
 export const KIIFB_SECTOR_MAP_ICON: Record<KiifbSector, MapIconId> = {
   power: "icon-kiifb-power",
@@ -520,6 +560,105 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
 
 const STATIC_ICON_CACHE = new Map<string, ImageData>();
 
+/**
+ * Renders standalone maritime OSINT vessel symbols (MarineTraffic / VesselFinder /
+ * Global Fishing Watch / WorldView convention):
+ * - `icon-vessel-ais`: pointed AIS directional ship chevron (offshore underway vessel)
+ * - `icon-vessel-port`: top-down cargo/vessel hull with deckhouse (docked / port visit)
+ * - `icon-vessel-alert`: amber directional ship chevron (loitering / encounter)
+ * - `icon-vessel-sar`: crimson Sentinel-1 SAR radar diamond with target reticles (AIS off)
+ */
+function renderMaritimeVesselIconData(id: MaritimeVesselIconId, theme: ThemeMode): ImageData | null {
+  const isDark = theme === "tactical";
+  const canvas = document.createElement("canvas");
+  canvas.width = 56;
+  canvas.height = 56;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.save();
+  ctx.scale(2, 2); // 28x28 logical coordinate space
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.shadowColor = isDark ? "rgba(0, 0, 0, 0.72)" : "rgba(15, 23, 42, 0.34)";
+  ctx.shadowBlur = 3;
+  ctx.shadowOffsetY = 1;
+
+  const outline = isDark ? "#06101a" : "#ffffff";
+
+  if (id === "icon-vessel-port") {
+    // Top-down docked ship hull with pointed bow, squared stern & wheelhouse
+    const hull = new Path2D("M14 2.5 L19.2 8.8 L19.2 23.2 Q19.2 24.5 17.8 24.5 L10.2 24.5 Q8.8 24.5 8.8 23.2 L8.8 8.8 Z");
+    ctx.fillStyle = isDark ? "#34d399" : "#059669";
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    ctx.fill(hull);
+    ctx.stroke(hull);
+
+    // Clear shadow for crisp interior deckhouse details
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = isDark ? "#062c22" : "rgba(255, 255, 255, 0.92)";
+    ctx.fillRect(11.3, 17.6, 5.4, 3.6); // aft bridge / wheelhouse
+    ctx.fillStyle = isDark ? "rgba(6, 44, 34, 0.55)" : "rgba(255, 255, 255, 0.55)";
+    ctx.fillRect(11.6, 11.4, 4.8, 2.2); // forward cargo hatch
+    ctx.fillRect(11.6, 14.5, 4.8, 2.0); // midship cargo hatch
+  } else if (id === "icon-vessel-ais" || id === "icon-vessel-alert") {
+    // Classic MarineTraffic / WorldView pointed AIS vessel arrowhead chevron
+    const chevron = new Path2D("M14 2.2 L21.8 23.4 L14 19.2 L6.2 23.4 Z");
+    ctx.fillStyle =
+      id === "icon-vessel-alert"
+        ? isDark
+          ? "#fbbf24"
+          : "#d97706"
+        : isDark
+          ? "#22d3ee"
+          : "#0891b2";
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    ctx.fill(chevron);
+    ctx.stroke(chevron);
+
+    // Subtle centerline keel highlight
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = isDark ? "rgba(6, 16, 26, 0.65)" : "rgba(255, 255, 255, 0.85)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(14, 7.2);
+    ctx.lineTo(14, 16.5);
+    ctx.stroke();
+  } else {
+    // Sentinel-1 SAR Dark Vessel (AIS Off): crimson radar diamond + crosshair ticks
+    const diamond = new Path2D("M14 4.2 L23.8 14 L14 23.8 L4.2 14 Z");
+    ctx.fillStyle = isDark ? "#f87171" : "#dc2626";
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.0;
+    ctx.fill(diamond);
+    ctx.stroke(diamond);
+
+    ctx.shadowColor = "transparent";
+    // Center radar echo pip
+    ctx.fillStyle = isDark ? "#06101a" : "#ffffff";
+    ctx.beginPath();
+    ctx.arc(14, 14, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle corner SAR target brackets
+    ctx.strokeStyle = isDark ? "#fca5a5" : "#991b1b";
+    ctx.lineWidth = 1.5;
+    strokePath(ctx, "M14 1.4 V3.6 M14 24.4 V26.6 M1.4 14 H3.6 M24.4 14 H26.6", 1.5);
+  }
+
+  ctx.restore();
+  return ctx.getImageData(0, 0, 56, 56);
+}
+
+const MARITIME_VESSEL_ICONS: readonly MaritimeVesselIconId[] = [
+  "icon-vessel-ais",
+  "icon-vessel-port",
+  "icon-vessel-alert",
+  "icon-vessel-sar",
+];
+
 export function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): void {
   const specs = getStaticSpecs(theme);
   for (const spec of specs) {
@@ -534,6 +673,19 @@ export function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): void 
       map.removeImage(spec.id);
     }
     map.addImage(spec.id, imgData, { pixelRatio: 2 });
+  }
+  for (const vesselIconId of MARITIME_VESSEL_ICONS) {
+    const cacheKey = `${theme}:${vesselIconId}`;
+    let imgData = STATIC_ICON_CACHE.get(cacheKey) ?? null;
+    if (!imgData) {
+      imgData = renderMaritimeVesselIconData(vesselIconId, theme);
+      if (imgData) STATIC_ICON_CACHE.set(cacheKey, imgData);
+    }
+    if (!imgData) continue;
+    if (map.hasImage(vesselIconId)) {
+      map.removeImage(vesselIconId);
+    }
+    map.addImage(vesselIconId, imgData, { pixelRatio: 2 });
   }
 }
 
