@@ -807,4 +807,105 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("queries GFW port_visits and fishing in separate requests, preserves port_visit type, and never edge-caches empty maritime payloads", async () => {
+    const origFetch = globalThis.fetch;
+    const eventDatasetBatches: string[][] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (target.includes("gateway.api.globalfishingwatch.org/v3/events")) {
+        const reqBody = JSON.parse(String(init?.body ?? "{}")) as { datasets?: string[] };
+        const ds = reqBody.datasets ?? [];
+        eventDatasetBatches.push(ds);
+        if (ds.includes("public-global-port-visits-events:latest")) {
+          return new Response(
+            JSON.stringify({
+              entries: [
+                {
+                  id: "pv-cochin-1",
+                  type: "port_visit",
+                  start: "2026-11-28T06:00:00Z",
+                  end: "2026-11-29T12:00:00Z",
+                  position: { lat: 9.966, lon: 76.261 },
+                  vessel: { name: "NEHRU SHATABDI", flag: "IND", ssvid: "419000111", type: "cargo" },
+                  distances: { startDistanceFromShoreKm: 0.4 },
+                },
+              ],
+            }),
+            { status: 201, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (ds.includes("public-global-fishing-events:latest")) {
+          return new Response(
+            JSON.stringify({
+              entries: [
+                {
+                  id: "fish-vizhinjam-1",
+                  type: "fishing",
+                  start: "2026-11-28T02:00:00Z",
+                  end: "2026-11-28T10:00:00Z",
+                  position: { lat: 8.077, lon: 77.097 },
+                  vessel: { name: "ST MARIA", flag: "IND", ssvid: "419000222", type: "fishing" },
+                  distances: { startDistanceFromShoreKm: 34.2 },
+                },
+              ],
+            }),
+            { status: 201, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        return new Response(JSON.stringify({ entries: [] }), { status: 200 });
+      }
+      if (target.includes("gateway.api.globalfishingwatch.org/v3/4wings/report")) {
+        return new Response(
+          JSON.stringify({
+            entries: [
+              { "public-global-sar-presence:latest": [{ lat: 9.8, lon: 76.0, detections: 12 }] },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/maritime-activity?days=14", { method: "GET" }),
+        env: { GFW_API_TOKEN: "gfw-secret-demo" },
+      });
+      expect(res.status).toBe(200);
+      expect(eventDatasetBatches.length).toBeGreaterThanOrEqual(2);
+      expect(eventDatasetBatches.some((b) => b.length === 1 && b[0] === "public-global-port-visits-events:latest")).toBe(true);
+      expect(eventDatasetBatches.some((b) => b.length === 1 && b[0] === "public-global-fishing-events:latest")).toBe(true);
+
+      const body = (await res.json()) as {
+        available: boolean;
+        counts: { total: number; portVisit: number; fishing: number; sarDark: number };
+        events: Array<{ eventType: string; vesselName: string }>;
+      };
+      expect(body.counts.portVisit).toBe(1);
+      expect(body.counts.fishing).toBe(1);
+      expect(body.counts.sarDark).toBe(1);
+      expect(body.events.some((e) => e.eventType === "port_visit" && e.vesselName === "NEHRU SHATABDI")).toBe(true);
+      expect(body.events.some((e) => e.eventType === "fishing" && e.vesselName === "ST MARIA")).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ entries: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as typeof fetch;
+    try {
+      const emptyRes = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/maritime-activity?days=14", { method: "GET" }),
+        env: { GFW_API_TOKEN: "gfw-secret-demo" },
+      });
+      expect(emptyRes.status).toBe(200);
+      expect(emptyRes.headers.get("Cache-Control") ?? "").toContain("no-store");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });
