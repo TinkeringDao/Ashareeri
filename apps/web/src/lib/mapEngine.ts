@@ -17,9 +17,10 @@ import {
   registerRegionLabelSprites,
   registerTrainSprites,
   registerWeatherPillSprites,
+  resolvePoiHoverIconId,
 } from "./mapIcons";
 import { diagnostics } from "./telemetry";
-import { describeMaritimeLine } from "./plainLanguage";
+import { describeMaritimeLine, resolveHoverBoundaryTarget, type HoverBoundaryTarget } from "./plainLanguage";
 import type {
   BasemapMode,
   DistrictMeta,
@@ -122,7 +123,9 @@ export interface MapEngineCallbacks {
   onSelect: (entity: SelectedEntity) => void;
   onBlankClick?: (lon: number, lat: number) => void;
   onCursorMove?: (coords: { lon: number; lat: number; zoom: number }) => void;
-  onHoverDistrict?: (hover: { name: string; x: number; y: number } | null) => void;
+  onHoverDistrict?: (
+    hover: { name: string; sublabel?: string; district?: string; mode?: "district" | "lsgi" | "taluk"; x: number; y: number } | null,
+  ) => void;
   onHoverPoi?: (hover: { name: string; category: string; color: string; x: number; y: number } | null) => void;
   onLiveStats?: (stats: LiveOsintStats) => void;
 }
@@ -179,7 +182,18 @@ export class AshareeriMapEngine {
   private hoveredDistrictName = "";
   private pendingMoveCoords: { lon: number; lat: number; zoom: number } | null = null;
   private flightsTimer: number | null = null;
-  private flightRouteCache = new Map<string, { origin?: [number, number]; dest?: [number, number] } | null>();
+  private flightRouteCache = new Map<
+    string,
+    {
+      origin?: [number, number];
+      dest?: [number, number];
+      originCode?: string;
+      originName?: string;
+      destCode?: string;
+      destName?: string;
+      airline?: string;
+    } | null
+  >();
   private activeFlightArc: { callsign: string; lon: number; lat: number; pinned: boolean } | null = null;
   private hydrateTimer: number | null = null;
   private heavyHydrateTimer: number | null = null;
@@ -2143,7 +2157,18 @@ export class AshareeriMapEngine {
       if (coords.length >= 2) {
         features.push({
           type: "Feature",
-          properties: { callsign: ac.callsign },
+          properties: {
+            callsign: ac.callsign,
+            originCode: route.originCode ?? "",
+            originName: route.originName ?? "",
+            destCode: route.destCode ?? "",
+            destName: route.destName ?? "",
+            airline: route.airline ?? "",
+            name:
+              route.originCode && route.destCode
+                ? `${ac.callsign} (${route.originCode} → ${route.destCode})`
+                : `${ac.callsign} Airway`,
+          },
           geometry: { type: "LineString", coordinates: coords },
         });
       }
@@ -2170,8 +2195,9 @@ export class AshareeriMapEngine {
             }
             const rt = (await r.json()) as {
               available?: boolean;
-              origin?: { lat?: number | null; lon?: number | null } | null;
-              destination?: { lat?: number | null; lon?: number | null } | null;
+              airline?: string | null;
+              origin?: { lat?: number | null; lon?: number | null; iata?: string | null; icao?: string | null; name?: string | null } | null;
+              destination?: { lat?: number | null; lon?: number | null; iata?: string | null; icao?: string | null; name?: string | null } | null;
             };
             const parsed =
               rt?.available
@@ -2184,6 +2210,11 @@ export class AshareeriMapEngine {
                       typeof rt.destination?.lon === "number" && typeof rt.destination?.lat === "number"
                         ? ([rt.destination.lon, rt.destination.lat] as [number, number])
                         : undefined,
+                    originCode: String(rt.origin?.iata ?? rt.origin?.icao ?? "").trim() || undefined,
+                    originName: String(rt.origin?.name ?? "").trim() || undefined,
+                    destCode: String(rt.destination?.iata ?? rt.destination?.icao ?? "").trim() || undefined,
+                    destName: String(rt.destination?.name ?? "").trim() || undefined,
+                    airline: String(rt.airline ?? "").trim() || undefined,
                   }
                 : null;
             this.flightRouteCache.set(ac.callsign, parsed);
@@ -2228,7 +2259,20 @@ export class AshareeriMapEngine {
     return out;
   }
 
-  private applyFlightArcGeometry(callsign: string, lon: number, lat: number, route: { origin?: [number, number]; dest?: [number, number] } | null) {
+  private applyFlightArcGeometry(
+    callsign: string,
+    lon: number,
+    lat: number,
+    route: {
+      origin?: [number, number];
+      dest?: [number, number];
+      originCode?: string;
+      originName?: string;
+      destCode?: string;
+      destName?: string;
+      airline?: string;
+    } | null,
+  ) {
     const s = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
     if (!s) return;
     if (!route || (!route.origin && !route.dest)) {
@@ -2248,7 +2292,24 @@ export class AshareeriMapEngine {
     if (coords.length >= 2) {
       s.setData({
         type: "FeatureCollection",
-        features: [{ type: "Feature", properties: { callsign }, geometry: { type: "LineString", coordinates: coords } }],
+        features: [
+          {
+            type: "Feature",
+            properties: {
+              callsign,
+              originCode: route.originCode ?? "",
+              originName: route.originName ?? "",
+              destCode: route.destCode ?? "",
+              destName: route.destName ?? "",
+              airline: route.airline ?? "",
+              name:
+                route.originCode && route.destCode
+                  ? `${callsign} (${route.originCode} → ${route.destCode})`
+                  : `${callsign} Airway`,
+            },
+            geometry: { type: "LineString", coordinates: coords },
+          },
+        ],
       });
     }
   }
@@ -2271,21 +2332,34 @@ export class AshareeriMapEngine {
     selSrc.setData(EMPTY_FC);
     void fetch(`/api/flight-route?callsign=${encodeURIComponent(clean)}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((rt: { available?: boolean; origin?: { lat?: number | null; lon?: number | null } | null; destination?: { lat?: number | null; lon?: number | null } | null } | null) => {
-        if (this.destroyed) return;
-        const parsed =
-          rt?.available
-            ? {
-                origin:
-                  typeof rt.origin?.lon === "number" && typeof rt.origin?.lat === "number"
-                    ? ([rt.origin.lon, rt.origin.lat] as [number, number])
-                    : undefined,
-                dest:
-                  typeof rt.destination?.lon === "number" && typeof rt.destination?.lat === "number"
-                    ? ([rt.destination.lon, rt.destination.lat] as [number, number])
-                    : undefined,
-              }
-            : null;
+      .then(
+        (
+          rt: {
+            available?: boolean;
+            airline?: string | null;
+            origin?: { lat?: number | null; lon?: number | null; iata?: string | null; icao?: string | null; name?: string | null } | null;
+            destination?: { lat?: number | null; lon?: number | null; iata?: string | null; icao?: string | null; name?: string | null } | null;
+          } | null,
+        ) => {
+          if (this.destroyed) return;
+          const parsed =
+            rt?.available
+              ? {
+                  origin:
+                    typeof rt.origin?.lon === "number" && typeof rt.origin?.lat === "number"
+                      ? ([rt.origin.lon, rt.origin.lat] as [number, number])
+                      : undefined,
+                  dest:
+                    typeof rt.destination?.lon === "number" && typeof rt.destination?.lat === "number"
+                      ? ([rt.destination.lon, rt.destination.lat] as [number, number])
+                      : undefined,
+                  originCode: String(rt.origin?.iata ?? rt.origin?.icao ?? "").trim() || undefined,
+                  originName: String(rt.origin?.name ?? "").trim() || undefined,
+                  destCode: String(rt.destination?.iata ?? rt.destination?.icao ?? "").trim() || undefined,
+                  destName: String(rt.destination?.name ?? "").trim() || undefined,
+                  airline: String(rt.airline ?? "").trim() || undefined,
+                }
+              : null;
         this.flightRouteCache.set(clean, parsed);
         if (this.activeFlightArc?.callsign === clean) {
           this.applyFlightArcGeometry(clean, this.activeFlightArc.lon, this.activeFlightArc.lat, parsed);
@@ -2685,6 +2759,8 @@ export class AshareeriMapEngine {
     hit: maplibregl.MapGeoJSONFeature,
   ): { icon: string; baseSize: number; rotate?: number; align?: "map" | "viewport"; anchor?: "center" | "bottom" } | null {
     const p = (hit.properties ?? {}) as Record<string, unknown>;
+    const icon = resolvePoiHoverIconId(hit.layer.id, p);
+    if (!icon) return null;
     const z = this.map.getZoom();
     const lerp = (z0: number, v0: number, z1: number, v1: number) => {
       const t = Math.max(0, Math.min(1, (z - z0) / (z1 - z0)));
@@ -2692,42 +2768,55 @@ export class AshareeriMapEngine {
     };
     switch (hit.layer.id) {
       case "kerala-rail-stations-symbol":
-        return { icon: "icon-rail-station", baseSize: z < 9 ? lerp(6.2, 0.28, 9, 0.44) : lerp(9, 0.44, 12, 0.64), anchor: "bottom" };
+        return { icon, baseSize: z < 9 ? lerp(6.2, 0.28, 9, 0.44) : lerp(9, 0.44, 12, 0.64), anchor: "bottom" };
       case "live-trains-symbol":
         return {
-          icon: String(p.sprite_id ?? "icon-train-express-se"),
+          icon,
           baseSize: z < 9 ? lerp(6.5, 0.36, 9, 0.58) : lerp(9, 0.58, 12, 0.92),
           rotate: Number(p.sprite_rotate ?? 0),
           align: "map",
         };
       case "live-flights-symbol":
-        return { icon: "icon-aircraft", baseSize: lerp(6, 0.58, 11, 0.88), rotate: Number(p.heading ?? 0), align: "map" };
+        return { icon, baseSize: lerp(6, 0.58, 11, 0.88), rotate: Number(p.heading ?? 0), align: "map" };
       case "airports-symbol":
-        return { icon: "icon-airport", baseSize: lerp(6, 0.54, 11, 0.88) };
+        return { icon, baseSize: lerp(6, 0.56, 11, 0.9) };
       case "maritime-symbol":
-        return { icon: ["port", "harbour"].includes(String(p.kind_sub ?? "")) ? "icon-port" : "icon-jetty", baseSize: lerp(6, 0.46, 11, 0.82) };
+        return { icon, baseSize: lerp(6, 0.46, 11, 0.82) };
+      case "maritime-activity-dot":
+        return {
+          icon,
+          baseSize: z < 8 ? lerp(5, 0.62, 8, 0.84) : lerp(8, 0.84, 11, 1.05),
+          rotate: Number(p.heading ?? 0),
+          align: "map",
+        };
       case "seamarks-lighthouses":
-        return { icon: "icon-lighthouse", baseSize: lerp(6, 0.48, 11, 0.82) };
+        return { icon, baseSize: lerp(6, 0.56, 11, 0.88) };
       case "ksrtc-symbol":
-        return { icon: "icon-ksrtc-bus", baseSize: z < 9 ? lerp(6, 0.34, 9, 0.50) : lerp(9, 0.50, 12, 0.74) };
+        return { icon, baseSize: z < 9 ? lerp(6, 0.34, 9, 0.5) : lerp(9, 0.5, 12, 0.74) };
       case "universities-symbol":
-        return { icon: "icon-university", baseSize: lerp(6, 0.46, 11, 0.8) };
+        return { icon, baseSize: lerp(6, 0.42, 11, 0.84) };
       case "dams-symbol":
-        return { icon: "icon-dam", baseSize: lerp(6, 0.48, 11, 0.84) };
+        return {
+          icon,
+          baseSize: icon === "icon-mullaperiyar-anim" ? lerp(6, 0.68, 11, 0.96) : lerp(6, 0.5, 11, 0.84),
+        };
       case "landslides-symbol":
-        return { icon: "icon-landslide", baseSize: lerp(6, 0.46, 11, 0.82) };
+      case "landslides-dots":
+        return { icon, baseSize: lerp(6, 0.46, 11, 0.82) };
       case "ai-cameras-symbol":
-        return { icon: "icon-camera", baseSize: lerp(7, 0.48, 12, 0.82) };
+      case "ai-cameras-dots":
+        return { icon, baseSize: z < 10 ? lerp(6, 0.36, 10, 0.6) : lerp(10, 0.6, 14, 0.86) };
       case "ecology-symbol":
-        return { icon: "icon-ecology", baseSize: lerp(6, 0.46, 11, 0.8) };
+        return { icon, baseSize: lerp(6, 0.46, 11, 0.8) };
       case "forests-symbol":
-        return { icon: "icon-forest", baseSize: lerp(6, 0.46, 11, 0.8) };
+        return { icon, baseSize: lerp(6, 0.5, 11, 0.86) };
       case "festivals-symbol":
-        return { icon: "icon-festival", baseSize: lerp(6, 0.46, 11, 0.8) };
+        return { icon, baseSize: lerp(6, 0.5, 11, 0.84) };
       case "public-industry-symbol":
-        return { icon: "icon-industry", baseSize: lerp(6, 0.46, 11, 0.8) };
+        return { icon, baseSize: lerp(6, 0.48, 11, 0.84) };
       case "kiifb-projects-symbol":
-        return { icon: `icon-kiifb-${String(p.sector ?? "infra")}`, baseSize: lerp(7, 0.46, 12, 0.8) };
+      case "kiifb-projects-dots":
+        return { icon, baseSize: z < 10 ? lerp(6, 0.34, 10, 0.56) : lerp(10, 0.56, 14, 0.82) };
       default:
         return null;
     }
@@ -2895,11 +2984,16 @@ export class AshareeriMapEngine {
       "nhai-highways-line",
       "kiifb-corridors-line",
       "pwd-roads-line",
+      "live-flight-selected-path-line",
+      "live-flight-routes-line",
+      "kerala-rail-tracks-line",
       "seamarks-lane",
       "kerala-eez-outline",
-      "taluks-fill",
+      "boundary_2",
+      "boundary_3",
       "lsgi-fill",
       "nilaavu-fill",
+      "taluks-fill",
     ];
 
     this.map.on("click", (ev) => {
@@ -2908,7 +3002,7 @@ export class AshareeriMapEngine {
         this.seaLinePopup = null;
       }
       const present = interactiveIds.filter((id) => Boolean(this.map.getLayer(id)));
-      const pad = 7;
+      const pad = 9;
       const hits = this.map
         .queryRenderedFeatures(
           [
@@ -2917,6 +3011,12 @@ export class AshareeriMapEngine {
           ],
           { layers: present },
         )
+        .filter((f) => {
+          if (f.layer.id === "boundary_2" || f.layer.id === "boundary_3") {
+            return Number(f.properties?.maritime ?? 0) === 1 || f.properties?.maritime === true;
+          }
+          return true;
+        })
         .sort((a, b) => interactiveIds.indexOf(a.layer.id) - interactiveIds.indexOf(b.layer.id));
       const top = hits[0];
       const lon = ev.lngLat.lng;
@@ -3000,8 +3100,16 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
-      } else if (top.layer.id === "seamarks-lane" || top.layer.id === "kerala-eez-outline") {
-        this.openSeaLinePopup(top.layer.id, lon, lat);
+      } else if (
+        top.layer.id === "seamarks-lane" ||
+        top.layer.id === "kerala-eez-outline" ||
+        top.layer.id === "live-flight-routes-line" ||
+        top.layer.id === "live-flight-selected-path-line" ||
+        top.layer.id === "kerala-rail-tracks-line" ||
+        top.layer.id === "boundary_2" ||
+        top.layer.id === "boundary_3"
+      ) {
+        this.openSeaLinePopup(top.layer.id, lon, lat, (top.properties ?? {}) as Record<string, unknown>);
         return;
       } else if (top.layer.id === "maritime-activity-dot") {
         const dur = Number(p.duration_hours);
@@ -3321,19 +3429,31 @@ export class AshareeriMapEngine {
       typeof window.matchMedia === "function" &&
       window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-    const applyDistrictHover = (districtName: string, pt: maplibregl.Point | null) => {
-      if (districtName !== this.hoveredDistrictName) {
-        this.hoveredDistrictName = districtName;
-        const filterExpr = ["==", ["get", "district"], districtName || "__none__"] as maplibregl.FilterSpecification;
+    const applyDistrictHover = (target: HoverBoundaryTarget | null, pt: maplibregl.Point | null) => {
+      const nextKey = target ? `${target.mode}:${target.filterKey}:${target.filterValue}` : "";
+      if (nextKey !== this.hoveredDistrictName) {
+        this.hoveredDistrictName = nextKey;
+        const lsgiFilter = (
+          target && (target.mode === "district" || target.mode === "lsgi")
+            ? ["==", ["get", target.filterKey], target.filterValue]
+            : ["==", ["get", "district"], "__none__"]
+        ) as maplibregl.FilterSpecification;
         if (this.map.getLayer("district-hover-fill")) {
-          this.map.setFilter("district-hover-fill", filterExpr);
+          this.map.setFilter("district-hover-fill", lsgiFilter);
         }
         if (this.map.getLayer("district-hover-outline")) {
-          this.map.setFilter("district-hover-outline", filterExpr);
+          this.map.setFilter("district-hover-outline", lsgiFilter);
         }
       }
-      if (districtName && pt) {
-        this.callbacks.onHoverDistrict?.({ name: districtName, x: pt.x, y: pt.y });
+      if (target && pt) {
+        this.callbacks.onHoverDistrict?.({
+          name: target.label,
+          sublabel: target.sublabel || undefined,
+          district: target.district || undefined,
+          mode: target.mode,
+          x: pt.x,
+          y: pt.y,
+        });
       } else {
         this.callbacks.onHoverDistrict?.(null);
       }
@@ -3344,10 +3464,22 @@ export class AshareeriMapEngine {
       "landslides-symbol": { label: "Landslide Risk", color: "#dc2626" },
       "landslides-dots": { label: "Landslide Risk", color: "#dc2626" },
       "ai-cameras-symbol": { label: "MVD AI Camera", color: "#b91c1c" },
+      "ai-cameras-dots": { label: "MVD AI Camera", color: "#b91c1c" },
       "kiifb-projects-symbol": { label: "KIIFB Project", color: "#154c8a" },
+      "kiifb-projects-dots": { label: "KIIFB Project", color: "#154c8a" },
       "airports-symbol": { label: "Airport", color: "#0284c7" },
       "maritime-symbol": { label: "Port / Water Metro", color: "#0e7490" },
-      "seamarks-symbol": { label: "Lighthouse / Seamark", color: "#dc2626" },
+      "seamarks-lighthouses": { label: "Lighthouse (DGLL)", color: "#0e7490" },
+      "seamarks-lane": { label: "Maritime Lane", color: "#0e7490" },
+      "kerala-eez-outline": { label: "EEZ Monitoring Zone", color: "#0e7490" },
+      "boundary_2": { label: "Maritime Boundary (12 NM)", color: "#0e7490" },
+      "boundary_3": { label: "Coastal Maritime Boundary", color: "#0e7490" },
+      "live-flight-routes-line": { label: "Airway Route (ADS-B)", color: "#0284c7" },
+      "live-flight-selected-path-line": { label: "Airway Route (ADS-B)", color: "#0284c7" },
+      "kerala-rail-tracks-line": { label: "Southern Railway Corridor", color: "#b45309" },
+      "nhai-highways-line": { label: "National Highway (NHAI)", color: "#d97706" },
+      "kiifb-corridors-line": { label: "KIIFB Highway Corridor", color: "#2563eb" },
+      "pwd-roads-line": { label: "PWD Road Warranty (DLP)", color: "#ea580c" },
       "ksrtc-symbol": { label: "KSRTC Hub", color: "#c2410c" },
       "universities-symbol": { label: "University / Medical", color: "#1d4ed8" },
       "festivals-symbol": { label: "Civic Body", color: "#b45309" },
@@ -3357,11 +3489,11 @@ export class AshareeriMapEngine {
       "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
       "live-trains-symbol": { label: "Kerala Train (IST)", color: "#1d4ed8" },
       "kerala-rail-stations-symbol": { label: "Railway Station", color: "#b45309" },
-      "maritime-activity-dot": { label: "Kerala EEZ Vessel (GFW)", color: "#dc2626" },
+      "maritime-activity-dot": { label: "Kerala EEZ Vessel (GFW)", color: "#0891b2" },
     };
 
     const applyPoiHover = (hit: maplibregl.MapGeoJSONFeature | null, pt: maplibregl.Point | null) => {
-      if (!hit || !pt || hit.geometry.type !== "Point") {
+      if (!hit || !pt) {
         if (this.hoveredPoiKey) {
           this.hoveredPoiKey = "";
           this.setPoiHoverPoint(null, null);
@@ -3388,10 +3520,9 @@ export class AshareeriMapEngine {
         this.callbacks.onHoverPoi?.(null);
         return;
       }
-      const coords = hit.geometry.coordinates as [number, number];
       const props = (hit.properties ?? {}) as Record<string, unknown>;
       const rawName = String(
-        props.name ?? props.location ?? props.callsign ?? props.road_name ?? props.district ?? meta.label,
+        props.name ?? props.road_name ?? props.section_label ?? props.location ?? props.callsign ?? props.route_code ?? props.district ?? meta.label,
       ).trim();
       const dynamicCategory =
         hit.layer.id === "live-trains-symbol"
@@ -3403,25 +3534,52 @@ export class AshareeriMapEngine {
             ]
               .filter(Boolean)
               .join(" · ")
-          : meta.label;
-      const key = `${hit.layer.id}:${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
-      if (key !== this.hoveredPoiKey) {
-        this.hoveredPoiKey = key;
-        this.setPoiHoverPoint(coords[0], coords[1], meta.color, this.resolveHoveredPoiVisual(hit));
-        if (hit.layer.id === "live-flights-symbol") {
-          if (!this.activeFlightArc?.pinned) {
-            this.renderSelectedFlightArc(String(props.callsign ?? ""), coords[0], coords[1], false);
+          : hit.layer.id === "maritime-activity-dot"
+            ? String(props.event_type ?? "") === "port_visit"
+              ? "Docked / Port Visit"
+              : String(props.event_type ?? "") === "sar_dark"
+                ? "SAR Dark Vessel"
+                : "Arabian Sea Vessel"
+            : hit.layer.id === "nhai-highways-line" && props.route_code
+              ? `${String(props.route_code)} · NHAI`
+              : meta.label;
+      const dynamicColor =
+        hit.layer.id === "maritime-activity-dot"
+          ? String(props.event_type ?? "") === "port_visit"
+            ? "#059669"
+            : String(props.event_type ?? "") === "sar_dark"
+              ? "#dc2626"
+              : "#0891b2"
+          : meta.color;
+
+      if (hit.geometry.type === "Point") {
+        const coords = hit.geometry.coordinates as [number, number];
+        const key = `${hit.layer.id}:${coords[0].toFixed(4)},${coords[1].toFixed(4)}`;
+        if (key !== this.hoveredPoiKey) {
+          this.hoveredPoiKey = key;
+          this.setPoiHoverPoint(coords[0], coords[1], dynamicColor, this.resolveHoveredPoiVisual(hit));
+          if (hit.layer.id === "live-flights-symbol") {
+            if (!this.activeFlightArc?.pinned) {
+              this.renderSelectedFlightArc(String(props.callsign ?? ""), coords[0], coords[1], false);
+            }
+          } else if (this.activeFlightArc && !this.activeFlightArc.pinned) {
+            this.activeFlightArc = null;
+            const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
+            selFlight?.setData(EMPTY_FC);
           }
-        } else if (this.activeFlightArc && !this.activeFlightArc.pinned) {
-          this.activeFlightArc = null;
-          const selFlight = this.map.getSource("live-flight-selected-path") as maplibregl.GeoJSONSource | undefined;
-          selFlight?.setData(EMPTY_FC);
+        }
+      } else {
+        // LineString / Polygon line hover (NHAI / KIIFB / PWD / Shipping Corridor / EEZ):
+        // show tooltip without spawning a point dot on top of the line.
+        if (this.hoveredPoiKey) {
+          this.hoveredPoiKey = "";
+          this.setPoiHoverPoint(null, null);
         }
       }
       this.callbacks.onHoverPoi?.({
         name: rawName || meta.label,
         category: dynamicCategory,
-        color: meta.color,
+        color: dynamicColor,
         x: pt.x,
         y: pt.y,
       });
@@ -3436,22 +3594,54 @@ export class AshareeriMapEngine {
         const present = interactiveIds.filter(
           (id) => Boolean(this.map.getLayer(id)) && this.map.getLayoutProperty(id, "visibility") !== "none",
         );
-        const hits = present.length > 0 ? this.map.queryRenderedFeatures(lastPoint, { layers: present }) : [];
+        const hoverPad = 6;
+        const hits =
+          present.length > 0
+            ? this.map
+                .queryRenderedFeatures(
+                  [
+                    [lastPoint.x - hoverPad, lastPoint.y - hoverPad],
+                    [lastPoint.x + hoverPad, lastPoint.y + hoverPad],
+                  ],
+                  { layers: present },
+                )
+                .filter((f) => {
+                  if (f.layer.id === "boundary_2" || f.layer.id === "boundary_3") {
+                    return Number(f.properties?.maritime ?? 0) === 1 || f.properties?.maritime === true;
+                  }
+                  return true;
+                })
+                .sort((a, b) => interactiveIds.indexOf(a.layer.id) - interactiveIds.indexOf(b.layer.id))
+            : [];
         this.map.getCanvas().style.cursor = hits.length > 0 ? "pointer" : "";
 
         if (supportsFineHover) {
-          const poiHit = hits.find((f) => Boolean(POI_HOVER_META[f.layer.id]) && f.geometry.type === "Point") ?? null;
+          const poiHit = hits.find((f) => Boolean(POI_HOVER_META[f.layer.id])) ?? null;
           applyPoiHover(poiHit, lastPoint);
 
-          const distHit = hits.find(
-            (f) => (f.layer.id === "lsgi-fill" || f.layer.id === "nilaavu-fill") && f.properties?.district,
-          );
-          let hoveredDist = distHit ? String(distHit.properties?.district ?? "") : "";
-          if (!hoveredDist && this.map.getLayer("lsgi-fill")) {
-            const polyHits = this.map.queryRenderedFeatures(lastPoint, { layers: ["lsgi-fill"] });
-            hoveredDist = polyHits[0]?.properties?.district ? String(polyHits[0].properties.district) : "";
+          if (poiHit) {
+            // Suppress background district/local-body highlight when hovering a POI, ship, lighthouse, or road line
+            applyDistrictHover(null, null);
+            return;
           }
-          applyDistrictHover(hoveredDist, lastPoint);
+
+          const zoom = this.map.getZoom();
+          const boundaryHit =
+            hits.find(
+              (f) =>
+                (f.layer.id === "taluks-fill" || f.layer.id === "lsgi-fill" || f.layer.id === "nilaavu-fill") &&
+                f.properties,
+            ) ?? null;
+          let target: HoverBoundaryTarget | null = boundaryHit
+            ? resolveHoverBoundaryTarget(zoom, boundaryHit.layer.id, (boundaryHit.properties ?? {}) as Record<string, unknown>)
+            : null;
+          if (!target && this.map.getLayer("lsgi-fill")) {
+            const polyHits = this.map.queryRenderedFeatures(lastPoint, { layers: ["lsgi-fill"] });
+            if (polyHits[0]?.properties) {
+              target = resolveHoverBoundaryTarget(zoom, "lsgi-fill", polyHits[0].properties as Record<string, unknown>);
+            }
+          }
+          applyDistrictHover(target, lastPoint);
         }
       });
     });
@@ -3460,7 +3650,7 @@ export class AshareeriMapEngine {
       this.map.getCanvas().addEventListener("mouseleave", () => {
         if (!this.destroyed) {
           applyPoiHover(null, null);
-          applyDistrictHover("", null);
+          applyDistrictHover(null, null);
         }
       });
     }
@@ -3653,8 +3843,8 @@ export class AshareeriMapEngine {
     });
   }
 
-  private openSeaLinePopup(layerId: string, lon: number, lat: number) {
-    const info = describeMaritimeLine(layerId, this.lang);
+  private openSeaLinePopup(layerId: string, lon: number, lat: number, props: Record<string, unknown> = {}) {
+    const info = describeMaritimeLine(layerId, this.lang, props);
     if (!info) return;
     if (this.seaLinePopup) {
       this.seaLinePopup.remove();

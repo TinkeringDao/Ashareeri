@@ -582,7 +582,14 @@ export function App() {
     }
   }, [selected]);
   const [cursor, setCursor] = useState({ lon: 76.2711, lat: 10.45, zoom: 6.9 });
-  const [hoverDistrict, setHoverDistrict] = useState<{ name: string; x: number; y: number } | null>(null);
+  const [hoverDistrict, setHoverDistrict] = useState<{
+    name: string;
+    sublabel?: string;
+    district?: string;
+    mode?: "district" | "lsgi" | "taluk";
+    x: number;
+    y: number;
+  } | null>(null);
   const [hoverPoi, setHoverPoi] = useState<{ name: string; category: string; color: string; x: number; y: number } | null>(null);
   const [liveStats, setLiveStats] = useState<LiveOsintStats | null>(null);
   const [dismissedAlerts, setDismissedAlerts] = useState<{ rain?: boolean; mullaperiyar?: boolean }>({});
@@ -1798,10 +1805,20 @@ export function App() {
           >
             <span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" />
             <span>
-              {lang === "ml"
-                ? `${formatDistrictMl(hoverDistrict.name)} · ${hoverDistrict.name}`
-                : `${hoverDistrict.name} · ${formatDistrictMl(hoverDistrict.name)}`}
+              {hoverDistrict.mode === "lsgi" || hoverDistrict.mode === "taluk"
+                ? hoverDistrict.name
+                : lang === "ml"
+                  ? `${formatDistrictMl(hoverDistrict.name)} · ${hoverDistrict.name}`
+                  : `${hoverDistrict.name} · ${formatDistrictMl(hoverDistrict.name)}`}
             </span>
+            {hoverDistrict.sublabel && (
+              <span className="shrink-0 rounded-[4px] bg-[var(--bg-ground)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-secondary)]">
+                {hoverDistrict.sublabel}
+                {hoverDistrict.district && hoverDistrict.district !== hoverDistrict.name
+                  ? ` · ${hoverDistrict.district}`
+                  : ""}
+              </span>
+            )}
           </div>
         ) : null}
 

@@ -62,6 +62,99 @@ export function resolveMaritimeVesselIcon(eventType: string): MaritimeVesselIcon
   return "icon-vessel-ais";
 }
 
+export const REGISTERED_MAP_ICON_IDS: readonly MapIconId[] = [
+  "icon-aircraft",
+  "icon-airport",
+  "icon-port",
+  "icon-jetty",
+  "icon-waste",
+  "icon-psu-factory",
+  "icon-tech-park",
+  "icon-solar",
+  "icon-ksrtc",
+  "icon-lighthouse",
+  "icon-ai-camera",
+  "icon-speed-camera",
+  "icon-dam",
+  "icon-mullaperiyar-anim",
+  "icon-festival-anim",
+  "icon-civic-event",
+  "icon-university",
+  "icon-medical-campus",
+  "icon-ecology",
+  "icon-forest",
+  "icon-forest-st",
+  "icon-forest-conflict",
+  "icon-landslide",
+  "icon-kiifb-school",
+  "icon-kiifb-hospital",
+  "icon-kiifb-road",
+  "icon-kiifb-water",
+  "icon-kiifb-power",
+  "icon-kiifb-infra",
+  "icon-kiifb-stalled",
+  "icon-focus-pin",
+  "icon-vessel-ais",
+  "icon-vessel-port",
+  "icon-vessel-alert",
+  "icon-vessel-sar",
+] as const;
+
+export function resolvePoiHoverIconId(layerId: string, props: Record<string, unknown>): string | null {
+  switch (layerId) {
+    case "kerala-rail-stations-symbol":
+      return "icon-rail-station";
+    case "live-trains-symbol":
+      return String(props.sprite_id ?? "icon-train-express-se");
+    case "live-flights-symbol":
+      return "icon-aircraft";
+    case "airports-symbol":
+      return "icon-airport";
+    case "maritime-symbol":
+      return ["port", "harbour"].includes(String(props.kind_sub ?? "")) ? "icon-port" : "icon-jetty";
+    case "maritime-activity-dot":
+      return resolveMaritimeVesselIcon(String(props.event_type ?? "fishing"));
+    case "seamarks-lighthouses":
+      return "icon-lighthouse";
+    case "ksrtc-symbol":
+      return "icon-ksrtc-bus";
+    case "universities-symbol":
+      return String(props.category ?? "").includes("Medical") ? "icon-medical-campus" : "icon-university";
+    case "dams-symbol":
+      return props.is_mullaperiyar === true || String(props.is_mullaperiyar ?? "") === "true"
+        ? "icon-mullaperiyar-anim"
+        : "icon-dam";
+    case "landslides-symbol":
+    case "landslides-dots":
+      return "icon-landslide";
+    case "ai-cameras-symbol":
+    case "ai-cameras-dots":
+      return String(props.cam_type ?? "") === "NON_AI" ? "icon-speed-camera" : "icon-ai-camera";
+    case "ecology-symbol":
+      return "icon-ecology";
+    case "forests-symbol": {
+      const sub = String(props.kind_sub ?? "");
+      if (sub === "st-settlement") return "icon-forest-st";
+      if (sub === "encroachment-audit" || sub === "conflict-corridor") return "icon-forest-conflict";
+      return "icon-forest";
+    }
+    case "festivals-symbol":
+      return String(props.category ?? "") === "Government Civic Event" ? "icon-civic-event" : "icon-festival-anim";
+    case "public-industry-symbol": {
+      const sub = String(props.kind_sub ?? "");
+      if (sub === "waste") return "icon-waste";
+      if (sub === "solar-farm") return "icon-solar";
+      if (sub === "industrial-park") return "icon-tech-park";
+      return "icon-psu-factory";
+    }
+    case "kiifb-projects-symbol":
+    case "kiifb-projects-dots":
+      return resolveKiifbMapIcon(props.sector as KiifbSector | undefined, String(props.status_raw ?? ""));
+    default:
+      return null;
+  }
+}
+
 export function buildMaritimeVesselIconExpr(): DataDrivenPropertyValueSpecification<string> {
   return [
     "match",
