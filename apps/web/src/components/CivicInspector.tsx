@@ -41,6 +41,7 @@ import {
 import { AccountabilityTree } from "./AccountabilityTree";
 import { WhatsAppShareBar } from "./WhatsAppShareBar";
 import { fetchCivicJson } from "../lib/civicCache";
+import { getKeralaRailSecurityInfo } from "../lib/keralaRailEngine";
 import { buildEntityWhatsAppShare } from "../lib/whatsappShare";
 import { diagnostics } from "../lib/telemetry";
 import {
@@ -1316,6 +1317,70 @@ export function CivicInspector({
                   </div>
                 ))}
               </div>
+            </div>
+
+            <div className="rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 space-y-2">
+              {(() => {
+                const sec = getKeralaRailSecurityInfo(
+                  entity.segmentPct >= 50 ? entity.nextStation : entity.prevStation,
+                );
+                return (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-bold text-[var(--ink-primary)]">
+                        {isMl ? "ട്രെയിൻ സുരക്ഷ & റെയിൽവേ പോലീസ് (GRP / RPF)" : "Train Security & Railway Police (GRP / RPF)"}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                        {isMl ? "24×7 ഔദ്യോഗികം" : "24×7 Official"}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 text-[11.5px]">
+                      <div className="flex items-center justify-between gap-2 rounded-[5px] bg-[var(--bg-elevated)]/70 px-2.5 py-1.5">
+                        <span className="text-[var(--ink-secondary)] truncate">
+                          {isMl ? sec.grpStationMl : sec.grpStation}
+                        </span>
+                        <a
+                          href={`tel:${sec.grpLandline.replace(/[^0-9]/g, "")}`}
+                          className="shrink-0 font-mono font-bold text-[var(--accent-primary)] no-underline hover:underline"
+                        >
+                          {sec.grpLandline}
+                        </a>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 rounded-[5px] bg-[var(--bg-elevated)]/70 px-2.5 py-1.5">
+                        <span className="text-[var(--ink-secondary)] truncate">
+                          {isMl ? sec.rpfDivisionMl : sec.rpfDivision}
+                        </span>
+                        <a
+                          href={`tel:${sec.rpfControlLandline.replace(/[^0-9]/g, "")}`}
+                          className="shrink-0 font-mono font-bold text-[var(--accent-primary)] no-underline hover:underline"
+                        >
+                          {sec.rpfControlLandline}
+                        </a>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-0.5 text-[11px]">
+                      <a
+                        href="tel:139"
+                        className="inline-flex items-center gap-1 rounded-[5px] bg-blue-600/12 px-2 py-1 font-semibold text-blue-800 dark:text-blue-300 no-underline hover:bg-blue-600/20"
+                      >
+                        {isMl ? "റെയിൽമദദ് / മേരി സഹേലി: 139" : "RailMadad / Meri Saheli: 139"}
+                      </a>
+                      <a
+                        href="tel:182"
+                        className="inline-flex items-center gap-1 rounded-[5px] bg-red-600/12 px-2 py-1 font-semibold text-red-800 dark:text-red-300 no-underline hover:bg-red-600/20"
+                      >
+                        {isMl ? "RPF സുരക്ഷ: 182" : "RPF Security: 182"}
+                      </a>
+                      <a
+                        href={`tel:${sec.railAlertHelpline}`}
+                        className="inline-flex items-center gap-1 rounded-[5px] bg-amber-600/12 px-2 py-1 font-semibold text-amber-800 dark:text-amber-300 no-underline hover:bg-amber-600/20"
+                      >
+                        {isMl ? `GRP റെയിൽ അലേർട്ട്: ${sec.railAlertHelpline}` : `GRP Rail Alert: ${sec.railAlertHelpline}`}
+                      </a>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             <div className="flex flex-wrap gap-2">
