@@ -584,6 +584,11 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
   // Race all 3 free ADS-B upstreams in parallel: adsb.fi & adsb.lol are fast when not rate-limited on
   // shared Cloudflare egress IPs, while OpenSky is Cloudflare-independent and uses OAuth2 when configured.
   const openSkyHeaders = await getOpenSkyAuthHeaders(env);
+  const openSkyAuthState = !env?.OPENSKY_CLIENT_ID
+    ? "none"
+    : openSkyHeaders
+      ? "ok"
+      : "token-fail";
   const [adsbFi, adsbLol, osky] = await Promise.all([
     fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
       "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
@@ -598,10 +603,11 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
     fetchJsonPinned<{ states?: Array<unknown[]> }>(
       "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
       PINNED_FLIGHT_HOSTS,
-      8500,
+      10000,
       openSkyHeaders,
     ),
   ]);
+  const flightsDiag = `os-auth=${openSkyAuthState};fi=${Array.isArray(adsbFi?.aircraft) ? adsbFi.aircraft.length : "err"};lol=${Array.isArray(adsbLol?.ac) ? adsbLol.ac.length : "err"};os=${Array.isArray(osky?.states) ? osky.states.length : "err"}`;
 
   if (Array.isArray(adsbFi?.aircraft)) {
     pushAdsbRows(adsbFi.aircraft, "adsb.fi");
@@ -689,6 +695,7 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
       status: 200,
       headers: {
         "X-Content-Type-Options": "nosniff",
+        "X-Flights-Diag": flightsDiag,
         ...(offline ? { "X-Ashareeri-Upstream": "degraded" } : {}),
         "Cache-Control": offline
           ? "public, no-cache, s-maxage=45"
@@ -1161,13 +1168,14 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
   const endDate = new Date(endMs).toISOString().slice(0, 10);
   const authHeaders = { Authorization: `Bearer ${token}` };
 
-  const eventsUrl = "https://gateway.api.globalfishingwatch.org/v3/events?offset=0&limit=120";
+  const eventsUrl = "https://gateway.api.globalfishingwatch.org/v3/events?offset=0&limit=60";
   const eventsBody = {
     datasets: [
       "public-global-gaps-events:latest",
       "public-global-encounters-events:latest",
       "public-global-loitering-events:latest",
       "public-global-fishing-events:latest",
+      "public-global-port-visits-events:latest",
     ],
     startDate,
     endDate,
@@ -1178,6 +1186,7 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
     `https://gateway.api.globalfishingwatch.org/v3/4wings/report` +
     `?datasets[0]=public-global-sar-presence:latest` +
     `&spatial-resolution=LOW&temporal-resolution=ENTIRE` +
+    `&format=JSON` +
     `&filters[0]=${encodeURIComponent("matched='false'")}` +
     `&date-range=${encodeURIComponent(`${startDate},${endDate}`)}`;
 
@@ -1195,10 +1204,10 @@ async function handleMaritimeActivity(url: URL, env?: PagesContext["env"]): Prom
         loitering?: { totalTimeHours?: number };
         encounter?: { vessel?: { name?: string; flag?: string } };
       }>;
-    }>(eventsUrl, PINNED_GFW_HOSTS, eventsBody, 11_000, authHeaders),
+    }>(eventsUrl, PINNED_GFW_HOSTS, eventsBody, 18_000, authHeaders),
     postJsonPinned<{
       entries?: Array<Record<string, Array<{ lat?: number; lon?: number; detections?: number; vessels?: number; date?: string }>>>;
-    }>(sarUrl, PINNED_GFW_HOSTS, { geojson: KERALA_EEZ_POLYGON }, 11_000, authHeaders),
+    }>(sarUrl, PINNED_GFW_HOSTS, { geojson: KERALA_EEZ_POLYGON }, 18_000, authHeaders),
   ]);
 
   const events: MaritimeActivityEvent[] = [];
