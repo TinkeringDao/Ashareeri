@@ -3466,6 +3466,28 @@ def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
     return result
 
 
+def merge_last_good_power_grid(current: dict[str, object], previous: object) -> dict[str, object]:
+    """Keep the last published SLDC figures when today's fetch returns nothing.
+
+    SLDC Kerala pages can be empty (or the fetch can fail) at sync time; publishing
+    `available: false` would hide the whole grid card. The previous snapshot keeps
+    its own `as_of_date`, so the card still shows which day the figures are from.
+    """
+    if not isinstance(previous, dict):
+        return current
+    merged = dict(current)
+    if not current.get("available") and previous.get("available"):
+        for key, value in previous.items():
+            if key not in ("checked_at_utc", "peak_demand"):
+                merged[key] = value
+        merged["stale"] = True
+        print(f"WARN: SLDC Kerala grid empty; keeping last good snapshot ({previous.get('as_of_date')})")
+    if current.get("peak_demand") is None and isinstance(previous.get("peak_demand"), dict):
+        merged["peak_demand"] = previous["peak_demand"]
+        print("WARN: SLDC Kerala peak demand empty; keeping last good snapshot")
+    return merged
+
+
 def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | None = None):
     # Empirically verified Nilaavu district ledger (from live nilaavu.lsgkerala.gov.in/mis/)
     # Attempt live refresh first, fall back to verified 2026-11-27 snapshot
@@ -3489,6 +3511,9 @@ def sync_nilaavu_and_summary(counts: dict, pipeline_status: dict[str, object] | 
     portal_uptime = probe_kerala_citizen_portals(now_utc)
     power_grid = fetch_sldc_kerala_grid(now_utc)
     power_grid["peak_demand"] = fetch_sldc_peak_demand()
+    if not power_grid.get("available") or power_grid.get("peak_demand") is None:
+        previous = fetch_live_snapshot_json("state-summary.json") or {}
+        power_grid = merge_last_good_power_grid(power_grid, previous.get("power_grid"))
     summary = {
         "retrieved_at": str(resolved_pipeline.get("last_sync_utc") or now_utc.isoformat()),
         "as_of_date": str(resolved_pipeline.get("as_of_date") or now_utc.strftime("%Y-%m-%d")),

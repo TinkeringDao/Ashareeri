@@ -114,6 +114,8 @@ export interface SldcPowerGridSnapshot {
   source_url: string;
   as_of_date: string;
   checked_at_utc: string;
+  /** True when today's SLDC fetch was empty and these are the last published figures. */
+  stale?: boolean;
   peak_demand?: SldcPeakDemand | null;
   hydel_mu: number | null;
   bess_mu: number | null;
