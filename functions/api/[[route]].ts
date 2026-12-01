@@ -514,9 +514,10 @@ async function getOpenSkyAuthHeaders(env?: PagesContext["env"]): Promise<Record<
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
         Accept: "application/json",
+        "User-Agent": "Ashareeri-CivicLedger/1.0 (https://ashareeri.tinkeringdao.dev)",
       },
       body: body.toString(),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(7500),
     });
     if (!res.ok) return undefined;
     const data = (await res.json()) as { access_token?: string; expires_in?: number };
@@ -597,7 +598,7 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
     fetchJsonPinned<{ states?: Array<unknown[]> }>(
       "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
       PINNED_FLIGHT_HOSTS,
-      6000,
+      8500,
       openSkyHeaders,
     ),
   ]);
