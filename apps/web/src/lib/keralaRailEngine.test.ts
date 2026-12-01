@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buildKeralaStationsGeoJson,
   computeActiveKeralaTrains,
+  getKeralaRailSecurityInfo,
   KERALA_RAIL_STATIONS,
   KERALA_TRAINS,
 } from "./keralaRailEngine";
+import { KERALA_RAIL_LEG_PATHS } from "./keralaRailPaths";
 
 describe("Kerala Rail Tracks & IST Scheduled Train Interpolation seam", () => {
   it("exposes 34 verified Kerala corridor stations with valid GeoJSON coordinates", () => {
@@ -50,8 +52,21 @@ describe("Kerala Rail Tracks & IST Scheduled Train Interpolation seam", () => {
         expect(codes.has(train.stops[i]!.station)).toBe(true);
         if (i > 0) {
           expect(train.stops[i]!.min).toBeGreaterThan(train.stops[i - 1]!.min);
+          const a = train.stops[i - 1]!.station;
+          const b = train.stops[i]!.station;
+          const key = a < b ? `${a}-${b}` : `${b}-${a}`;
+          expect(KERALA_RAIL_LEG_PATHS[key]?.length).toBeGreaterThanOrEqual(2);
         }
       }
     }
+  });
+
+  it("maps active Kerala stations to official institutional GRP Railway PS & RPF Divisional Control landlines", () => {
+    const ktym = getKeralaRailSecurityInfo("KTYM");
+    expect(ktym.grpLandline).toBe("0481-2562628");
+    expect(ktym.rpfControlLandline).toBe("0471-2330502");
+    const clt = getKeralaRailSecurityInfo("CLT");
+    expect(clt.grpLandline).toBe("0495-2703499");
+    expect(clt.rpfControlLandline).toBe("0491-2553636");
   });
 });

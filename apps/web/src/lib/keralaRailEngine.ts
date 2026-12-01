@@ -1,3 +1,5 @@
+import { KERALA_RAIL_LEG_PATHS } from "./keralaRailPaths";
+
 export interface RailStation {
   code: string;
   name: string;
@@ -628,8 +630,7 @@ export function computeActiveKeralaTrains(nowMs = Date.now()): LiveScheduledTrai
 
     const span = Math.max(1, train.stops[segIdx + 1]!.min - train.stops[segIdx]!.min);
     const frac = Math.min(1, Math.max(0, (queryMin - train.stops[segIdx]!.min) / span));
-    const lat = sA.lat + (sB.lat - sA.lat) * frac;
-    const lon = sA.lon + (sB.lon - sA.lon) * frac;
+    const snapped = interpolateAlongRailTrack(sA, sB, frac);
 
     active.push({
       number: train.number,
@@ -638,9 +639,9 @@ export function computeActiveKeralaTrains(nowMs = Date.now()): LiveScheduledTrai
       category: train.category,
       source: train.source,
       destination: train.destination,
-      lat,
-      lon,
-      heading: Math.round(bearingDeg(sA.lat, sA.lon, sB.lat, sB.lon)),
+      lat: snapped.lat,
+      lon: snapped.lon,
+      heading: snapped.heading,
       prevStation: sA.code,
       prevStationName: sA.name,
       nextStation: sB.code,
@@ -679,5 +680,118 @@ export function buildKeralaStationsGeoJson() {
         coordinates: [s.lon, s.lat],
       },
     })),
+  };
+}
+
+function interpolateAlongRailTrack(
+  sA: RailStation,
+  sB: RailStation,
+  frac: number,
+): { lat: number; lon: number; heading: number } {
+  const forwardKey = sA.code < sB.code ? `${sA.code}-${sB.code}` : `${sB.code}-${sA.code}`;
+  const rawPts = KERALA_RAIL_LEG_PATHS[forwardKey];
+  if (!rawPts || rawPts.length < 2) {
+    return {
+      lat: sA.lat + (sB.lat - sA.lat) * frac,
+      lon: sA.lon + (sB.lon - sA.lon) * frac,
+      heading: Math.round(bearingDeg(sA.lat, sA.lon, sB.lat, sB.lon)),
+    };
+  }
+  const pts = sA.code < sB.code ? rawPts : [...rawPts].reverse();
+  const cumDist: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [lon1, lat1] = pts[i - 1]!;
+    const [lon2, lat2] = pts[i]!;
+    const dx = (lon2 - lon1) * Math.cos(((lat1 + lat2) * Math.PI) / 360);
+    const dy = lat2 - lat1;
+    total += Math.hypot(dx, dy);
+    cumDist.push(total);
+  }
+  if (total <= 1e-9) {
+    return { lat: sA.lat, lon: sA.lon, heading: Math.round(bearingDeg(sA.lat, sA.lon, sB.lat, sB.lon)) };
+  }
+  const target = total * Math.min(1, Math.max(0, frac));
+  let idx = 0;
+  while (idx < cumDist.length - 2 && cumDist[idx + 1]! < target) {
+    idx += 1;
+  }
+  const segLen = Math.max(1e-9, cumDist[idx + 1]! - cumDist[idx]!);
+  const localT = Math.min(1, Math.max(0, (target - cumDist[idx]!) / segLen));
+  const [lon1, lat1] = pts[idx]!;
+  const [lon2, lat2] = pts[idx + 1]!;
+  return {
+    lon: lon1 + (lon2 - lon1) * localT,
+    lat: lat1 + (lat2 - lat1) * localT,
+    heading: Math.round(bearingDeg(lat1, lon1, lat2, lon2)),
+  };
+}
+
+export interface KeralaRailSecurityInfo {
+  grpStation: string;
+  grpStationMl: string;
+  grpLandline: string;
+  rpfDivision: string;
+  rpfDivisionMl: string;
+  rpfControlLandline: string;
+  railAlertHelpline: string;
+  railMadad: string;
+  rpfHelpline: string;
+}
+
+const GRP_STATION_BY_CODE: Record<string, { name: string; nameMl: string; landline: string; div: "TVC" | "PGT" }> = {
+  NYY: { name: "Thiruvananthapuram Railway PS (GRP)", nameMl: "തിരുവനന്തപുരം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0471-2331258", div: "TVC" },
+  TVC: { name: "Thiruvananthapuram Railway PS (GRP)", nameMl: "തിരുവനന്തപുരം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0471-2331258", div: "TVC" },
+  VAK: { name: "Thiruvananthapuram Railway PS (GRP)", nameMl: "തിരുവനന്തപുരം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0471-2331258", div: "TVC" },
+  QLN: { name: "Kollam Railway PS (GRP)", nameMl: "കൊല്ലം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0474-2748073", div: "TVC" },
+  KPY: { name: "Kollam Railway PS (GRP)", nameMl: "കൊല്ലം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0474-2748073", div: "TVC" },
+  KYJ: { name: "Kollam Railway PS (GRP)", nameMl: "കൊല്ലം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0474-2748073", div: "TVC" },
+  PUU: { name: "Punalur Railway PS (GRP)", nameMl: "പുനലൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0475-2222333", div: "TVC" },
+  MVLK: { name: "Kottayam Railway PS (GRP)", nameMl: "കോട്ടയം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0481-2562628", div: "TVC" },
+  CNGR: { name: "Kottayam Railway PS (GRP)", nameMl: "കോട്ടയം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0481-2562628", div: "TVC" },
+  TRVL: { name: "Kottayam Railway PS (GRP)", nameMl: "കോട്ടയം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0481-2562628", div: "TVC" },
+  KTYM: { name: "Kottayam Railway PS (GRP)", nameMl: "കോട്ടയം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0481-2562628", div: "TVC" },
+  ALLP: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  SRTL: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  ERS: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  ERN: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  AWY: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  AFK: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  CKI: { name: "Ernakulam Railway PS (GRP)", nameMl: "എറണാകുളം റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0484-2376359", div: "TVC" },
+  TCR: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "TVC" },
+  GUV: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "TVC" },
+  SRR: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "PGT" },
+  NIL: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "PGT" },
+  KTU: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "PGT" },
+  TIR: { name: "Shoranur Railway PS (GRP)", nameMl: "ഷൊർണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0466-2222410", div: "PGT" },
+  OTP: { name: "Palakkad Railway PS (GRP)", nameMl: "പാലക്കാട് റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0491-2555218", div: "PGT" },
+  PGT: { name: "Palakkad Railway PS (GRP)", nameMl: "പാലക്കാട് റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0491-2555218", div: "PGT" },
+  CLT: { name: "Kozhikode Railway PS (GRP)", nameMl: "കോഴിക്കോട് റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0495-2703499", div: "PGT" },
+  BDJ: { name: "Kozhikode Railway PS (GRP)", nameMl: "കോഴിക്കോട് റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0495-2703499", div: "PGT" },
+  TLY: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+  CAN: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+  PAY: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+  KZE: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+  KGQ: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+  MAQ: { name: "Kannur Railway PS (GRP)", nameMl: "കണ്ണൂർ റെയിൽവേ പോലീസ് സ്റ്റേഷൻ", landline: "0497-2705018", div: "PGT" },
+};
+
+/**
+ * Returns strictly official institutional Kerala Police GRP station & Southern Railway RPF
+ * control room landlines for the train's nearest active station (zero personal mobile numbers).
+ */
+export function getKeralaRailSecurityInfo(stationCode: string): KeralaRailSecurityInfo {
+  const hit = GRP_STATION_BY_CODE[stationCode] ?? GRP_STATION_BY_CODE.ERS!;
+  const isPgt = hit.div === "PGT";
+  return {
+    grpStation: hit.name,
+    grpStationMl: hit.nameMl,
+    grpLandline: hit.landline,
+    rpfDivision: isPgt ? "RPF Control Room · Palakkad Division" : "RPF Control Room · Thiruvananthapuram Division",
+    rpfDivisionMl: isPgt ? "RPF കൺട്രോൾ റൂം · പാലക്കാട് ഡിവിഷൻ" : "RPF കൺട്രോൾ റൂം · തിരുവനന്തപുരം ഡിവിഷൻ",
+    rpfControlLandline: isPgt ? "0491-2553636" : "0471-2330502",
+    railAlertHelpline: "9846200100",
+    railMadad: "139",
+    rpfHelpline: "182",
   };
 }
