@@ -526,78 +526,115 @@ async function handleFlights(): Promise<Response> {
     }
   };
 
-  // Primary: opendata.adsb.fi (~180 ms, Cloudflare-friendly); avoids serial 3.2s+2.8s adsb.lol/opensky timeouts
-  const adsbFi = await fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
-    "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
-    PINNED_FLIGHT_HOSTS,
-    2400,
-  );
+  // Race all 3 free ADS-B upstreams in parallel: adsb.fi & adsb.lol are fast when not rate-limited on
+  // shared Cloudflare egress IPs, while OpenSky is Cloudflare-independent and often needs 3-6s.
+  const [adsbFi, adsbLol, osky] = await Promise.all([
+    fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
+      "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
+      PINNED_FLIGHT_HOSTS,
+      3500,
+    ),
+    fetchJsonPinned<{ ac?: Array<Record<string, unknown>> }>(
+      "https://api.adsb.lol/v2/point/10.35/76.35/250",
+      PINNED_FLIGHT_HOSTS,
+      3500,
+    ),
+    fetchJsonPinned<{ states?: Array<unknown[]> }>(
+      "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
+      PINNED_FLIGHT_HOSTS,
+      6000,
+    ),
+  ]);
+
   if (Array.isArray(adsbFi?.aircraft)) {
     pushAdsbRows(adsbFi.aircraft, "adsb.fi");
-    source = "adsb.fi";
+    if (aircraft.length > 0) source = "adsb.fi";
+  }
+  if (aircraft.length === 0 && Array.isArray(adsbLol?.ac)) {
+    pushAdsbRows(adsbLol.ac, "adsb.lol");
+    if (aircraft.length > 0) source = "adsb.lol";
+  }
+  if (aircraft.length === 0 && Array.isArray(osky?.states)) {
+    for (const st of osky.states) {
+      const lon = Number(st[5]);
+      const lat = Number(st[6]);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
+      const altM = typeof st[7] === "number" ? st[7] : null;
+      const velMs = typeof st[9] === "number" ? st[9] : null;
+      aircraft.push({
+        hex: String(st[0] ?? "").toUpperCase(),
+        callsign: String(st[1] ?? st[0] ?? "AIRCRAFT").trim(),
+        registration: "",
+        aircraftType: "",
+        originCountry: String(st[2] ?? ""),
+        lat,
+        lon,
+        altitudeFt: altM !== null ? Math.round(altM * 3.28084) : null,
+        speedKts: velMs !== null ? Math.round(velMs * 1.94384) : null,
+        heading: typeof st[10] === "number" ? Math.round(st[10]) : 0,
+        squawk: String(st[14] ?? ""),
+        onGround: Boolean(st[8]),
+        source: "opensky",
+      });
+    }
+    if (aircraft.length > 0) source = "opensky";
   }
 
-  // Parallel fallback: race adsb.lol and opensky simultaneously only if primary returned empty/failed
-  if (aircraft.length === 0) {
-    const [adsbLol, osky] = await Promise.all([
-      fetchJsonPinned<{ ac?: Array<Record<string, unknown>> }>(
-        "https://api.adsb.lol/v2/point/10.35/76.35/250",
-        PINNED_FLIGHT_HOSTS,
-        3200,
-      ),
-      fetchJsonPinned<{ states?: Array<unknown[]> }>(
-        "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
-        PINNED_FLIGHT_HOSTS,
-        2400,
-      ),
-    ]);
-    if (Array.isArray(adsbLol?.ac)) {
-      pushAdsbRows(adsbLol.ac, "adsb.lol");
-      if (aircraft.length > 0 || source === "offline") source = "adsb.lol";
-    }
-    if (aircraft.length === 0 && Array.isArray(osky?.states)) {
-      for (const st of osky.states) {
-        const lon = Number(st[5]);
-        const lat = Number(st[6]);
-        if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
-        const altM = typeof st[7] === "number" ? st[7] : null;
-        const velMs = typeof st[9] === "number" ? st[9] : null;
-        aircraft.push({
-          hex: String(st[0] ?? "").toUpperCase(),
-          callsign: String(st[1] ?? st[0] ?? "AIRCRAFT").trim(),
-          registration: "",
-          aircraftType: "",
-          originCountry: String(st[2] ?? ""),
-          lat,
-          lon,
-          altitudeFt: altM !== null ? Math.round(altM * 3.28084) : null,
-          speedKts: velMs !== null ? Math.round(velMs * 1.94384) : null,
-          heading: typeof st[10] === "number" ? Math.round(st[10]) : 0,
-          squawk: String(st[14] ?? ""),
-          onGround: Boolean(st[8]),
-          source: "opensky",
-        });
-      }
-      source = "opensky";
-    }
-  }
-
+  const FLIGHTS_LAST_GOOD_KEY = "https://edge-cache.internal/flights/last-good";
   const offline = source === "offline";
+  const payload = {
+    available: !offline,
+    source,
+    count: aircraft.length,
+    fetchedAt: new Date().toISOString(),
+    aircraft,
+  };
+
+  const edgeCache = getEdgeCache();
+  if (!offline && aircraft.length > 0 && edgeCache) {
+    try {
+      await edgeCache.put(
+        new Request(FLIGHTS_LAST_GOOD_KEY),
+        new Response(JSON.stringify(payload), {
+          headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" },
+        }),
+      );
+    } catch {
+      // Best effort only
+    }
+  } else if (offline && edgeCache) {
+    try {
+      const hit = await edgeCache.match(new Request(FLIGHTS_LAST_GOOD_KEY));
+      if (hit) {
+        const lastGood = (await hit.json()) as Record<string, unknown>;
+        if (lastGood?.available && Array.isArray(lastGood.aircraft) && lastGood.aircraft.length > 0) {
+          return Response.json(
+            { ...lastGood, stale: true },
+            {
+              status: 200,
+              headers: {
+                "X-Content-Type-Options": "nosniff",
+                "X-Ashareeri-Upstream": "degraded",
+                "Cache-Control": "public, no-cache, s-maxage=45",
+              },
+            },
+          );
+        }
+      }
+    } catch {
+      // Fall through to offline response
+    }
+  }
+
   return Response.json(
-    {
-      available: !offline,
-      source,
-      count: aircraft.length,
-      fetchedAt: new Date().toISOString(),
-      aircraft,
-    },
+    payload,
     {
       status: 200,
       headers: {
         "X-Content-Type-Options": "nosniff",
         ...(offline ? { "X-Ashareeri-Upstream": "degraded" } : {}),
         "Cache-Control": offline
-          ? "public, max-age=0, s-maxage=45"
+          ? "public, no-cache, s-maxage=45"
           : "public, max-age=30, s-maxage=120, stale-while-revalidate=300, stale-if-error=600",
       },
     },
