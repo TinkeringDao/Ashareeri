@@ -881,7 +881,7 @@ def render_page_shell(
     title = fit_meta(title, 58)
     description = fit_meta(description, 154)
     canonical = f"{site_url.rstrip('/')}{path}"
-    og_image = f"{site_url.rstrip('/')}/og-card.png"
+    og_image = f"{site_url.rstrip('/')}/og-card.png?v=2"
     og_locale = "ml_IN" if lang == "ml" else "en_IN"
     og_alt_locale = "en_IN" if lang == "ml" else "ml_IN"
     alt_links = ""
