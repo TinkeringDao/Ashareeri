@@ -271,7 +271,7 @@ export function persistVisibleLayers(
   }
 }
 
-export const THEME_STORAGE_KEY = "ashareeri.theme.v1";
+export const THEME_STORAGE_KEY = "ashareeri.theme.v2";
 export const LANG_STORAGE_KEY = "ashareeri.lang.v1";
 
 function isThemeMode(v: unknown): v is ThemeMode {
@@ -674,16 +674,7 @@ export function App() {
     document.documentElement.dataset.theme = theme === "tactical" ? "tactical" : "";
   }, [theme]);
 
-  // Follow live OS theme changes until the user makes an explicit choice
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (e: MediaQueryListEvent) => {
-      if (!hasStoredTheme()) setTheme(e.matches ? "tactical" : "daylight");
-    };
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
-  }, []);
+  // OSINT Dark (`tactical`) is the unconditional default unless the user explicitly toggles theme.
 
   useEffect(() => {
     document.documentElement.lang = lang;

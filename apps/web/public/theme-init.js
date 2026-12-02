@@ -1,9 +1,12 @@
 // Applies saved theme before first paint (defaults to OSINT dark / tactical).
-// Kept in sync with loadInitialTheme() in src/App.tsx (key: ashareeri.theme.v1).
+// Kept in sync with loadInitialTheme() in src/App.tsx (key: ashareeri.theme.v2).
 (function () {
   try {
     var t = null;
-    try { t = localStorage.getItem("ashareeri.theme.v1"); } catch (e) {}
+    try {
+      localStorage.removeItem("ashareeri.theme.v1");
+      t = localStorage.getItem("ashareeri.theme.v2");
+    } catch (e) {}
     if (t !== "daylight" && t !== "tactical") {
       t = "tactical";
     }

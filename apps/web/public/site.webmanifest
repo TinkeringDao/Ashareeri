@@ -6,8 +6,8 @@
   "scope": "/",
   "lang": "en-IN",
   "display": "standalone",
-  "theme_color": "#0B5D63",
-  "background_color": "#F5F6F2",
+  "theme_color": "#0A1017",
+  "background_color": "#0A1017",
   "categories": ["government", "navigation", "utilities", "news"],
   "icons": [
     {
