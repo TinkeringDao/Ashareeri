@@ -28,6 +28,7 @@ import {
   buildPrintableSitRepHtml,
   buildRtiRoute,
   buildTacticalRainfallAlert,
+  formatIstDateTime,
   estimateFlightProgress,
   findNearestKeralaDistrict,
   formatDistrictMl,
@@ -1133,5 +1134,24 @@ describe("theme persistence", () => {
     persistLang("ml", s);
     expect(s.m.has(LANG_STORAGE_KEY)).toBe(false);
     expect(loadInitialLang(null, s)).toBe("ml");
+  });
+});
+
+describe("IST HUD clock formatter", () => {
+  it("converts UTC timestamps to Asia/Kolkata (+05:30) including midnight date rollover", () => {
+    // 2026-12-02 20:15:30 UTC -> 2026-12-03 01:45:30 IST
+    const d = new Date("2026-12-02T20:15:30Z");
+    const en = formatIstDateTime(d, "en");
+    expect(en.timeText).toBe("01:45:30 IST");
+    expect(en.dateText).toContain("03");
+    expect(en.dateText).toContain("Dec");
+    expect(en.dateText).toContain("2026");
+
+    const ml = formatIstDateTime(d, "ml");
+    expect(ml.timeText).toBe("01:45:30 IST");
+    expect(ml.dateText).toContain("03");
+    expect(ml.dateText).toContain("2026");
+    expect(ml.dateText).not.toContain("\u0d4d\u200d");
+    expect(ml.ariaLabel).not.toContain("\u0d4d\u200d");
   });
 });
