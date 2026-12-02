@@ -15,6 +15,7 @@ import {
   findNearestKeralaDistrict,
   formatCount,
   formatDistrictMl,
+  formatIstDateTime,
   formatLsgTypeMl,
   normalizeProjectStatus,
   parseAtlasPermalink,
@@ -367,6 +368,36 @@ function firstLonLatFromGeometry(coords: unknown): [number, number] | null {
   }
   const mid = coords[Math.floor(coords.length / 2)] ?? coords[0];
   return firstLonLatFromGeometry(mid);
+}
+
+function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: boolean }) {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const { dateText, timeText, ariaLabel } = formatIstDateTime(now, lang);
+
+  return (
+    <div
+      role="status"
+      aria-live="off"
+      aria-label={ariaLabel}
+      title={ariaLabel}
+      className={`atlas-float pointer-events-none select-none fixed right-2 top-[96px] min-[900px]:right-3 min-[900px]:top-[58px] z-20 ${
+        hiddenMobile ? "hidden min-[900px]:inline-flex" : "inline-flex"
+      } h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-[10.5px] font-medium leading-none text-[var(--ink-secondary)]`}
+    >
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" aria-hidden="true" />
+      <span className="whitespace-nowrap">{dateText}</span>
+      <span className="opacity-40" aria-hidden="true">·</span>
+      <span className="font-mono font-semibold tabular-nums tracking-tight text-[var(--ink-primary)] whitespace-nowrap">
+        {timeText}
+      </span>
+    </div>
+  );
 }
 
 export function App() {
@@ -2045,10 +2076,13 @@ export function App() {
         </button>
       </nav>
 
+      {/* Top-Right Live IST Date & Time HUD Pill */}
+      <IstClockBadge lang={lang} hiddenMobile={hasRightDrawer || Boolean(selected)} />
+
       {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — Direct 1-Click Discovery (Citizen + GovOps) */}
       <nav
         aria-label={lang === "ml" ? "പ്രധാന വിഭാഗങ്ങൾ (പൊതുജനം · ഭരണം)" : "Primary OSINT workspace rail (Citizen & GovOps)"}
-        className="atlas-float animate-dock fixed right-3 top-1/2 -translate-y-1/2 z-30 hidden lg:flex w-[68px] max-h-[calc(100vh-116px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
+        className="atlas-float animate-dock fixed right-3 top-[calc(50%+20px)] -translate-y-1/2 z-30 hidden lg:flex w-[68px] max-h-[calc(100vh-156px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
       >
         <button
           type="button"

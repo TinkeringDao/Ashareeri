@@ -1204,3 +1204,43 @@ export function buildCivicIntelligenceSearchHits(
 
   return hits;
 }
+
+/**
+ * Formats a Date in Indian Standard Time (Asia/Kolkata, UTC+05:30) for the
+ * top-right map HUD clock badge. Uses tabular Latin digits for time in both
+ * EN and ML modes so the live readout stays jitter-free every second.
+ */
+export function formatIstDateTime(
+  date: Date,
+  lang: Language,
+): { dateText: string; timeText: string; ariaLabel: string } {
+  let dateText: string;
+  let timeText: string;
+  try {
+    dateText = new Intl.DateTimeFormat(lang === "ml" ? "ml-IN" : "en-IN", {
+      timeZone: "Asia/Kolkata",
+      ...(lang === "en" ? { weekday: "short" as const } : {}),
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(date);
+    const clock = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(date);
+    timeText = `${clock} IST`;
+  } catch {
+    const ist = new Date(date.getTime() + 330 * 60_000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    dateText = `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`;
+    timeText = `${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())} IST`;
+  }
+  const ariaLabel =
+    lang === "ml"
+      ? `ഇന്ത്യൻ സ്റ്റാൻഡേർഡ് സമയം: ${dateText} ${timeText}`
+      : `Indian Standard Time: ${dateText} ${timeText}`;
+  return { dateText, timeText, ariaLabel };
+}
