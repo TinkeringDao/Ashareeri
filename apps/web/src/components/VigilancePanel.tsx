@@ -3,16 +3,55 @@ import {
   ArrowUpRight,
   Check,
   Copy,
-  MessageSquare,
-  Phone,
-  Scale,
+  Mail,
+  PhoneCall,
+  Send,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
+import { formatDistrictMl } from "../lib/formatters";
 import type { Language } from "../lib/types";
 
 interface VigilancePanelProps {
   lang: Language;
+  cursor?: { lat: number; lon: number; zoom: number };
   defaultDistrict?: string;
+}
+
+export function buildVacbTipWhatsAppUrl(params: {
+  lat: number;
+  lon: number;
+  district: string;
+  officeOrLandmark?: string;
+  lang: Language;
+}): string {
+  const cleanOffice = (params.officeOrLandmark ?? "").trim().slice(0, 120);
+  const coords = `${params.lat.toFixed(5)}, ${params.lon.toFixed(5)}`;
+  const mapsLink = `https://maps.google.com/?q=${params.lat.toFixed(5)},${params.lon.toFixed(5)}`;
+  const text =
+    params.lang === "ml"
+      ? [
+          "രഹസ്യ കൈക്കൂലി വിവരം (കേരള വിജിലൻസ് · VACB):",
+          `ജില്ല: ${params.district}`,
+          cleanOffice ? `ഓഫീസ് / സ്ഥലം: ${cleanOffice}` : null,
+          `ലൊക്കേഷൻ: ${coords}`,
+          `മാപ്പ്: ${mapsLink}`,
+          "വിവരം: [കൈക്കൂലി ആവശ്യം / ഫയൽ നമ്പർ വസ്തുനിഷ്ഠമായി ഇവിടെ ചേർക്കുക]",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : [
+          "Confidential Anti-Bribery Tip (Kerala Vigilance · VACB):",
+          `District: ${params.district}`,
+          cleanOffice ? `Office / Landmark: ${cleanOffice}` : null,
+          `Coordinates: ${coords}`,
+          `Map: ${mapsLink}`,
+          "Observation: [Describe bribe demand / file ref factually here]",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+  return `https://wa.me/919447789100?text=${encodeURIComponent(text)}`;
 }
 
 const KERALA_DISTRICTS = [
@@ -63,13 +102,25 @@ function buildVigilanceDraft(kind: VigilanceDraftKind, district: string, lang: L
   };
 }
 
-export function VigilancePanel({ lang, defaultDistrict = "Ernakulam" }: VigilancePanelProps) {
+export function VigilancePanel({
+  lang,
+  cursor = { lat: 10.45, lon: 76.2711, zoom: 6.9 },
+  defaultDistrict = "Ernakulam",
+}: VigilancePanelProps) {
   const isMl = lang === "ml";
   const [district, setDistrict] = useState<string>(defaultDistrict);
+  const [officeOrLandmark, setOfficeOrLandmark] = useState("");
   const [draftKind, setDraftKind] = useState<VigilanceDraftKind>("trap");
   const [copied, setCopied] = useState(false);
 
   const draft = buildVigilanceDraft(draftKind, district, lang);
+  const vacbTipUrl = buildVacbTipWhatsAppUrl({
+    lat: cursor.lat,
+    lon: cursor.lon,
+    district,
+    officeOrLandmark,
+    lang,
+  });
 
   const handleCopy = async () => {
     try {
@@ -83,68 +134,121 @@ export function VigilancePanel({ lang, defaultDistrict = "Ernakulam" }: Vigilanc
 
   return (
     <div className="divide-y divide-[var(--border-hairline)] text-[12.5px]">
-      {/* 1. Zero-Storage Direct VACB Router */}
-      <section className="px-4 py-3.5 space-y-2.5 bg-amber-500/[0.04]">
-        <div className="flex items-start justify-between gap-2">
+      {/* 1. 1-Tap Anonymous Tip Router (Zero Storage on Ashareeri) */}
+      <section className="p-4">
+        <div className="rounded-[8px] border border-amber-600/40 bg-amber-500/5 p-3.5 space-y-2.5">
           <div>
-            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-              <Scale className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-700 dark:text-amber-400">
+              <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
               <span>
                 {isMl
-                  ? "കൈക്കൂലി വിരുദ്ധ റിപ്പോർട്ടിംഗ് (കേരള വിജിലൻസ് · VACB)"
-                  : "Report Bribery & Corruption (Kerala Vigilance · VACB)"}
+                  ? "രഹസ്യ വിവരം അറിയിക്കുക · സെർവറിൽ സൂക്ഷിക്കില്ല"
+                  : "Anonymous Tip Router · Zero Data Stored Here"}
               </span>
             </div>
-            <p className="mt-1 m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+            <h3 className="mt-0.5 mb-0 text-[13.5px] font-bold text-[var(--ink-primary)]">
               {isMl
-                ? "അശരീരി നിങ്ങളുടെ പരാതികളോ വ്യക്തിവിവരങ്ങളോ ശേഖരിക്കുന്നില്ല. താഴെയുള്ള ഔദ്യോഗിക കേരള വിജിലൻസ് (VACB) ചാനലുകളിലേക്ക് നേരിട്ട് ബന്ധപ്പെടുക."
-                : "Ashareeri stores zero complaints or identities. Route bribery demands directly to official Kerala Vigilance & Anti-Corruption Bureau (VACB) statutory channels."}
-            </p>
+                ? "കൈക്കൂലി വിവരം നേരിട്ട് വിജിലൻസിനെ അറിയിക്കാം"
+                : "Send Map Pin Privately to Kerala Vigilance (VACB)"}
+            </h3>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <a
-            href="tel:1064"
-            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-red-600/25 bg-red-600/10 px-3 py-2 text-[12px] font-bold text-red-800 dark:text-red-300 no-underline hover:bg-red-600/15"
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Phone className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{isMl ? "ടോൾ-ഫ്രീ 1064" : "Toll-Free 1064"}</span>
-            </span>
-            <span className="shrink-0 font-mono text-[10.5px] opacity-80">24×7</span>
-          </a>
+          <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
+            {isMl
+              ? "മാപ്പ് ക്രോസ്ഹെയർ ഓഫീസിലേക്കോ പ്രവൃത്തി സ്ഥലത്തേക്കോ നീക്കി താഴെയുള്ള ബട്ടൺ അമർത്തുക. വിവരങ്ങൾ അശരീരിയിൽ സൂക്ഷിക്കില്ല — നേരിട്ട് കേരള വിജിലൻസ് വാട്സ്ആപ്പിലേക്ക് (9447789100) അല്ലെങ്കിൽ ഔദ്യോഗിക VACB പോർട്ടലിലേക്ക് തുറക്കും."
+              : "Move the map crosshair to the office or work site and tap below. Nothing is stored or published on Ashareeri — your device opens Kerala Vigilance WhatsApp (9447789100) or the official VACB portal directly with the coordinates."}
+          </p>
 
-          <a
-            href="https://wa.me/919447789100"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-emerald-600/25 bg-emerald-600/10 px-3 py-2 text-[12px] font-bold text-emerald-800 dark:text-emerald-300 no-underline hover:bg-emerald-600/15"
-          >
-            <span className="flex min-w-0 items-center gap-1.5">
-              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select
+              aria-label={isMl ? "ജില്ല തിരഞ്ഞെടുക്കുക" : "Select Kerala district"}
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              className="h-[32px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-[12px] font-semibold text-[var(--ink-primary)]"
+            >
+              {KERALA_DISTRICTS.map((d) => (
+                <option key={d} value={d}>
+                  {isMl ? formatDistrictMl(d) : d}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={officeOrLandmark}
+              onChange={(e) => setOfficeOrLandmark(e.target.value)}
+              maxLength={120}
+              placeholder={isMl ? "ഓഫീസ് / സ്ഥലം (ഐച്ഛികം)" : "Office / landmark (optional)"}
+              className="h-[32px] rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-[12px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <a
+              href={vacbTipUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-bold text-white dark:text-[#041019] no-underline hover:opacity-95"
+            >
+              <Send className="h-3.5 w-3.5 shrink-0" />
+              <span>{isMl ? "VACB വാട്സ്ആപ്പിലേക്ക് അയക്കുക" : "Send to VACB WhatsApp"}</span>
+            </a>
+
+            <a
+              href="https://vigilance.kerala.gov.in/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
+              <span>{isMl ? "വിജിലൻസ് പോർട്ടൽ (1064)" : "VACB Portal (1064)"}</span>
+              <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 gap-1.5 pt-1 sm:grid-cols-2">
+            <a
+              href="tel:1064"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
+              <span className="truncate">{isMl ? "വിജിലൻസ് ടോൾ-ഫ്രീ" : "VACB Toll-Free"}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold text-[var(--accent-primary)]">
+                <PhoneCall className="h-3 w-3" />
+                1064
+              </span>
+            </a>
+
+            <a
+              href="tel:+919447789100"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
               <span className="truncate">{isMl ? "VACB വാട്സ്ആപ്പ്" : "VACB WhatsApp"}</span>
-            </span>
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-          </a>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold text-[var(--accent-primary)]">
+                <PhoneCall className="h-3 w-3" />
+                9447789100
+              </span>
+            </a>
 
-          <a
-            href="https://vigilance.kerala.gov.in/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
-          >
-            <span className="min-w-0 truncate">{isMl ? "വിജിലൻസ് പോർട്ടൽ" : "vigilance.kerala.gov.in"}</span>
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-          </a>
+            <a
+              href="tel:+918592900900"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
+              <span className="truncate">{isMl ? "VACB കൺട്രോൾ റൂം" : "VACB Control Room"}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-bold text-[var(--accent-primary)]">
+                <PhoneCall className="h-3 w-3" />
+                8592900900
+              </span>
+            </a>
 
-          <a
-            href="mailto:vig.vacb@kerala.gov.in"
-            className="flex min-w-0 items-center justify-between gap-2 rounded-[7px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
-          >
-            <span className="min-w-0 truncate">vig.vacb@kerala.gov.in</span>
-            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-primary)]" />
-          </a>
+            <a
+              href="mailto:vig.vacb@kerala.gov.in"
+              className="flex min-w-0 items-center justify-between gap-2 rounded-[6px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--ink-primary)] no-underline hover:border-[var(--accent-primary)]"
+            >
+              <span className="truncate">{isMl ? "ഔദ്യോഗിക ഇമെയിൽ" : "VACB Email"}</span>
+              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px] font-bold text-[var(--accent-primary)]">
+                <Mail className="h-3 w-3" />
+                vig.vacb@kerala.gov.in
+              </span>
+            </a>
+          </div>
         </div>
       </section>
 

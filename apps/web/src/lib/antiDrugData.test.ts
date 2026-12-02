@@ -8,6 +8,7 @@ import {
   vimukthiCentreToSearchHit,
 } from "./antiDrugData";
 import { KERALA_DISTRICTS } from "./formatters";
+import { buildVacbTipWhatsAppUrl } from "../components/VigilancePanel";
 
 describe("Kerala Anti-Drug help, tip handoff & HC accountability seam", () => {
   it("covers all 14 Kerala districts with valid coordinates and Vimukthi search hits", () => {
@@ -63,5 +64,33 @@ describe("Kerala Anti-Drug help, tip handoff & HC accountability seam", () => {
       expect(ml.draftText).toContain("Kozhikode");
       expect(ml.draftText).not.toContain("\u0d4d\u200d");
     }
+  });
+
+  it("formats zero-storage VACB Anti-Bribe WhatsApp tip handoff URLs cleanly in EN and ML", () => {
+    const enUrl = buildVacbTipWhatsAppUrl({
+      lat: 10.5276,
+      lon: 76.2144,
+      district: "Thrissur",
+      officeOrLandmark: "Sub-Registrar Office",
+      lang: "en",
+    });
+    expect(enUrl.startsWith("https://wa.me/919447789100?text=")).toBe(true);
+    const decodedEn = decodeURIComponent(enUrl);
+    expect(decodedEn).toContain("Thrissur");
+    expect(decodedEn).toContain("Sub-Registrar Office");
+    expect(decodedEn).toContain("10.52760, 76.21440");
+    expect(decodedEn).toContain("https://maps.google.com/?q=10.52760,76.21440");
+
+    const mlUrl = buildVacbTipWhatsAppUrl({
+      lat: 9.9312,
+      lon: 76.2673,
+      district: "Ernakulam",
+      lang: "ml",
+    });
+    expect(mlUrl.startsWith("https://wa.me/919447789100?text=")).toBe(true);
+    const decodedMl = decodeURIComponent(mlUrl);
+    expect(decodedMl).toContain("വിജിലൻസ്");
+    expect(decodedMl).toContain("9.93120, 76.26730");
+    expect(decodedMl).not.toContain("\u0d4d\u200d");
   });
 });
