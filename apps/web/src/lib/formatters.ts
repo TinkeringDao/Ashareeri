@@ -1,3 +1,4 @@
+import { getMoonPhase, toKollavarsham, type MoonPhaseInfo } from "./keralaCalendar";
 import type {
   BasemapMode,
   CivicSlabsPayload,
@@ -1213,7 +1214,13 @@ export function buildCivicIntelligenceSearchHits(
 export function formatIstDateTime(
   date: Date,
   lang: Language,
-): { dateText: string; timeText: string; ariaLabel: string } {
+): {
+  dateText: string;
+  timeText: string;
+  malayalaMasam: string;
+  moon: MoonPhaseInfo;
+  ariaLabel: string;
+} {
   let dateText: string;
   let timeText: string;
   try {
@@ -1238,9 +1245,16 @@ export function formatIstDateTime(
     dateText = `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())}`;
     timeText = `${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())} IST`;
   }
+  const kv = toKollavarsham(date);
+  const malayalaMasam =
+    lang === "ml"
+      ? `കൊല്ലവർഷം ${kv.year} · ${kv.monthMl} ${kv.day}`
+      : `Kollavarsham ${kv.year} · ${kv.monthEn} ${kv.day}`;
+  const moon = getMoonPhase(date);
+  const moonLabel = lang === "ml" ? moon.nameMl : moon.nameEn;
   const ariaLabel =
     lang === "ml"
-      ? `ഇന്ത്യൻ സ്റ്റാൻഡേർഡ് സമയം: ${dateText} ${timeText}`
-      : `Indian Standard Time: ${dateText} ${timeText}`;
-  return { dateText, timeText, ariaLabel };
+      ? `ഇന്ത്യൻ സ്റ്റാൻഡേർഡ് സമയം: ${dateText} ${timeText} · ${malayalaMasam} · ${moonLabel} (${moon.illuminationPct}%)`
+      : `Indian Standard Time: ${dateText} ${timeText} · ${malayalaMasam} · ${moonLabel} (${moon.illuminationPct}%)`;
+  return { dateText, timeText, malayalaMasam, moon, ariaLabel };
 }
