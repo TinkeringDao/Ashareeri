@@ -1138,21 +1138,42 @@ describe("theme persistence", () => {
   });
 });
 
-describe("IST HUD clock formatter", () => {
-  it("converts UTC timestamps to Asia/Kolkata (+05:30) including midnight date rollover", () => {
-    // 2026-12-02 20:15:30 UTC -> 2026-12-03 01:45:30 IST
+describe("IST HUD clock, Malayala Masam & lunar phase formatter", () => {
+  it("converts UTC timestamps to Asia/Kolkata (+05:30) with Kollavarsham and moon phase", () => {
+    // 2026-12-02 20:15:30 UTC -> 2026-12-03 01:45:30 IST (Kollavarsham 1202 Vrischikam 18)
     const d = new Date("2026-12-02T20:15:30Z");
     const en = formatIstDateTime(d, "en");
     expect(en.timeText).toBe("01:45:30 IST");
     expect(en.dateText).toContain("03");
     expect(en.dateText).toContain("Dec");
     expect(en.dateText).toContain("2026");
+    expect(en.malayalaMasam).toBe("Kollavarsham 1202 · Vrischikam 18");
+    expect(en.moon.illuminationPct).toBeGreaterThanOrEqual(0);
+    expect(en.moon.illuminationPct).toBeLessThanOrEqual(100);
+    expect(en.moon.nameEn.length).toBeGreaterThan(0);
 
     const ml = formatIstDateTime(d, "ml");
     expect(ml.timeText).toBe("01:45:30 IST");
     expect(ml.dateText).toContain("03");
     expect(ml.dateText).toContain("2026");
+    expect(ml.malayalaMasam).toBe("കൊല്ലവർഷം 1202 · വൃശ്ചികം 18");
     expect(ml.dateText).not.toContain("\u0d4d\u200d");
+    expect(ml.malayalaMasam).not.toContain("\u0d4d\u200d");
+    expect(ml.moon.nameMl).not.toContain("\u0d4d\u200d");
     expect(ml.ariaLabel).not.toContain("\u0d4d\u200d");
+  });
+
+  it("computes accurate cardinal lunar phases (New Moon -> Full Moon)", () => {
+    // Reference J2000 New Moon -> 0% New Moon / അമാവാസി
+    const newMoon = formatIstDateTime(new Date("2000-01-06T18:14:00Z"), "ml");
+    expect(newMoon.moon.illuminationPct).toBe(0);
+    expect(newMoon.moon.nameEn).toBe("New Moon");
+    expect(newMoon.moon.nameMl).toBe("അമാവാസി");
+
+    // Half synodic month later (~14.765 days) -> 100% Full Moon / പൗർണ്ണമി
+    const fullMoon = formatIstDateTime(new Date(Date.UTC(2000, 0, 6, 18, 14, 0) + 14.765 * 86_400_000), "ml");
+    expect(fullMoon.moon.illuminationPct).toBe(100);
+    expect(fullMoon.moon.nameEn).toBe("Full Moon");
+    expect(fullMoon.moon.nameMl).toBe("പൗർണ്ണമി");
   });
 });

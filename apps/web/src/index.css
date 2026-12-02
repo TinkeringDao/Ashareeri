@@ -878,6 +878,38 @@ input[type="search"]::-webkit-search-decoration {
   z-index: 4;
 }
 
+@keyframes moon-halo-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes moon-orbit-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.moon-halo-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moon-halo-pulse 4.8s ease-in-out infinite;
+}
+
+.moon-orbit-anim {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: moon-orbit-spin 22s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
