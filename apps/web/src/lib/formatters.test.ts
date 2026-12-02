@@ -1098,7 +1098,10 @@ describe("theme persistence", () => {
     };
   };
 
-  it("defaults to tactical dark mode when nothing saved", () => {
+  it("defaults to tactical dark mode when nothing saved or legacy v1 daylight exists", () => {
+    const legacy = mem();
+    legacy.setItem("ashareeri.theme.v1", "daylight");
+    expect(loadInitialTheme(legacy, false)).toBe("tactical");
     expect(loadInitialTheme(mem(), true)).toBe("tactical");
     expect(loadInitialTheme(mem(), false)).toBe("tactical");
     expect(loadInitialTheme(null, false)).toBe("tactical");
