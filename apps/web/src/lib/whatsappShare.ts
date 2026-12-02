@@ -30,8 +30,62 @@ function sanitizeLine(raw: string): string {
     .trim();
 }
 
+export const ARATTAI_WEB_URL = "https://web.arattai.in";
+
+export type ArattaiShareOutcome = "native-share" | "copied-web" | "web-only" | "cancelled";
+
 export function buildWhatsAppShareUrl(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Cross-platform Arattai share helper:
+ * 1. Mobile (Android/iOS with Web Share API): opens native OS share sheet so users can pick Arattai directly.
+ * 2. Desktop fallback: copies the formatted message to clipboard and opens `https://web.arattai.in`.
+ */
+export async function shareViaArattai(
+  payload: WhatsAppSharePayload,
+  deps?: {
+    nav?: {
+      share?: (data: ShareData) => Promise<void>;
+      clipboard?: { writeText?: (text: string) => Promise<void> };
+    };
+    openWindow?: (url: string, target: string, features: string) => unknown;
+  },
+): Promise<ArattaiShareOutcome> {
+  const nav = deps?.nav ?? (typeof navigator !== "undefined" ? navigator : undefined);
+  const openWin =
+    deps?.openWindow ??
+    (typeof window !== "undefined" ? (u: string, t: string, f: string) => window.open(u, t, f) : undefined);
+
+  if (nav && typeof nav.share === "function") {
+    try {
+      await nav.share({
+        title: "Ashareeri (അശരീരി)",
+        text: payload.message,
+        url: payload.url,
+      });
+      return "native-share";
+    } catch (err) {
+      if (err && typeof err === "object" && "name" in err && (err as { name?: string }).name === "AbortError") {
+        return "cancelled";
+      }
+      // Fall through to desktop clipboard + Arattai Web fallback if native share is blocked
+    }
+  }
+
+  let copied = false;
+  if (nav?.clipboard && typeof nav.clipboard.writeText === "function") {
+    try {
+      await nav.clipboard.writeText(payload.message);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+
+  openWin?.(ARATTAI_WEB_URL, "_blank", "noopener,noreferrer");
+  return copied ? "copied-web" : "web-only";
 }
 
 /**

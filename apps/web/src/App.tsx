@@ -429,13 +429,16 @@ function MoonPhaseGlyph({ phase, illuminationPct }: { phase: number; illuminatio
   );
 }
 
-function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: boolean }) {
+function IstClockBadge({ lang, hidden }: { lang: Language; hidden: boolean }) {
   const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
+    if (hidden) return;
     const id = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [hidden]);
+
+  if (hidden) return null;
 
   const { dateText, timeText, malayalaMasam, moon, ariaLabel } = formatIstDateTime(now, lang);
   const moonName = lang === "ml" ? moon.nameMl : moon.nameEn;
@@ -446,9 +449,7 @@ function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: b
       aria-live="off"
       aria-label={ariaLabel}
       title={ariaLabel}
-      className={`atlas-float pointer-events-none select-none fixed right-2 top-[96px] min-[900px]:right-3 min-[900px]:top-[58px] z-20 ${
-        hiddenMobile ? "hidden min-[900px]:flex" : "flex"
-      } flex-col items-end gap-1 rounded-[9px] px-2.5 py-1.5 leading-none`}
+      className="atlas-float pointer-events-none select-none fixed right-2 top-[96px] min-[900px]:right-3 min-[900px]:top-[58px] z-20 flex flex-col items-end gap-1 rounded-[9px] px-2.5 py-1.5 leading-none"
     >
       <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
         <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" aria-hidden="true" />
@@ -2148,7 +2149,7 @@ export function App() {
       </nav>
 
       {/* Top-Right Live IST Date & Time HUD Pill */}
-      <IstClockBadge lang={lang} hiddenMobile={hasRightDrawer || Boolean(selected)} />
+      <IstClockBadge lang={lang} hidden={hasRightDrawer || Boolean(selected)} />
 
       {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — Direct 1-Click Discovery (Citizen + GovOps) */}
       <nav

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assertFactualCopy } from "../../../../packages/compliance/src/index";
 import { buildAtlasPermalink, parseAtlasPermalink } from "./formatters";
-import { buildDrawerWhatsAppShare, buildEntityWhatsAppShare } from "./whatsappShare";
+import { ARATTAI_WEB_URL, buildDrawerWhatsAppShare, buildEntityWhatsAppShare, shareViaArattai } from "./whatsappShare";
 import type { SelectedEntity } from "./types";
 
 describe("WhatsApp viral share loop & expanded permalinks", () => {
@@ -56,5 +56,67 @@ describe("WhatsApp viral share loop & expanded permalinks", () => {
     expect(disaster.url).toContain("view=disaster");
     expect(disaster.message).toContain("Active dam alerts: 3");
     expect(() => assertFactualCopy(disaster.message)).not.toThrow();
+  });
+
+  it("shares via native OS share sheet on mobile and falls back to clipboard + web.arattai.in on desktop", async () => {
+    const payload = buildDrawerWhatsAppShare("finance", "en");
+
+    // 1. Mobile native share path
+    let sharedData: ShareData | null = null;
+    let openedUrl: string | null = null;
+    const mobileOutcome = await shareViaArattai(payload, {
+      nav: {
+        share: async (data) => {
+          sharedData = data;
+        },
+      },
+      openWindow: (u) => {
+        openedUrl = u;
+      },
+    });
+    expect(mobileOutcome).toBe("native-share");
+    expect(sharedData).toEqual({
+      title: "Ashareeri (അശരീരി)",
+      text: payload.message,
+      url: payload.url,
+    });
+    expect(openedUrl).toBeNull();
+
+    // 2. User cancels native share sheet (AbortError) -> no fallback popup
+    const cancelOutcome = await shareViaArattai(payload, {
+      nav: {
+        share: async () => {
+          const e = new Error("User cancelled");
+          e.name = "AbortError";
+          throw e;
+        },
+      },
+      openWindow: (u) => {
+        openedUrl = u;
+      },
+    });
+    expect(cancelOutcome).toBe("cancelled");
+    expect(openedUrl).toBeNull();
+
+    // 3. Desktop fallback (no navigator.share) -> copy message + open web.arattai.in
+    let copiedText = "";
+    let openedFeatures = "";
+    const desktopOutcome = await shareViaArattai(payload, {
+      nav: {
+        clipboard: {
+          writeText: async (txt) => {
+            copiedText = txt;
+          },
+        },
+      },
+      openWindow: (u, _t, f) => {
+        openedUrl = u;
+        openedFeatures = f;
+      },
+    });
+    expect(desktopOutcome).toBe("copied-web");
+    expect(copiedText).toBe(payload.message);
+    expect(openedUrl).toBe(ARATTAI_WEB_URL);
+    expect(openedFeatures).toBe("noopener,noreferrer");
   });
 });
