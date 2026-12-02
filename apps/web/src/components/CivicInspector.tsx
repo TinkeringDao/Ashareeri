@@ -830,11 +830,9 @@ export function CivicInspector({
     entity.kind === "ward"
       ? isMl
         ? `Ward ${entity.wardNo}, ${entity.wardName}`
-        : normalizeMalayalamChillus(entity.wardNameMl)
-      : "nameMl" in entity && entity.nameMl
-        ? isMl
-          ? entity.name
-          : normalizeMalayalamChillus(entity.nameMl)
+        : ""
+      : "nameMl" in entity && entity.nameMl && isMl
+        ? entity.name
         : "";
 
   const kindLabel =
@@ -1094,8 +1092,8 @@ export function CivicInspector({
                     .catch(() => {});
                 }
               }}
-              title={isMl ? "പങ്കുവെക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
-              aria-label={isMl ? "പങ്കുവെക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
+              title={isMl ? "പങ്കുവയ്ക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
+              aria-label={isMl ? "പങ്കുവയ്ക്കാവുന്ന ലിങ്ക് പകർത്തുക" : "Copy shareable permalink"}
               className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--accent-primary)] cursor-pointer"
             >
               {copiedEntityLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
@@ -1175,7 +1173,7 @@ export function CivicInspector({
                       : entity.eventType === "encounter"
                         ? isMl ? "കടലിലെ കപ്പൽ സമ്പർക്കം" : "At-Sea Encounter"
                         : entity.eventType === "loitering"
-                          ? isMl ? "ഓഫ്‌ഷോർ ലോയിറ്ററിംഗ്" : "Offshore Loitering"
+                          ? isMl ? "തീരക്കടലിൽ നിലയുറപ്പിക്കൽ" : "Offshore Loitering"
                           : isMl ? "മത്സ്യബന്ധന പ്രവർത്തനം" : "Apparent Fishing"}
                 </span>
               </span>

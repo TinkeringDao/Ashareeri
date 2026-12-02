@@ -496,7 +496,7 @@ export interface LiveAircraft {
   heading: number;
   squawk: string;
   onGround: boolean;
-  source: "adsb.lol" | "opensky";
+  source: "adsb.fi" | "adsb.lol" | "opensky" | "fr24";
 }
 
 export interface FlightRouteEndpoint {

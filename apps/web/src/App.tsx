@@ -1336,7 +1336,7 @@ export function App() {
           for (const d of sum.districts) {
             initialHits.push({
               id: `dist-${d.lsgd_id}`,
-              title: `${d.name} (${d.name_ml})`,
+              title: d.name,
               titleMl: d.name_ml,
               subtitle: `District, LGD ${d.lgd_code}, Nilaavu LED ${d.nilaavu_pct}%`,
               subtitleMl: `ജില്ല · നിലാവ് LED ${d.nilaavu_pct}%`,
@@ -1833,8 +1833,8 @@ export function App() {
               {hoverDistrict.mode === "lsgi" || hoverDistrict.mode === "taluk"
                 ? hoverDistrict.name
                 : lang === "ml"
-                  ? `${formatDistrictMl(hoverDistrict.name)} · ${hoverDistrict.name}`
-                  : `${hoverDistrict.name} · ${formatDistrictMl(hoverDistrict.name)}`}
+                  ? formatDistrictMl(hoverDistrict.name)
+                  : hoverDistrict.name}
             </span>
             {hoverDistrict.sublabel && (
               <span className="shrink-0 rounded-[4px] bg-[var(--bg-ground)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--ink-secondary)]">
@@ -2500,7 +2500,7 @@ export function App() {
             <section className="px-4 py-3.5 space-y-2.5 leading-relaxed text-[var(--ink-secondary)]">
               <p className="m-0">
                 {lang === "ml"
-                  ? "കേരളത്തിലെ പൊതുബജറ്റ്, റോഡ് പരിപാലന കാലാവധി, ഉദ്യോഗസ്ഥ ചുമതലകൾ എന്നിവ ഏതൊരു സാധാരണക്കാരനും വിദ്യാർത്ഥിക്കും പരസ്യങ്ങളോ കുക്കികളോ ഇല്ലാതെ ലളിതമായ മലയാളത്തിലും ഇംഗ്ലീഷിലും പരിശോധിക്കാൻ TinkeringDao Labs നിർമിച്ച സ്വതന്ത്ര പൊതുസേവന ഭൂപടമാണ് അശരീരി."
+                  ? "കേരളത്തിലെ പൊതു ബജറ്റ്, റോഡ് പരിപാലന കാലാവധി, ഉദ്യോഗസ്ഥ ചുമതലകൾ എന്നിവ ഏതൊരു സാധാരണക്കാരനും വിദ്യാർത്ഥിക്കും പരസ്യങ്ങളോ കുക്കികളോ ഇല്ലാതെ ലളിതമായ മലയാളത്തിലും ഇംഗ്ലീഷിലും പരിശോധിക്കാൻ TinkeringDao Labs നിർമിച്ച സ്വതന്ത്ര പൊതുസേവന ഭൂപടമാണ് അശരീരി."
                   : "Ashareeri is an independent, non-commercial, non-partisan civic map built by TinkeringDao Labs so every resident, student, and journalist can inspect Kerala's public budgets, road warranties, and official accountability chains in plain English and Malayalam — with zero ads, zero cookies, and zero tracking."}
               </p>
               <a
