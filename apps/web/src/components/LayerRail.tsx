@@ -19,6 +19,7 @@ import {
   Mountain,
   Plane,
   Route,
+  Satellite,
   Search,
   Signpost,
   TowerControl,
@@ -86,6 +87,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     items: [
       { id: "rain-radar", swatch: "#0e7490", icon: CloudRain },
       { id: "live-flights", swatch: "#0b5d63", icon: Plane },
+      { id: "live-satellites", swatch: "#38bdf8", icon: Satellite },
       { id: "live-trains", swatch: "#ea580c", icon: TrainFront },
       { id: "airports", swatch: "#154c8a", icon: TowerControl },
       { id: "maritime", swatch: "#0e7490", icon: Anchor },
@@ -333,6 +335,12 @@ export const LayerRail = memo(function LayerRail({
     if (id === "live-flights") {
       return {
         text: liveStats?.flightsCount !== null && liveStats?.flightsCount !== undefined ? formatCount(liveStats.flightsCount) : "LIVE",
+        live: true,
+      };
+    }
+    if (id === "live-satellites") {
+      return {
+        text: liveStats?.satellitesCount !== null && liveStats?.satellitesCount !== undefined ? formatCount(liveStats.satellitesCount) : "SGP4",
         live: true,
       };
     }

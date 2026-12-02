@@ -42,7 +42,25 @@ export type MapIconId =
   | "icon-vessel-ais"
   | "icon-vessel-port"
   | "icon-vessel-alert"
-  | "icon-vessel-sar";
+  | "icon-vessel-sar"
+  | "icon-sat-starlink"
+  | "icon-sat-station"
+  | "icon-sat-isro"
+  | "icon-sat-earth";
+
+export type SatelliteIconId =
+  | "icon-sat-starlink"
+  | "icon-sat-station"
+  | "icon-sat-isro"
+  | "icon-sat-earth";
+
+export function resolveSatelliteIcon(group: string): SatelliteIconId {
+  const g = group.trim().toLowerCase();
+  if (g === "station") return "icon-sat-station";
+  if (g === "isro") return "icon-sat-isro";
+  if (g === "weather" || g === "earth") return "icon-sat-earth";
+  return "icon-sat-starlink";
+}
 
 export type MaritimeVesselIconId =
   | "icon-vessel-ais"
@@ -98,6 +116,10 @@ export const REGISTERED_MAP_ICON_IDS: readonly MapIconId[] = [
   "icon-vessel-port",
   "icon-vessel-alert",
   "icon-vessel-sar",
+  "icon-sat-starlink",
+  "icon-sat-station",
+  "icon-sat-isro",
+  "icon-sat-earth",
 ] as const;
 
 export function resolvePoiHoverIconId(layerId: string, props: Record<string, unknown>): string | null {
@@ -108,6 +130,8 @@ export function resolvePoiHoverIconId(layerId: string, props: Record<string, unk
       return String(props.sprite_id ?? "icon-train-express-se");
     case "live-flights-symbol":
       return "icon-aircraft";
+    case "live-satellites-symbol":
+      return resolveSatelliteIcon(String(props.group ?? "starlink"));
     case "airports-symbol":
       return "icon-airport";
     case "maritime-symbol":
@@ -752,6 +776,100 @@ const MARITIME_VESSEL_ICONS: readonly MaritimeVesselIconId[] = [
   "icon-vessel-sar",
 ];
 
+const SATELLITE_ICONS: readonly SatelliteIconId[] = [
+  "icon-sat-starlink",
+  "icon-sat-station",
+  "icon-sat-isro",
+  "icon-sat-earth",
+];
+
+/**
+ * Renders crisp HiDPI (56x56 @2x) OSINT satellite glyphs with solar-array wings:
+ * - `icon-sat-starlink`: cyan/sky micro-satellite (Starlink / OneWeb)
+ * - `icon-sat-station`: bright gold space station with twin solar truss (ISS / Tiangong)
+ * - `icon-sat-isro`: emerald/amber ISRO satellite (NavIC / INSAT / Cartosat / EOS)
+ * - `icon-sat-earth`: violet weather & Earth-observation satellite
+ */
+function renderSatelliteIconData(id: SatelliteIconId, theme: ThemeMode): ImageData | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 56;
+  canvas.height = 56;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const isDark = theme === "tactical";
+  const palette: Record<SatelliteIconId, { wing: string; body: string; glow: string; stroke: string }> = {
+    "icon-sat-starlink": {
+      wing: isDark ? "#38bdf8" : "#0284c7",
+      body: isDark ? "#e0f2fe" : "#0c4a6e",
+      glow: "rgba(56, 189, 248, 0.55)",
+      stroke: isDark ? "#082f49" : "#ffffff",
+    },
+    "icon-sat-station": {
+      wing: isDark ? "#fbbf24" : "#d97706",
+      body: isDark ? "#fef3c7" : "#78350f",
+      glow: "rgba(251, 191, 36, 0.65)",
+      stroke: isDark ? "#451a03" : "#ffffff",
+    },
+    "icon-sat-isro": {
+      wing: isDark ? "#34d399" : "#059669",
+      body: isDark ? "#fb923c" : "#ea580c",
+      glow: "rgba(52, 211, 153, 0.6)",
+      stroke: isDark ? "#052e16" : "#ffffff",
+    },
+    "icon-sat-earth": {
+      wing: isDark ? "#c084fc" : "#7c3aed",
+      body: isDark ? "#f3e8ff" : "#4c1d95",
+      glow: "rgba(192, 132, 252, 0.55)",
+      stroke: isDark ? "#2e1065" : "#ffffff",
+    },
+  };
+  const pal = palette[id];
+
+  ctx.save();
+  ctx.scale(2, 2);
+  ctx.translate(14, 14);
+  ctx.rotate(-Math.PI / 4);
+
+  if (isDark) {
+    ctx.shadowColor = pal.glow;
+    ctx.shadowBlur = 5;
+  }
+
+  // Twin solar array wings
+  ctx.fillStyle = pal.wing;
+  ctx.strokeStyle = pal.stroke;
+  ctx.lineWidth = 1.1;
+  if (id === "icon-sat-station") {
+    // Wide ISS/Tiangong dual solar truss
+    ctx.fillRect(-11.5, -3.5, 7.5, 7);
+    ctx.strokeRect(-11.5, -3.5, 7.5, 7);
+    ctx.fillRect(4, -3.5, 7.5, 7);
+    ctx.strokeRect(4, -3.5, 7.5, 7);
+    // Truss bar
+    ctx.fillStyle = pal.body;
+    ctx.fillRect(-4, -1.6, 8, 3.2);
+    ctx.fillRect(-2, -4.5, 4, 9);
+    ctx.strokeRect(-2, -4.5, 4, 9);
+  } else {
+    // Compact satellite solar panels + bus
+    ctx.fillRect(-10.5, -2.6, 6.8, 5.2);
+    ctx.strokeRect(-10.5, -2.6, 6.8, 5.2);
+    ctx.fillRect(3.7, -2.6, 6.8, 5.2);
+    ctx.strokeRect(3.7, -2.6, 6.8, 5.2);
+    // Central spacecraft bus
+    ctx.fillStyle = pal.body;
+    ctx.beginPath();
+    ctx.roundRect(-3.4, -3.4, 6.8, 6.8, 1.5);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  return ctx.getImageData(0, 0, 56, 56);
+}
+
 export function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): void {
   const specs = getStaticSpecs(theme);
   for (const spec of specs) {
@@ -779,6 +897,19 @@ export function registerCivicMapIcons(map: MapLibreMap, theme: ThemeMode): void 
       map.removeImage(vesselIconId);
     }
     map.addImage(vesselIconId, imgData, { pixelRatio: 2 });
+  }
+  for (const satIconId of SATELLITE_ICONS) {
+    const cacheKey = `${theme}:${satIconId}`;
+    let imgData = STATIC_ICON_CACHE.get(cacheKey) ?? null;
+    if (!imgData) {
+      imgData = renderSatelliteIconData(satIconId, theme);
+      if (imgData) STATIC_ICON_CACHE.set(cacheKey, imgData);
+    }
+    if (!imgData) continue;
+    if (map.hasImage(satIconId)) {
+      map.removeImage(satIconId);
+    }
+    map.addImage(satIconId, imgData, { pixelRatio: 2 });
   }
 }
 

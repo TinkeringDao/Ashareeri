@@ -18,7 +18,9 @@ import {
   registerTrainSprites,
   registerWeatherPillSprites,
   resolvePoiHoverIconId,
+  resolveSatelliteIcon,
 } from "./mapIcons";
+import type { CompiledSatellite, SatellitesOmmCatalog } from "./satelliteEngine";
 import { diagnostics } from "./telemetry";
 import { describeMaritimeLine, resolveHoverBoundaryTarget, type HoverBoundaryTarget } from "./plainLanguage";
 import type {
@@ -198,6 +200,11 @@ export class AshareeriMapEngine {
   private hydrateTimer: number | null = null;
   private heavyHydrateTimer: number | null = null;
   private flightsPending = false;
+  private satellitesTimer: number | null = null;
+  private satellitesPending = false;
+  private compiledSatellites: CompiledSatellite[] | null = null;
+  private satellitesEpochFetchedAt = "";
+  private selectedSatelliteNoradId: number | null = null;
   private rainRadarPending = false;
   private weatherLoaded = false;
   private styleReady = false;
@@ -963,6 +970,9 @@ export class AshareeriMapEngine {
     }
     if (this.visibleLayers["live-flights"]) {
       void this.enableLiveFlights();
+    }
+    if (this.visibleLayers["live-satellites"]) {
+      void this.enableLiveSatellites();
     }
     if (this.visibleLayers["live-trains"]) {
       this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson", epoch);
@@ -1803,6 +1813,85 @@ export class AshareeriMapEngine {
       });
     }
 
+    // 12a-bis. Live Satellites Overhead Kerala (CelesTrak OMM + Client-Side SGP4)
+    const satVis = this.visibleLayers["live-satellites"] ? "visible" : "none";
+    if (!this.map.getSource("live-satellite-track")) {
+      this.map.addSource("live-satellite-track", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("live-satellite-track-past")) {
+      this.map.addLayer({
+        id: "live-satellite-track-past",
+        type: "line",
+        source: "live-satellite-track",
+        filter: ["==", ["get", "segment"], "past"],
+        layout: { visibility: satVis, "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": isDark ? "#38bdf8" : "#0284c7",
+          "line-width": 1.8,
+          "line-opacity": 0.55,
+          "line-dasharray": [2.2, 2.2],
+        },
+      });
+    }
+    if (!this.map.getLayer("live-satellite-track-future")) {
+      this.map.addLayer({
+        id: "live-satellite-track-future",
+        type: "line",
+        source: "live-satellite-track",
+        filter: ["==", ["get", "segment"], "future"],
+        layout: { visibility: satVis, "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": isDark ? "#fbbf24" : "#d97706",
+          "line-width": 2.2,
+          "line-opacity": 0.85,
+        },
+      });
+    }
+    if (!this.map.getSource("live-satellites")) {
+      this.map.addSource("live-satellites", {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+      });
+    }
+    if (!this.map.getLayer("live-satellites-symbol")) {
+      this.map.addLayer({
+        id: "live-satellites-symbol",
+        type: "symbol",
+        source: "live-satellites",
+        layout: {
+          visibility: satVis,
+          "icon-image": ["get", "sat_icon"],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 5, 0.56, 9, 0.8, 12, 0.96],
+          "icon-allow-overlap": true,
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": 9.5,
+          "text-offset": [0, 1.45],
+          "text-optional": true,
+        },
+        paint: {
+          "text-color": [
+            "match",
+            ["get", "group"],
+            "station",
+            isDark ? "#fde68a" : "#b45309",
+            "isro",
+            isDark ? "#6ee7b7" : "#047857",
+            "weather",
+            isDark ? "#d8b4fe" : "#6d28d9",
+            "earth",
+            isDark ? "#d8b4fe" : "#6d28d9",
+            isDark ? "#7dd3fc" : "#0369a1",
+          ],
+          "text-halo-color": isDark ? "rgba(9, 15, 21, 0.92)" : "rgba(255, 255, 255, 0.94)",
+          "text-halo-width": 1.6,
+        },
+      });
+    }
+
     // 12b. Kerala Broad-Gauge Railway Tracks (OSM), 34 Major Stations & IST Timetable-Animated Trains
     const railVis = this.visibleLayers["live-trains"] ? "visible" : "none";
     if (!this.map.getSource("kerala-rail-tracks")) {
@@ -2396,6 +2485,124 @@ export class AshareeriMapEngine {
     }
   }
 
+  private stopSatellitesLoop() {
+    if (this.satellitesTimer !== null) {
+      window.clearInterval(this.satellitesTimer);
+      this.satellitesTimer = null;
+    }
+  }
+
+  private async refreshLiveSatellites() {
+    if (this.destroyed || !this.visibleLayers["live-satellites"] || !this.compiledSatellites) return;
+    const src = this.map.getSource("live-satellites") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const mod = await import("./satelliteEngine");
+    if (this.destroyed || !this.visibleLayers["live-satellites"] || !this.compiledSatellites) return;
+    const now = new Date();
+    const active = mod.propagateKeralaSatellites(this.compiledSatellites, now, this.satellitesEpochFetchedAt);
+    src.setData({
+      type: "FeatureCollection",
+      features: active.map((sat) => ({
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [sat.lon, sat.lat] },
+        properties: {
+          id: `sat-${sat.noradId}`,
+          norad_id: sat.noradId,
+          name: sat.name,
+          group: sat.group,
+          orbit_class: sat.orbitClass,
+          sat_icon: resolveSatelliteIcon(sat.group),
+          altitude_km: sat.altitudeKm,
+          speed_kms: sat.speedKmS,
+          heading: sat.headingDeg,
+          elevation_deg: sat.elevationDeg,
+          inclination_deg: sat.inclinationDeg,
+          footprint_km: sat.footprintRadiusKm,
+          epoch_fetched_at: sat.epochFetchedAt,
+        },
+      })),
+    });
+    this.liveStats = { ...this.liveStats, satellitesCount: active.length };
+    this.callbacks.onLiveStats?.(this.liveStats);
+
+    if (this.selectedSatelliteNoradId !== null) {
+      const selSat = this.compiledSatellites.find((s) => s.noradId === this.selectedSatelliteNoradId);
+      if (selSat) {
+        this.renderSatelliteGroundTrack(mod.computeSatelliteGroundTrack(selSat, now));
+      }
+    }
+  }
+
+  private renderSatelliteGroundTrack(track: { past: [number, number][]; future: [number, number][] } | null) {
+    const src = this.map.getSource("live-satellite-track") as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    if (!track) {
+      src.setData(EMPTY_FC);
+      return;
+    }
+    const features: GeoJSON.Feature[] = [];
+    if (track.past.length >= 2) {
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: track.past },
+        properties: { segment: "past" },
+      });
+    }
+    if (track.future.length >= 2) {
+      features.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: track.future },
+        properties: { segment: "future" },
+      });
+    }
+    src.setData({ type: "FeatureCollection", features });
+  }
+
+  private async enableLiveSatellites() {
+    this.stopSatellitesLoop();
+    for (const lid of ["live-satellites-symbol", "live-satellite-track-past", "live-satellite-track-future"]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "visible");
+      }
+    }
+    if (!this.compiledSatellites) {
+      this.satellitesPending = true;
+      try {
+        const [mod, res] = await Promise.all([
+          import("./satelliteEngine"),
+          fetch(withCivicDataRelease("/data/satellites-omm.json")),
+        ]);
+        if (!res.ok) return;
+        const catalog = (await res.json()) as SatellitesOmmCatalog;
+        if (this.destroyed) return;
+        this.compiledSatellites = mod.compileSatelliteCatalog(catalog);
+        this.satellitesEpochFetchedAt = catalog.fetchedAt ?? "";
+      } catch {
+        return;
+      } finally {
+        this.satellitesPending = false;
+      }
+    }
+    if (this.destroyed || !this.visibleLayers["live-satellites"]) return;
+    await this.refreshLiveSatellites();
+    if (this.destroyed || !this.visibleLayers["live-satellites"]) return;
+    this.satellitesTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      void this.refreshLiveSatellites();
+    }, 2_000);
+  }
+
+  private disableLiveSatellites() {
+    this.stopSatellitesLoop();
+    this.selectedSatelliteNoradId = null;
+    this.renderSatelliteGroundTrack(null);
+    for (const lid of ["live-satellites-symbol", "live-satellite-track-past", "live-satellite-track-future"]) {
+      if (this.map.getLayer(lid)) {
+        this.map.setLayoutProperty(lid, "visibility", "none");
+      }
+    }
+  }
+
   private refreshLiveTrains() {
     if (this.destroyed || !this.visibleLayers["live-trains"]) return;
     const src = this.map.getSource("live-trains") as maplibregl.GeoJSONSource | undefined;
@@ -2960,6 +3167,7 @@ export class AshareeriMapEngine {
   private bindInteractions() {
     const interactiveIds = [
       "kerala-weather-pills",
+      "live-satellites-symbol",
       "live-flights-symbol",
       "live-trains-symbol",
       "kerala-rail-stations-symbol",
@@ -3136,6 +3344,38 @@ export class AshareeriMapEngine {
           distanceFromShoreKm: Number.isFinite(dist) && dist >= 0 ? dist : null,
           detections: Number.isFinite(det) && det > 0 ? det : null,
           source: p.source === "gfw-sar-v3" ? "gfw-sar-v3" : "gfw-events-v3",
+          lon,
+          lat,
+        });
+      } else if (top.layer.id === "live-satellites-symbol") {
+        const noradId = Number(p.norad_id ?? 0);
+        this.selectedSatelliteNoradId = Number.isFinite(noradId) && noradId > 0 ? noradId : null;
+        if (this.selectedSatelliteNoradId !== null && this.compiledSatellites) {
+          const selSat = this.compiledSatellites.find((s) => s.noradId === this.selectedSatelliteNoradId);
+          if (selSat) {
+            void import("./satelliteEngine").then((mod) => {
+              if (!this.destroyed && this.selectedSatelliteNoradId === selSat.noradId) {
+                this.renderSatelliteGroundTrack(mod.computeSatelliteGroundTrack(selSat, new Date()));
+              }
+            });
+          }
+        }
+        this.callbacks.onSelect({
+          kind: "satellite",
+          id: `sat-${noradId}`,
+          noradId,
+          name: String(p.name ?? "SATELLITE"),
+          group: (String(p.group ?? "starlink") as "station" | "isro" | "starlink" | "oneweb" | "weather" | "earth"),
+          orbitClass: (String(p.orbit_class ?? "LEO") as "LEO" | "MEO" | "GEO" | "HEO"),
+          altitudeKm: Number(p.altitude_km ?? 550),
+          speedKmS: Number(p.speed_kms ?? 7.5),
+          headingDeg: Number(p.heading ?? 0),
+          elevationDeg: Number(p.elevation_deg ?? 0),
+          inclinationDeg: Number(p.inclination_deg ?? 53),
+          footprintRadiusKm: Number(p.footprint_km ?? 2000),
+          epochFetchedAt: String(p.epoch_fetched_at ?? ""),
+          district: "Kerala Orbit",
+          sourceUrl: `https://www.n2yo.com/satellite/?s=${encodeURIComponent(String(noradId))}`,
           lon,
           lat,
         });
@@ -3485,6 +3725,7 @@ export class AshareeriMapEngine {
       "ecology-symbol": { label: "Ecology Hub", color: "#15803d" },
       "public-industry-symbol": { label: "Public Industry", color: "#4338ca" },
       "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
+      "live-satellites-symbol": { label: "Live Satellite (SGP4)", color: "#38bdf8" },
       "live-flights-symbol": { label: "Live Flight", color: "#0b5d63" },
       "live-trains-symbol": { label: "Kerala Train (IST)", color: "#1d4ed8" },
       "kerala-rail-stations-symbol": { label: "Railway Station", color: "#b45309" },
@@ -3768,6 +4009,22 @@ export class AshareeriMapEngine {
       }
       return;
     }
+    if (id === "live-satellites") {
+      if (visible) {
+        if (!wasVisible || (this.satellitesTimer === null && !this.satellitesPending)) {
+          void this.enableLiveSatellites();
+        } else {
+          for (const lid of ["live-satellites-symbol", "live-satellite-track-past", "live-satellite-track-future"]) {
+            if (this.map.getLayer(lid)) {
+              this.map.setLayoutProperty(lid, "visibility", "visible");
+            }
+          }
+        }
+      } else {
+        this.disableLiveSatellites();
+      }
+      return;
+    }
     if (id === "live-trains") {
       if (visible) {
         this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson");
@@ -3790,7 +4047,7 @@ export class AshareeriMapEngine {
         void this.enableMaritimeActivity();
       }
     }
-    const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights" | "live-trains">, string[]> = {
+    const mapping: Record<Exclude<LayerId, "rain-radar" | "live-flights" | "live-satellites" | "live-trains">, string[]> = {
       airports: ["airports-symbol"],
       maritime: ["maritime-symbol", "kerala-eez-outline", "maritime-activity-halo", "maritime-activity-dot"],
       seamarks: ["seamarks-layer", "seamarks-lane", "seamarks-lighthouses"],
@@ -3905,6 +4162,7 @@ export class AshareeriMapEngine {
     this.stopPulse();
     this.stopPoiHoverPulse();
     this.stopFlightsLoop();
+    this.stopSatellitesLoop();
     this.stopTrainsLoop();
     if (this.hydrateTimer !== null) {
       window.clearTimeout(this.hydrateTimer);

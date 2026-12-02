@@ -25,6 +25,7 @@ export type CivicStatusKey =
 export type LayerId =
   | "rain-radar"
   | "live-flights"
+  | "live-satellites"
   | "live-trains"
   | "airports"
   | "maritime"
@@ -978,6 +979,25 @@ export type SelectedEntity =
       sourceUrl: string;
       lon: number;
       lat: number;
+    }
+  | {
+      kind: "satellite";
+      id: string;
+      noradId: number;
+      name: string;
+      group: "station" | "isro" | "starlink" | "oneweb" | "weather" | "earth";
+      orbitClass: "LEO" | "MEO" | "GEO" | "HEO";
+      altitudeKm: number;
+      speedKmS: number;
+      headingDeg: number;
+      elevationDeg: number;
+      inclinationDeg: number;
+      footprintRadiusKm: number;
+      epochFetchedAt: string;
+      district: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
     };
 
 export type LiveWeatherSnapshot = Extract<SelectedEntity, { kind: "weather" }>;
@@ -985,6 +1005,7 @@ export type LiveWeatherSnapshot = Extract<SelectedEntity, { kind: "weather" }>;
 export interface LiveOsintStats {
   flightsCount: number | null;
   flightsSource: string | null;
+  satellitesCount?: number | null;
   activeRainDistricts: LiveWeatherSnapshot[];
   wettestDistrict: LiveWeatherSnapshot | null;
   rainTodayDistrictCount: number;

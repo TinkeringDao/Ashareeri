@@ -53,6 +53,7 @@ export const COPY: Record<
     layerNames: {
       "rain-radar": "Live District Weather & Sky",
       "live-flights": "Live Flights Over Kerala",
+      "live-satellites": "Live Satellites (Starlink · ISRO · ISS)",
       "live-trains": "Rail Tracks, Stations & Trains",
       airports: "Kerala Airports (4)",
       maritime: "Ports, Ships & Water Metro (31)",
@@ -77,6 +78,7 @@ export const COPY: Record<
     layerHelp: {
       "rain-radar": "Live 14-district temperature, cloud cover & airport METAR observations.",
       "live-flights": "Real-time aircraft altitude, speed & verified flight corridors (ADS-B).",
+      "live-satellites": "Real-time Starlink, ISRO, ISS, Weather & OneWeb orbital passes over Kerala (SGP4).",
       "live-trains": "OSM broad-gauge Kerala rail network, 34 stations & IST timetable-animated trains.",
       airports: "Thiruvananthapuram (TRV), Kochi (COK), Kozhikode (CCJ) & Kannur (CNN) international airports.",
       maritime: "Vizhinjam, Cochin, Kollam, Beypore, Water Metro, jetties & offshore vessel activity.",
@@ -124,6 +126,7 @@ export const COPY: Record<
     layerNames: {
       "rain-radar": "തത്സമയ ജില്ലാ കാലാവസ്ഥ",
       "live-flights": "തത്സമയ വിമാനങ്ങൾ",
+      "live-satellites": "തത്സമയ ഉപഗ്രഹങ്ങൾ (Starlink · ISRO · ISS)",
       "live-trains": "റെയിൽ പാതകൾ, സ്റ്റേഷനുകൾ & ട്രെയിനുകൾ",
       airports: "കേരള വിമാനത്താവളങ്ങൾ (4)",
       maritime: "തുറമുഖങ്ങൾ, കപ്പലുകൾ & വാട്ടർ മെട്രോ (31)",
@@ -148,6 +151,7 @@ export const COPY: Record<
     layerHelp: {
       "rain-radar": "14 ജില്ലകളിലെ തത്സമയ മേഘാവരണവും ആനിമേറ്റഡ് മഴ റഡാറും.",
       "live-flights": "കേരള ആകാശത്തെ വിമാനങ്ങളുടെ തത്സമയ ഉയരവും വേഗവും റൂട്ടും.",
+      "live-satellites": "കേരളത്തിന് മുകളിലൂടെ കടന്നുപോകുന്ന സ്റ്റാർലിങ്ക്, ISRO, ISS, കാലാവസ്ഥാ ഉപഗ്രഹങ്ങൾ.",
       "live-trains": "കേരളത്തിലെ റെയിൽ പാതകളും 34 സ്റ്റേഷനുകളും IST ടൈംടേബിൾ ട്രെയിനുകളും.",
       airports: "തിരുവനന്തപുരം (TRV), കൊച്ചി (COK), കോഴിക്കോട് (CCJ), കണ്ണൂർ (CNN) അന്താരാഷ്ട്ര വിമാനത്താവളങ്ങൾ.",
       maritime: "വിഴിഞ്ഞം, കൊച്ചി, കൊല്ലം, ബേപ്പൂർ, വാട്ടർ മെട്രോ & ജെട്ടികൾ.",

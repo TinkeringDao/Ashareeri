@@ -1024,6 +1024,31 @@ export function buildCitizenBrief(
     };
   }
 
+  if (entity.kind === "satellite") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${entity.name} ഇപ്പോൾ കേരളത്തിന് മുകളിലൂടെ ${entity.altitudeKm.toLocaleString("en-IN")} കി.മീ ഉയരത്തിൽ സഞ്ചരിക്കുന്നു (NORAD #${entity.noradId}).`
+        : `${entity.name} is currently orbiting ${entity.altitudeKm.toLocaleString("en-IN")} km above the Kerala corridor (NORAD #${entity.noradId}, ${entity.orbitClass}).`,
+      bullets: [
+        {
+          label: isMl ? "തത്സമയ ഭ്രമണപഥം" : "Live Orbital Track",
+          text: isMl
+            ? `CelesTrak NORAD OMM ഡാറ്റയിൽ നിന്ന് SGP4 ഗണിതത്തിലൂടെ സെക്കൻഡുകൾക്കുള്ളിൽ കണക്കാക്കിയ സ്ഥാനം. നീല വര കഴിഞ്ഞ 5 മിനിറ്റും സ്വർണ്ണ വര അടുത്ത 10 മിനിറ്റും കാണിക്കുന്നു.`
+            : `Propagated client-side via SGP4 from CelesTrak NORAD OMM ephemeris. Dashed cyan line shows the past 5 minutes; solid gold arc projects the next 10 minutes.`,
+        },
+      ],
+      jargonTerms: [
+        {
+          term: "SGP4 / OMM",
+          meaning: isMl
+            ? "ഉപഗ്രഹങ്ങളുടെ തത്സമയ സ്ഥാനം കണക്കാക്കുന്ന അന്താരാഷ്ട്ര NORAD ഭ്രമണപഥ മോഡൽ."
+            : "Standard NORAD orbital propagation model used to compute real-time satellite sub-points from Orbit Mean-Elements Messages.",
+        },
+      ],
+    };
+  }
+
   // GSI Landslide
   return {
     summaryTitle,

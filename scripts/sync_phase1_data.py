@@ -212,6 +212,7 @@ STAGE_CATALOG: dict[str, tuple[str, str, str]] = {
     "forests": ("Protected Forests, FRA Settlements & Conflict Zones", "https://forest.kerala.gov.in/", "verified_seed"),
     "poi_photos": ("Open-Licensed POI Photo URL Index", "https://commons.wikimedia.org/", "verified_seed"),
     "civic_slabs": ("Statutory G.O.s, Police SCRB, VACB & CAG Audit Slabs", "https://niyamasabha.org/codes/bills-psd.htm", "live"),
+    "satellites_omm": ("CelesTrak NORAD OMM Orbital Catalog (Starlink, ISRO, ISS, Weather, OneWeb)", "https://celestrak.org/NORAD/elements/", "live"),
 }
 
 
@@ -4004,6 +4005,111 @@ def assert_geospatial_integrity(geo_idx: KeralaGeospatialIndex, data_dir: pathli
     print("Geospatial border integrity verified: 0 out-of-border features across all Kerala datasets!")
 
 
+ISRO_SAT_RE = re.compile(
+    r"\b(?:INSAT|GSAT|IRNSS|NVS|CARTOSAT|RESOURCESAT|OCEANSAT|EOS-|RISAT|SCATSAT|SARAL|MEGHA|ADITYA|XPOSAT|ASTROSAT|GAGAN|CMS-|KALPANA|EDUSAT|ISRO|HYSIS|MICROSA|PSLV)\b",
+    re.IGNORECASE,
+)
+
+
+def sync_satellites_omm(
+    *,
+    out_dir: pathlib.Path = OUT,
+    http_get_fn=http_get,
+) -> int:
+    """Fetch curated CelesTrak NORAD OMM CSV groups (SpaceX Supplemental Starlink,
+    Space Stations, ISRO, Weather, Earth Observation, OneWeb) and write a compact
+    static CDN catalog for client-side SGP4 propagation in satellite.js (zero
+    per-visitor CelesTrak hits, full 6-digit NORAD catalog ID support).
+    """
+    import csv
+    import io
+
+    out_path = out_dir / "satellites-omm.json"
+    prev_by_grp: dict[str, list[list[object]]] = {}
+    if out_path.exists():
+        try:
+            prev_doc = json.loads(out_path.read_text(encoding="utf-8"))
+            for item in prev_doc.get("sats", []):
+                if isinstance(item, list) and len(item) >= 11:
+                    prev_by_grp.setdefault(str(item[2]), []).append(item)
+        except Exception:
+            pass
+
+    sources: list[tuple[str, str, str, bool]] = [
+        ("stations", "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=csv", "station", False),
+        ("starlink", "https://celestrak.org/NORAD/elements/supplemental/sup-gp.php?FILE=starlink&FORMAT=csv", "starlink", False),
+        ("oneweb", "https://celestrak.org/NORAD/elements/gp.php?GROUP=oneweb&FORMAT=csv", "oneweb", False),
+        ("weather", "https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=csv", "weather", False),
+        ("resource", "https://celestrak.org/NORAD/elements/gp.php?GROUP=resource&FORMAT=csv", "earth", False),
+        ("sbas", "https://celestrak.org/NORAD/elements/gp.php?GROUP=sbas&FORMAT=csv", "isro", True),
+        ("geo", "https://celestrak.org/NORAD/elements/gp.php?GROUP=geo&FORMAT=csv", "isro", True),
+    ]
+    by_norad: dict[int, list[object]] = {}
+    counts: dict[str, int] = {"station": 0, "isro": 0, "starlink": 0, "oneweb": 0, "weather": 0, "earth": 0}
+    fetched_groups = 0
+
+    for label, url, default_grp, isro_only in sources:
+        rows: list[dict[str, str]] = []
+        try:
+            raw = http_get_fn(url, timeout=25)
+            rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8", errors="replace"))))
+            if rows:
+                fetched_groups += 1
+        except Exception as exc:
+            print(f"[satellites_omm] CelesTrak {label} skipped: {exc}")
+            # Preserve last-good entries for this group so a 2h rate-limit never zeroes a constellation
+            for item in prev_by_grp.get(default_grp, []):
+                nid = int(item[0])
+                if nid not in by_norad:
+                    by_norad[nid] = item
+                    counts[default_grp] = counts.get(default_grp, 0) + 1
+            continue
+
+        for row in rows:
+            try:
+                norad_id = int(row["NORAD_CAT_ID"])
+                name = str(row.get("OBJECT_NAME") or "").strip()
+                if not name:
+                    continue
+                is_isro = bool(ISRO_SAT_RE.search(name))
+                if isro_only and not is_isro:
+                    continue
+                grp = "isro" if (is_isro and default_grp != "station") else default_grp
+                ep = str(row["EPOCH"]).strip()
+                if "." in ep:
+                    head, frac = ep.split(".", 1)
+                    ep = f"{head}.{frac[:3]}"
+                mm = round(float(row["MEAN_MOTION"]), 6)
+                ec = round(float(row["ECCENTRICITY"]), 7)
+                inc = round(float(row["INCLINATION"]), 4)
+                raan = round(float(row["RA_OF_ASC_NODE"]), 4)
+                argp = round(float(row["ARG_OF_PERICENTER"]), 4)
+                ma = round(float(row["MEAN_ANOMALY"]), 4)
+                bstar = round(float(row.get("BSTAR") or 0.0), 7)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if norad_id in by_norad:
+                continue
+            by_norad[norad_id] = [norad_id, name, grp, ep, mm, ec, inc, raan, argp, ma, bstar]
+            counts[grp] = counts.get(grp, 0) + 1
+
+    if len(by_norad) < 50:
+        return 0
+
+    payload = {
+        "version": 1,
+        "fetchedAt": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source": "CelesTrak NORAD GP & SpaceX Supplemental OMM",
+        "fetchedGroups": fetched_groups,
+        "counts": counts,
+        "fields": ["id", "name", "grp", "ep", "mm", "ec", "inc", "raan", "argp", "ma", "bstar"],
+        "sats": list(by_norad.values()),
+    }
+    out_path.write_text(json.dumps(payload, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"[satellites_omm] Synced {len(by_norad)} satellites ({counts})")
+    return len(by_norad)
+
+
 def main():
     global SYNC_TELEMETRY
     SYNC_TELEMETRY = SyncPipelineRecorder()
@@ -4034,6 +4140,7 @@ def main():
     c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
     c_photos = rec.run_stage("poi_photos", sync_poi_photos)
     c_slabs = rec.run_stage("civic_slabs", sync_statutory_civic_slabs)
+    c_sats = rec.run_stage("satellites_omm", sync_satellites_omm)
     assert_geospatial_integrity(geo_idx)
     manifest = rec.write_manifest(OUT / "sync-telemetry.json")
     now_utc = dt.datetime.now(dt.timezone.utc)
@@ -4088,6 +4195,7 @@ def main():
         "forest_sites": c_for,
         "poi_photos": c_photos,
         "civic_slabs": c_slabs,
+        "satellites_omm": c_sats,
     }, pipeline_status=pipe_status)
     print(
         f"Sync telemetry recorded: {manifest['total_duration_ms']}ms across "

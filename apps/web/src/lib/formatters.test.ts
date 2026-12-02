@@ -432,6 +432,7 @@ describe("formatters & layman civic public seam", () => {
     const sampleDefaults = {
       "rain-radar": true,
       "live-flights": true,
+      "live-satellites": false,
       "live-trains": true,
       airports: true,
       maritime: false,
@@ -737,13 +738,13 @@ describe("formatters & layman civic public seam", () => {
     expect(html).not.toContain("<script>");
   });
 
-  it("launches with 20 of 22 layers active (only pwd-roads and kiifb-corridors off) and persists user toggles", () => {
+  it("launches with 20 of 23 layers active (pwd-roads, kiifb-corridors and live-satellites off) and persists user toggles", () => {
     const allKeys = Object.keys(INITIAL_LAYERS);
-    expect(allKeys).toHaveLength(22);
+    expect(allKeys).toHaveLength(23);
     const activeKeys = allKeys.filter((k) => INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
     const offKeys = allKeys.filter((k) => !INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
     expect(activeKeys).toHaveLength(20);
-    expect(offKeys.sort()).toEqual(["kiifb-corridors", "pwd-roads"]);
+    expect(offKeys.sort()).toEqual(["kiifb-corridors", "live-satellites", "pwd-roads"]);
 
     const mem = new Map<string, string>();
     const fakeStorage = {
