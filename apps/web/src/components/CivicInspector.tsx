@@ -644,6 +644,7 @@ export function CivicInspector({
     if (
       entity.kind === "weather" ||
       entity.kind === "aircraft" ||
+      entity.kind === "satellite" ||
       entity.kind === "train" ||
       entity.kind === "rail-station" ||
       entity.kind === "maritime-activity"
@@ -807,6 +808,8 @@ export function CivicInspector({
           ? isMl
             ? `വിമാനം ${entity.callsign}`
             : `Flight ${entity.callsign}`
+          : entity.kind === "satellite"
+            ? entity.name
           : entity.kind === "train"
             ? isMl
               ? `${entity.number} ${entity.nameMl}`
@@ -852,6 +855,10 @@ export function CivicInspector({
           ? isMl
             ? `തത്സമയ ADS-B വിമാനം (${entity.aircraftType || entity.source})`
             : `Live ADS-B Aircraft (${entity.aircraftType || entity.source})`
+          : entity.kind === "satellite"
+            ? isMl
+              ? `തത്സമയ ഉപഗ്രഹം · NORAD #${entity.noradId} (${entity.orbitClass})`
+              : `Live Orbital Pass · NORAD #${entity.noradId} (${entity.orbitClass})`
           : entity.kind === "train"
             ? isMl
               ? `${entity.category} · IST ടൈംടേബിൾ സ്ഥാനം`
@@ -939,6 +946,8 @@ export function CivicInspector({
         ? "https://entebhoomi.kerala.gov.in/"
         : entity.kind === "aircraft"
           ? `https://globe.adsbexchange.com/?icao=${encodeURIComponent(entity.hex.toLowerCase())}`
+          : entity.kind === "satellite"
+            ? `https://www.n2yo.com/satellite/?s=${encodeURIComponent(String(entity.noradId))}`
           : entity.kind === "train" || entity.kind === "rail-station"
             ? "https://enquiry.indianrail.gov.in/mntes/"
           : entity.kind === "maritime-activity"
@@ -974,6 +983,7 @@ export function CivicInspector({
               ))}
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "satellite" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {(entity.kind === "train" || entity.kind === "rail-station") && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime-activity" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
@@ -2488,6 +2498,43 @@ export function CivicInspector({
                         <dd className="m-0 text-[var(--ink-secondary)]">{entity.notes}</dd>
                       </div>
                     )}
+                  </dl>
+                )}
+
+                {entity.kind === "satellite" && (
+                  <dl className="m-0 grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">NORAD Catalog ID</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">#{entity.noradId}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഭ്രമണപഥം" : "Orbit Class"}</dt>
+                      <dd className="m-0 font-mono font-semibold">{entity.orbitClass} · {entity.inclinationDeg.toFixed(1)}°</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഉയരം" : "Altitude"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">{entity.altitudeKm.toLocaleString("en-IN")} km</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വേഗത" : "Orbital Velocity"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">
+                        {entity.speedKmS.toFixed(2)} km/s ({Math.round(entity.speedKmS * 3600).toLocaleString("en-IN")} km/h)
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "കേരളത്തിൽ നിന്നുള്ള ഉയരക്കോൺ" : "Elevation from Kerala"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">{entity.elevationDeg}°</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ദൃശ്യപരിധി" : "Horizon Footprint"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">~{entity.footprintRadiusKm.toLocaleString("en-IN")} km</dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഭ്രമണപഥ ഡാറ്റ ഉറവിടം" : "Orbital Ephemeris Source"}</dt>
+                      <dd className="m-0 text-[11.5px] text-[var(--ink-secondary)]">
+                        CelesTrak NORAD OMM (SGP4){entity.epochFetchedAt ? ` · ${entity.epochFetchedAt}` : ""}
+                      </dd>
+                    </div>
                   </dl>
                 )}
 
