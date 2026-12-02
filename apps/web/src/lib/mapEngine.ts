@@ -3702,6 +3702,10 @@ export class AshareeriMapEngine {
   public setLanguage(lang: Language) {
     if (this.lang === lang) return;
     this.lang = lang;
+    if (this.seaLinePopup) {
+      this.seaLinePopup.remove();
+      this.seaLinePopup = null;
+    }
     this.applyMapLanguage();
   }
 

@@ -615,7 +615,7 @@ export function buildCitizenBrief(
         {
           label: isMl ? "മണ്ണ് പരിശോധനയും കൃഷി സേവനങ്ങളും" : "Soil fertility & Krishi Bhavan services",
           text: isMl
-            ? "കേരളത്തിലെ 65% മണ്ണും അമ്ലത്വമുള്ള ചെങ്കൽമണ്ണാണ് (pH 4.5–5.8). നിങ്ങളുടെ സ്ഥലത്തെ മണ്ണ് പരിശോധിക്കാൻ keralasoils.gov.in അല്ലെങ്കിൽ പ്രാദേശിക കൃഷിഭവൻ (AIMS) സന്ദർശിക്കാം."
+            ? "കേരളത്തിലെ 65% മണ്ണും അമ്ലത്വമുള്ള ചെങ്കൽ മണ്ണാണ് (pH 4.5–5.8). നിങ്ങളുടെ സ്ഥലത്തെ മണ്ണ് പരിശോധിക്കാൻ keralasoils.gov.in അല്ലെങ്കിൽ പ്രാദേശിക കൃഷിഭവൻ (AIMS) സന്ദർശിക്കാം."
             : "Around 65% of Kerala's laterite soils are naturally acidic (pH 4.5–5.8). Farmers and homeowners can check Soil Health Cards and lime/organic recommendations via keralasoils.gov.in or local Krishi Bhavan (AIMS).",
         },
       ],

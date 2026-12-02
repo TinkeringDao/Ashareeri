@@ -908,4 +908,78 @@ describe("Cloudflare Pages edge observability & /api/health seam", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("falls back to data-cloud.flightradar24.com when adsb.fi, adsb.lol, and opensky fail on Cloudflare egress", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const target = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (target.includes("data-cloud.flightradar24.com/zones/fcgi/feed.js")) {
+        return new Response(
+          JSON.stringify({
+            full_count: 10000,
+            version: 4,
+            "42d08af9": [
+              "89405D",
+              10.702,
+              76.295,
+              125,
+              34975,
+              471,
+              "2145",
+              "F-BDWY1",
+              "A320",
+              "A9C-AF",
+              1796222026,
+              "BAH",
+              "TRV",
+              "GF62",
+              0,
+              -64,
+              "GFA062",
+              0,
+              "GFA",
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Forbidden", { status: 403 });
+    }) as typeof fetch;
+
+    try {
+      const res = await onRequest({
+        request: new Request("https://ashareeri.tinkeringdao.dev/api/flights", { method: "GET" }),
+        env: {},
+      });
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as {
+        available: boolean;
+        source: string;
+        count: number;
+        aircraft: Array<{
+          hex: string;
+          callsign: string;
+          registration: string;
+          aircraftType: string;
+          lat: number;
+          lon: number;
+          altitudeFt: number | null;
+          speedKts: number | null;
+          heading: number;
+          source: string;
+        }>;
+      };
+      expect(body.available).toBe(true);
+      expect(body.source).toBe("fr24");
+      expect(body.count).toBe(1);
+      expect(body.aircraft[0]?.callsign).toBe("GFA062");
+      expect(body.aircraft[0]?.registration).toBe("A9C-AF");
+      expect(body.aircraft[0]?.aircraftType).toBe("A320");
+      expect(body.aircraft[0]?.altitudeFt).toBe(34975);
+      expect(body.aircraft[0]?.speedKts).toBe(471);
+      expect(body.aircraft[0]?.heading).toBe(125);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

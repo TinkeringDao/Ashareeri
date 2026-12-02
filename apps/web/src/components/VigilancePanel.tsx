@@ -155,7 +155,7 @@ export function VigilancePanel({
 
           <p className="m-0 text-[11.5px] leading-relaxed text-[var(--ink-secondary)]">
             {isMl
-              ? "മാപ്പ് ക്രോസ്ഹെയർ ഓഫീസിലേക്കോ പ്രവൃത്തി സ്ഥലത്തേക്കോ നീക്കി താഴെയുള്ള ബട്ടൺ അമർത്തുക. വിവരങ്ങൾ അശരീരിയിൽ സൂക്ഷിക്കില്ല — നേരിട്ട് കേരള വിജിലൻസ് വാട്സ്ആപ്പിലേക്ക് (9447789100) അല്ലെങ്കിൽ ഔദ്യോഗിക VACB പോർട്ടലിലേക്ക് തുറക്കും."
+              ? "മാപ്പ് അടയാളം ഓഫീസിലേക്കോ പ്രവൃത്തി സ്ഥലത്തേക്കോ നീക്കി താഴെയുള്ള ബട്ടൺ അമർത്തുക. വിവരങ്ങൾ അശരീരിയിൽ സൂക്ഷിക്കില്ല — നേരിട്ട് കേരള വിജിലൻസ് വാട്സ്ആപ്പിലേക്ക് (9447789100) അല്ലെങ്കിൽ ഔദ്യോഗിക VACB പോർട്ടലിലേക്ക് തുറക്കും."
               : "Move the map crosshair to the office or work site and tap below. Nothing is stored or published on Ashareeri — your device opens Kerala Vigilance WhatsApp (9447789100) or the official VACB portal directly with the coordinates."}
           </p>
 
@@ -190,7 +190,7 @@ export function VigilancePanel({
               className="inline-flex items-center gap-1.5 rounded-[7px] bg-[var(--accent-primary)] px-3 py-1.5 text-[12px] font-bold text-white dark:text-[#041019] no-underline hover:opacity-95"
             >
               <Send className="h-3.5 w-3.5 shrink-0" />
-              <span>{isMl ? "VACB വാട്സ്ആപ്പിലേക്ക് അയക്കുക" : "Send to VACB WhatsApp"}</span>
+              <span>{isMl ? "VACB വാട്സ്ആപ്പിലേക്ക് അയയ്ക്കുക" : "Send to VACB WhatsApp"}</span>
             </a>
 
             <a

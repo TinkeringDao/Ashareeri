@@ -145,7 +145,12 @@ const PINNED_OPEN_METEO_HOSTS = new Set([
 ]);
 const PINNED_RADAR_HOSTS = new Set(["api.rainviewer.com"]);
 const PINNED_METAR_HOSTS = new Set(["aviationweather.gov"]);
-const PINNED_FLIGHT_HOSTS = new Set(["opendata.adsb.fi", "api.adsb.lol", "opensky-network.org"]);
+const PINNED_FLIGHT_HOSTS = new Set([
+  "opendata.adsb.fi",
+  "api.adsb.lol",
+  "opensky-network.org",
+  "data-cloud.flightradar24.com",
+]);
 const PINNED_FLIGHT_ROUTE_HOSTS = new Set(["api.adsbdb.com"]);
 const PINNED_VIDYUT_PRAVAH_HOSTS = new Set(["vidyutpravah.in"]);
 const PINNED_GFW_HOSTS = new Set(["gateway.api.globalfishingwatch.org"]);
@@ -549,10 +554,10 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
     heading: number;
     squawk: string;
     onGround: boolean;
-    source: "adsb.fi" | "adsb.lol" | "opensky";
+    source: "adsb.fi" | "adsb.lol" | "opensky" | "fr24";
   }
   const aircraft: LiveAircraft[] = [];
-  let source: "adsb.fi" | "adsb.lol" | "opensky" | "offline" = "offline";
+  let source: "adsb.fi" | "adsb.lol" | "opensky" | "fr24" | "offline" = "offline";
 
   const pushAdsbRows = (rows: Array<Record<string, unknown>>, src: "adsb.fi" | "adsb.lol") => {
     for (const a of rows) {
@@ -590,7 +595,7 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
     : openSkyHeaders
       ? "ok"
       : "token-fail";
-  const [adsbFi, adsbLol, osky] = await Promise.all([
+  const [adsbFi, adsbLol, osky, fr24] = await Promise.all([
     fetchJsonPinned<{ aircraft?: Array<Record<string, unknown>> }>(
       "https://opendata.adsb.fi/api/v2/lat/10.35/lon/76.35/dist/250",
       PINNED_FLIGHT_HOSTS,
@@ -604,11 +609,20 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
     fetchJsonPinned<{ states?: Array<unknown[]> }>(
       "https://opensky-network.org/api/states/all?lamin=7.2&lomin=73.2&lamax=13.6&lomax=78.3",
       PINNED_FLIGHT_HOSTS,
-      10000,
+      8500,
       openSkyHeaders,
     ),
+    fetchJsonPinned<Record<string, unknown>>(
+      "https://data-cloud.flightradar24.com/zones/fcgi/feed.js?bounds=13.6,7.2,73.2,78.3&faa=1&satellite=1&mlat=1&flarm=1&adsb=1&gnd=1&air=1&vehicles=0&estimated=0&gliders=0&stats=0",
+      PINNED_FLIGHT_HOSTS,
+      5500,
+      { "User-Agent": "Mozilla/5.0 (compatible; Ashareeri/1.0)" },
+    ),
   ]);
-  const flightsDiag = `os-auth=${openSkyAuthState};fi=${Array.isArray(adsbFi?.aircraft) ? adsbFi.aircraft.length : "err"};lol=${Array.isArray(adsbLol?.ac) ? adsbLol.ac.length : "err"};os=${Array.isArray(osky?.states) ? osky.states.length : "err"}`;
+  const fr24Rows: unknown[][] = fr24
+    ? Object.values(fr24).filter((v): v is unknown[] => Array.isArray(v) && v.length >= 15)
+    : [];
+  const flightsDiag = `os-auth=${openSkyAuthState};fi=${Array.isArray(adsbFi?.aircraft) ? adsbFi.aircraft.length : "err"};lol=${Array.isArray(adsbLol?.ac) ? adsbLol.ac.length : "err"};os=${Array.isArray(osky?.states) ? osky.states.length : "err"};fr24=${fr24 ? fr24Rows.length : "err"}`;
 
   if (Array.isArray(adsbFi?.aircraft)) {
     pushAdsbRows(adsbFi.aircraft, "adsb.fi");
@@ -617,6 +631,36 @@ async function handleFlights(env?: PagesContext["env"]): Promise<Response> {
   if (aircraft.length === 0 && Array.isArray(adsbLol?.ac)) {
     pushAdsbRows(adsbLol.ac, "adsb.lol");
     if (aircraft.length > 0) source = "adsb.lol";
+  }
+  if (aircraft.length === 0 && fr24Rows.length > 0) {
+    for (const row of fr24Rows) {
+      const lat = Number(row[1]);
+      const lon = Number(row[2]);
+      if (Number.isNaN(lat) || Number.isNaN(lon) || lat < 7.2 || lat > 13.6 || lon < 73.2 || lon > 78.3) {
+        continue;
+      }
+      const altVal = Number(row[4]);
+      const spdVal = Number(row[5]);
+      const hdgVal = Number(row[3]);
+      const onGround = Number(row[14]) === 1;
+      const callsign = String(row[16] ?? row[13] ?? row[9] ?? row[0] ?? "AIRCRAFT").trim() || "AIRCRAFT";
+      aircraft.push({
+        hex: String(row[0] ?? "").trim().toUpperCase(),
+        callsign,
+        registration: String(row[9] ?? "").trim(),
+        aircraftType: String(row[8] ?? "").trim(),
+        originCountry: "",
+        lat,
+        lon,
+        altitudeFt: Number.isFinite(altVal) ? Math.round(altVal) : null,
+        speedKts: Number.isFinite(spdVal) ? Math.round(spdVal) : null,
+        heading: Number.isFinite(hdgVal) ? Math.round(hdgVal) : 0,
+        squawk: String(row[6] ?? "").trim(),
+        onGround,
+        source: "fr24",
+      });
+    }
+    if (aircraft.length > 0) source = "fr24";
   }
   if (aircraft.length === 0 && Array.isArray(osky?.states)) {
     for (const st of osky.states) {

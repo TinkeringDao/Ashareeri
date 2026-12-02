@@ -963,7 +963,7 @@ const CORE_SPV_SEARCH_DIRECTORY: ReadonlyArray<{
   { id: "kwa", acronym: "KWA", fullName: "Kerala Water Authority", nameMl: "കേരള വാട്ടർ അതോറിറ്റി (KWA)", focusEn: "Drinking Water & Utility Shifting", focusMl: "കുടിവെള്ളം & പൈപ്പ് മാറ്റിസ്ഥാപിക്കൽ" },
   { id: "kite", acronym: "KITE", fullName: "Kerala Infrastructure and Technology for Education", nameMl: "കൈറ്റ് (KITE) — പൊതുവിദ്യാഭ്യാസ സാങ്കേതികവിദ്യ", focusEn: "Hi-Tech Public Schools & KIIFB Works", focusMl: "പൊതുവിദ്യാലയ നവീകരണം" },
   { id: "kila", acronym: "KILA", fullName: "Kerala Institute of Local Administration", nameMl: "കില (KILA) — തദ്ദേശ സ്വയംഭരണ പരിശീലനം", focusEn: "Local Self-Government Works & Training", focusMl: "തദ്ദേശ സ്വയംഭരണ പദ്ധതികൾ" },
-  { id: "kscc", acronym: "KSCC", fullName: "Kerala State Construction Corporation", nameMl: "കേരള സ്റ്റേറ്റ് കൺസ്ട്രക്ഷൻ കോർപറേഷൻ (KSCC)", focusEn: "Public Buildings & Bridges", focusMl: "പൊതുകെട്ടിടങ്ങളും പാലങ്ങളും" },
+  { id: "kscc", acronym: "KSCC", fullName: "Kerala State Construction Corporation", nameMl: "കേരള സ്റ്റേറ്റ് കൺസ്ട്രക്ഷൻ കോർപറേഷൻ (KSCC)", focusEn: "Public Buildings & Bridges", focusMl: "പൊതു കെട്ടിടങ്ങളും പാലങ്ങളും" },
   { id: "hites", acronym: "HITES / HLL", fullName: "HLL Infra Tech Services Ltd", nameMl: "എച്ച്.എൽ.എൽ ഇൻഫ്രാ ടെക് (HITES)", focusEn: "Government Medical Colleges & Hospitals", focusMl: "മെഡിക്കൽ കോളേജ് & ആശുപത്രി നിർമ്മാണം" },
   { id: "kitco", acronym: "KITCO", fullName: "KITCO Ltd", nameMl: "കിറ്റ്കോ (KITCO)", focusEn: "Public Infrastructure & Consultancy", focusMl: "അടിസ്ഥാന സൗകര്യ നിർമ്മാണ ഏജൻസി" },
   { id: "kseb", acronym: "KSEB", fullName: "Kerala State Electricity Board", nameMl: "കെ.എസ്.ഇ.ബി (KSEB)", focusEn: "Power Grid, TransGrid 2.0 & Nilaavu LED", focusMl: "വൈദ്യുതി വിതരണം & നിലാവ് തെരുവുവിളക്ക്" },
@@ -1155,7 +1155,7 @@ export function buildCivicIntelligenceSearchHits(
     {
       id: "policy-gold-loan-stamp-duty",
       title: "Gold Loan Rights (RBI KFS · Ombudsman 14448) & Kerala Stamp Duty (8% + 2%)",
-      titleMl: "സ്വർണപ്പണയ അവകാശങ്ങൾ (RBI 14448) & കേരള സ്റ്റാമ്പ് ഡ്യൂട്ടി / ഫെയർ വാല്യു",
+      titleMl: "സ്വർണപ്പണയ അവകാശങ്ങൾ (RBI 14448) & കേരള സ്റ്റാമ്പ് ഡ്യൂട്ടി / ഫെയർ വാല്യൂ",
       subtitle: "KSFE Gold Loan, Fair Value (IGR), KSEB Tariff & MVD Road Tax",
       subtitleMl: "KSFE സ്വർണപ്പണയം, ഭൂമി ന്യായവില, KSEB നിരക്ക്, വാഹന റോഡ് നികുതി",
       kind: "policy",
