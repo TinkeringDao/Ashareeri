@@ -56,6 +56,63 @@ export function toKollavarsham(date: Date = new Date()): KollavarshamDate {
   return { year: kYear, monthEn: active.en, monthMl: active.ml, day };
 }
 
+export interface MoonPhaseInfo {
+  /** Synodic cycle fraction in [0, 1): 0 = New Moon, 0.25 = First Quarter, 0.5 = Full Moon, 0.75 = Last Quarter */
+  phase: number;
+  /** Illuminated disc percentage (0-100) */
+  illuminationPct: number;
+  /** Lunar age in days (0.0-29.5) */
+  ageDays: number;
+  nameEn: string;
+  nameMl: string;
+}
+
+const SYNODIC_MONTH_DAYS = 29.530588853;
+const SYNODIC_MONTH_MS = SYNODIC_MONTH_DAYS * 86_400_000;
+// J2000 reference New Moon (Jean Meeus): 2000-01-06 18:14 UTC
+const NEW_MOON_EPOCH_MS = Date.UTC(2000, 0, 6, 18, 14, 0);
+
+/**
+ * Deterministic astronomical lunar phase calculation (zero external APIs).
+ */
+export function getMoonPhase(date: Date = new Date()): MoonPhaseInfo {
+  const diff = date.getTime() - NEW_MOON_EPOCH_MS;
+  const wrapped = ((diff % SYNODIC_MONTH_MS) + SYNODIC_MONTH_MS) % SYNODIC_MONTH_MS;
+  const phase = wrapped / SYNODIC_MONTH_MS;
+  const illuminationPct = Math.round(((1 - Math.cos(2 * Math.PI * phase)) / 2) * 100);
+  const ageDays = Math.round(phase * SYNODIC_MONTH_DAYS * 10) / 10;
+
+  let nameEn: string;
+  let nameMl: string;
+  if (phase < 0.03 || phase >= 0.97) {
+    nameEn = "New Moon";
+    nameMl = "അമാവാസി";
+  } else if (phase < 0.22) {
+    nameEn = "Waxing Crescent";
+    nameMl = "വളരുന്ന ചന്ദ്രക്കല";
+  } else if (phase < 0.28) {
+    nameEn = "First Quarter";
+    nameMl = "ശുക്ലപക്ഷ അഷ്ടമി";
+  } else if (phase < 0.47) {
+    nameEn = "Waxing Gibbous";
+    nameMl = "വളരുന്ന ചന്ദ്രൻ";
+  } else if (phase < 0.53) {
+    nameEn = "Full Moon";
+    nameMl = "പൗർണ്ണമി";
+  } else if (phase < 0.72) {
+    nameEn = "Waning Gibbous";
+    nameMl = "തേയുന്ന ചന്ദ്രൻ";
+  } else if (phase < 0.78) {
+    nameEn = "Last Quarter";
+    nameMl = "കൃഷ്ണപക്ഷ അഷ്ടമി";
+  } else {
+    nameEn = "Waning Crescent";
+    nameMl = "തേയുന്ന ചന്ദ്രക്കല";
+  }
+
+  return { phase, illuminationPct, ageDays, nameEn, nameMl };
+}
+
 export interface PipelineFreshnessView {
   ageHours: number | null;
   maxHealthyAgeHours: number;

@@ -370,6 +370,63 @@ function firstLonLatFromGeometry(coords: unknown): [number, number] | null {
   return firstLonLatFromGeometry(mid);
 }
 
+function MoonPhaseGlyph({ phase, illuminationPct }: { phase: number; illuminationPct: number }) {
+  const r = 8.5;
+  const rx = Math.max(0.01, Math.abs(Math.cos(2 * Math.PI * phase)) * r);
+  const waxing = phase < 0.5;
+  let litPath = "";
+  if (illuminationPct >= 99) {
+    litPath = `M 0 ${-r} A ${r} ${r} 0 1 1 0 ${r} A ${r} ${r} 0 1 1 0 ${-r} Z`;
+  } else if (illuminationPct > 1) {
+    const outerSweep = waxing ? 1 : 0;
+    const innerSweep = waxing ? (phase < 0.25 ? 0 : 1) : phase < 0.75 ? 0 : 1;
+    litPath = `M 0 ${-r} A ${r} ${r} 0 0 ${outerSweep} 0 ${r} A ${rx.toFixed(2)} ${r} 0 0 ${innerSweep} 0 ${-r} Z`;
+  }
+
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="-12 -12 24 24"
+      aria-hidden="true"
+      className="h-[18px] w-[18px] shrink-0 overflow-visible"
+    >
+      <defs>
+        <radialGradient id="ashareeri-moon-glow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fde68a" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="ashareeri-moon-lit" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fef9c3" />
+          <stop offset="55%" stopColor="#fde68a" />
+          <stop offset="100%" stopColor="#f59e0b" />
+        </linearGradient>
+      </defs>
+      {/* Animated lunar glow halo */}
+      <circle cx="0" cy="0" r="11.5" fill="url(#ashareeri-moon-glow)" className="moon-halo-anim" />
+      {/* Subtle rotating orbital ring */}
+      <circle
+        cx="0"
+        cy="0"
+        r="10.4"
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.22"
+        strokeWidth="0.6"
+        strokeDasharray="2.5 3.5"
+        className="moon-orbit-anim"
+      />
+      {/* Unlit lunar disc */}
+      <circle cx="0" cy="0" r={r} fill="#0f172a" stroke="#64748b" strokeOpacity="0.55" strokeWidth="0.7" />
+      {/* Subtle lunar maria texture */}
+      <circle cx="-2.4" cy="-1.8" r="1.4" fill="#334155" fillOpacity="0.45" />
+      <circle cx="2.6" cy="2.1" r="1.1" fill="#334155" fillOpacity="0.38" />
+      {/* Exact illuminated phase terminator */}
+      {litPath && <path d={litPath} fill="url(#ashareeri-moon-lit)" />}
+    </svg>
+  );
+}
+
 function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: boolean }) {
   const [now, setNow] = useState<Date>(() => new Date());
 
@@ -378,7 +435,8 @@ function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: b
     return () => window.clearInterval(id);
   }, []);
 
-  const { dateText, timeText, ariaLabel } = formatIstDateTime(now, lang);
+  const { dateText, timeText, malayalaMasam, moon, ariaLabel } = formatIstDateTime(now, lang);
+  const moonName = lang === "ml" ? moon.nameMl : moon.nameEn;
 
   return (
     <div
@@ -387,15 +445,26 @@ function IstClockBadge({ lang, hiddenMobile }: { lang: Language; hiddenMobile: b
       aria-label={ariaLabel}
       title={ariaLabel}
       className={`atlas-float pointer-events-none select-none fixed right-2 top-[96px] min-[900px]:right-3 min-[900px]:top-[58px] z-20 ${
-        hiddenMobile ? "hidden min-[900px]:inline-flex" : "inline-flex"
-      } h-[26px] items-center gap-1.5 rounded-[8px] px-2.5 text-[10.5px] font-medium leading-none text-[var(--ink-secondary)]`}
+        hiddenMobile ? "hidden min-[900px]:flex" : "flex"
+      } flex-col items-end gap-1 rounded-[9px] px-2.5 py-1.5 leading-none`}
     >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" aria-hidden="true" />
-      <span className="whitespace-nowrap">{dateText}</span>
-      <span className="opacity-40" aria-hidden="true">·</span>
-      <span className="font-mono font-semibold tabular-nums tracking-tight text-[var(--ink-primary)] whitespace-nowrap">
-        {timeText}
-      </span>
+      <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-[var(--ink-secondary)]">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.75)]" aria-hidden="true" />
+        <span className="whitespace-nowrap">{dateText}</span>
+        <span className="opacity-40" aria-hidden="true">·</span>
+        <span className="font-mono font-semibold tabular-nums tracking-tight text-[var(--ink-primary)] whitespace-nowrap">
+          {timeText}
+        </span>
+      </div>
+      <div className="text-[10px] font-medium text-[var(--accent-primary)] whitespace-nowrap">
+        {malayalaMasam}
+      </div>
+      <div className="flex items-center gap-1.5 text-[10px] text-[var(--ink-secondary)] whitespace-nowrap">
+        <MoonPhaseGlyph phase={moon.phase} illuminationPct={moon.illuminationPct} />
+        <span>{moonName}</span>
+        <span className="opacity-40" aria-hidden="true">·</span>
+        <span className="font-mono tabular-nums text-[var(--ink-primary)]">{moon.illuminationPct}%</span>
+      </div>
     </div>
   );
 }
@@ -2082,7 +2151,7 @@ export function App() {
       {/* Desktop (lg+) Right-Edge OSINT Vertical Icon Rail — Direct 1-Click Discovery (Citizen + GovOps) */}
       <nav
         aria-label={lang === "ml" ? "പ്രധാന വിഭാഗങ്ങൾ (പൊതുജനം · ഭരണം)" : "Primary OSINT workspace rail (Citizen & GovOps)"}
-        className="atlas-float animate-dock fixed right-3 top-[calc(50%+20px)] -translate-y-1/2 z-30 hidden lg:flex w-[68px] max-h-[calc(100vh-156px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
+        className="atlas-float animate-dock fixed right-3 top-[calc(50%+38px)] -translate-y-1/2 z-30 hidden lg:flex w-[68px] max-h-[calc(100vh-196px)] flex-col items-center gap-0.5 overflow-y-auto rounded-[12px] p-1"
       >
         <button
           type="button"
