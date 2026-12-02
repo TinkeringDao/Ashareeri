@@ -1487,7 +1487,7 @@ export function CivicAlmanac({
         )}
 
         {tab === "vigilance" && (
-          <VigilancePanel lang={lang} defaultDistrict={defaultDistrict} />
+          <VigilancePanel lang={lang} cursor={cursor} defaultDistrict={defaultDistrict} />
         )}
       </div>
     </aside>
