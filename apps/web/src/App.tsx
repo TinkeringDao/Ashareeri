@@ -1527,32 +1527,22 @@ export function App() {
         // Non-fatal if static data not synced yet
       });
 
+    // Wait 2.4s so civic-fast-bundle.json seeds civicCache in RAM first (0 duplicate fetches)
     const deferredSearchTimer = window.setTimeout(() => {
       startCoreSearchHydration();
-    }, 1600);
+    }, 2400);
 
-    // Only prewarm the 20,999-ward index automatically on desktop/fast connections;
-    // on mobile/3G/saveData, load it lazily when the user focuses Search to protect mobile LCP & data usage.
-    const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-    const isSlowOrMobile =
-      typeof window !== "undefined" &&
-      (window.innerWidth < 900 || Boolean(conn?.saveData) || conn?.effectiveType === "2g" || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "3g");
-    const wardPrewarmTimer = !isSlowOrMobile
-      ? window.setTimeout(() => {
-          ensureWardsHydrated();
-        }, 4200)
-      : null;
-
+    // 20,999-ward index (wards-index.json) hydrates strictly on Search hover/focus or ?entity=ward permalink
+    // so map-only visitors pay zero ward-parse CPU or memory overhead.
     return () => {
       mountedRef.current = false;
       window.clearTimeout(deferredSearchTimer);
-      if (wardPrewarmTimer !== null) window.clearTimeout(wardPrewarmTimer);
       if (wardSliceTimerRef.current !== null) {
         window.clearTimeout(wardSliceTimerRef.current);
         wardSliceTimerRef.current = null;
       }
     };
-  }, [ensureWardsHydrated, mergeSearchHits, startCoreSearchHydration]);
+  }, [mergeSearchHits, startCoreSearchHydration]);
 
   useEffect(() => {
     const container = mapHostRef.current;

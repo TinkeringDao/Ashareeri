@@ -3,7 +3,7 @@ import * as maplibregl from "maplibre-gl";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { normalizeProjectStatus } from "./formatters";
-import { withCivicDataRelease } from "./civicCache";
+import { fetchCivicJson, seedCivicJsonCache, withCivicDataRelease } from "./civicCache";
 import { buildKeralaStationsGeoJson, computeActiveKeralaTrains, type LiveScheduledTrain } from "./keralaRailEngine";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
@@ -199,6 +199,7 @@ export class AshareeriMapEngine {
   private activeFlightArc: { callsign: string; lon: number; lat: number; pinned: boolean } | null = null;
   private hydrateTimer: number | null = null;
   private heavyHydrateTimer: number | null = null;
+  private liveFeedTimer: number | null = null;
   private flightsPending = false;
   private satellitesTimer: number | null = null;
   private satellitesPending = false;
@@ -279,6 +280,14 @@ export class AshareeriMapEngine {
       const readyDurMs = Math.max(0, (typeof performance !== "undefined" ? performance.now() : 0) - bootStartMs);
       const activeLayerCount = Object.values(this.visibleLayers).filter(Boolean).length;
       diagnostics.captureMapReady(readyDurMs, activeLayerCount, this.basemap, this.theme);
+    });
+
+    // Hydrate 360 KB LSGI Panchayat boundaries seamlessly on first zoom >= 8.5 (before minzoom 9.5)
+    this.map.on("zoomend", () => {
+      if (this.destroyed || !this.styleReady) return;
+      if (this.visibleLayers.lsgi && this.map.getZoom() >= 8.5) {
+        this.hydrateGeoJsonSource("lsgi", "/data/lsgi-boundaries.geojson", this.styleEpoch);
+      }
     });
 
     const canvas = this.map.getCanvas?.();
@@ -962,31 +971,41 @@ export class AshareeriMapEngine {
       ["landslides", "/data/landslides.geojson"],
       ["ai-cameras", "/data/ai-cameras.geojson"],
     ];
-    for (const [id, url] of fastSources) {
-      this.hydrateGeoJsonSource(id, url, epoch);
-    }
+    void fetchCivicJson<Record<string, GeoJSON.FeatureCollection> | null>("/data/civic-fast-bundle.json", null).then(
+      (bundle) => {
+        if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
+        for (const [id, url] of fastSources) {
+          const fc = bundle?.[id];
+          if (fc && fc.type === "FeatureCollection") {
+            seedCivicJsonCache(url, fc);
+            const src = this.map.getSource(id) as maplibregl.GeoJSONSource | undefined;
+            if (src && !this.hydratedSources.has(`${epoch}:${id}`)) {
+              this.hydratedSources.add(`${epoch}:${id}`);
+              src.setData(fc);
+            }
+          } else {
+            this.hydrateGeoJsonSource(id, url, epoch);
+          }
+        }
+      },
+    );
 
     if (this.visibleLayers["rain-radar"]) {
       void this.enableRainRadar();
-    }
-    if (this.visibleLayers["live-flights"]) {
-      void this.enableLiveFlights();
-    }
-    if (this.visibleLayers["live-satellites"]) {
-      void this.enableLiveSatellites();
     }
     if (this.visibleLayers["live-trains"]) {
       this.hydrateGeoJsonSource("kerala-rail-tracks", "/rail/kerala-rail-tracks.geojson", epoch);
       this.enableLiveTrains();
     }
-    if (this.visibleLayers.maritime) {
-      void this.enableMaritimeActivity();
+    if (this.visibleLayers["live-satellites"]) {
+      void this.enableLiveSatellites();
     }
 
-    // Stagger the two ~1.5 MB statewide GeoJSON datasets by 160ms so workers stay silky-smooth
+    // Stagger heavy statewide layers & external live feeds so vector tiles + weather pills paint uncontested first
     this.heavyHydrateTimer = window.setTimeout(() => {
       if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
-      if (this.visibleLayers.lsgi || this.visibleLayers.nilaavu) {
+      // Zoom-gate 360 KB lsgi-boundaries.geojson until zoom >= 8.5 (lsgi-fill minzoom is 9.5) unless Nilaavu is active
+      if ((this.visibleLayers.lsgi && this.map.getZoom() >= 8.5) || this.visibleLayers.nilaavu) {
         this.hydrateGeoJsonSource("lsgi", "/data/lsgi-boundaries.geojson", epoch);
       }
       if (this.visibleLayers["kiifb-projects"]) {
@@ -995,7 +1014,22 @@ export class AshareeriMapEngine {
       if (this.visibleLayers["kiifb-corridors"]) {
         this.hydrateGeoJsonSource("kiifb-corridors", "/data/kiifb-corridors.geojson", epoch);
       }
-    }, 160);
+    }, 180);
+
+    if (this.liveFeedTimer !== null) {
+      window.clearTimeout(this.liveFeedTimer);
+      this.liveFeedTimer = null;
+    }
+    this.liveFeedTimer = window.setTimeout(() => {
+      this.liveFeedTimer = null;
+      if (this.destroyed || !this.styleReady || epoch !== this.styleEpoch) return;
+      if (this.visibleLayers["live-flights"]) {
+        void this.enableLiveFlights();
+      }
+      if (this.visibleLayers.maritime) {
+        void this.enableMaritimeActivity();
+      }
+    }, 600);
   }
 
   private mountCivicSourcesAndLayers() {
@@ -4235,6 +4269,10 @@ export class AshareeriMapEngine {
     if (this.heavyHydrateTimer !== null) {
       window.clearTimeout(this.heavyHydrateTimer);
       this.heavyHydrateTimer = null;
+    }
+    if (this.liveFeedTimer !== null) {
+      window.clearTimeout(this.liveFeedTimer);
+      this.liveFeedTimer = null;
     }
     this.map.remove();
   }
