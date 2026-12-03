@@ -4142,10 +4142,11 @@ def main():
     c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
     c_photos = rec.run_stage("poi_photos", sync_poi_photos)
     c_slabs = rec.run_stage("civic_slabs", sync_statutory_civic_slabs)
-    from sync_forest_live import sync_forest_fires, sync_forest_telemetry
+    from sync_forest_live import sync_forest_fires, sync_forest_telemetry, write_civic_fast_bundle
     c_sats = rec.run_stage("satellites_omm", sync_satellites_omm)
     c_fires = rec.run_stage("forest_fires", lambda: sync_forest_fires(out_dir=OUT, districts=DISTRICTS_META, http_get_fn=http_get, geo_idx=geo_idx))
     c_ftel = rec.run_stage("forest_telemetry", lambda: sync_forest_telemetry(out_dir=OUT, http_get_fn=http_get))
+    write_civic_fast_bundle(out_dir=OUT)
     assert_geospatial_integrity(geo_idx)
     manifest = rec.write_manifest(OUT / "sync-telemetry.json")
     now_utc = dt.datetime.now(dt.timezone.utc)

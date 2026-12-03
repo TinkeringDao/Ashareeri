@@ -223,3 +223,44 @@ def sync_forest_telemetry(
     rec_total = sum(int(v.get("received", 0)) for v in parsed["services"].values())
     print(f"[forest_telemetry] Synced TIMBER BRAP 2026 analytics ({mode}, total_apps={rec_total})")
     return rec_total
+
+
+FAST_BUNDLE_SOURCES: list[tuple[str, str]] = [
+    ("kerala-mask", "kerala-mask.geojson"),
+    ("kerala-border", "kerala-border.geojson"),
+    ("taluks", "taluks.geojson"),
+    ("nhai-highways", "nhai-highways.geojson"),
+    ("dams", "dams.geojson"),
+    ("universities", "universities.geojson"),
+    ("festivals", "festivals.geojson"),
+    ("ecology", "ecology.geojson"),
+    ("forests", "forests-kerala.geojson"),
+    ("forest-fires", "forest-fires.geojson"),
+    ("seamarks-kerala", "seamarks-kerala.geojson"),
+    ("public-industry", "public-industry.geojson"),
+    ("ksrtc", "ksrtc-hubs.geojson"),
+    ("maritime", "maritime.geojson"),
+    ("airports", "airports.geojson"),
+    ("landslides", "landslides.geojson"),
+    ("ai-cameras", "ai-cameras.geojson"),
+]
+
+
+def write_civic_fast_bundle(*, out_dir: pathlib.Path) -> int:
+    """Pack the 17 small boot GeoJSON layers into a single brotli-friendly JSON
+    (`civic-fast-bundle.json`) to eliminate 16 parallel HTTP/2 round-trips on initial
+    map boot while keeping every individual .geojson file intact.
+    """
+    bundle: dict[str, Any] = {}
+    for source_id, filename in FAST_BUNDLE_SOURCES:
+        p = out_dir / filename
+        if not p.exists():
+            continue
+        try:
+            bundle[source_id] = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+    out_path = out_dir / "civic-fast-bundle.json"
+    out_path.write_text(json.dumps(bundle, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    print(f"[civic_fast_bundle] Packed {len(bundle)} boot layers ({out_path.stat().st_size // 1024} KB raw)")
+    return len(bundle)

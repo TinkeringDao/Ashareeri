@@ -19,6 +19,17 @@ export function withCivicDataRelease(url: string, releaseTag = CIVIC_RELEASE_TAG
   return `${url}?v=${encodeURIComponent(releaseTag)}`;
 }
 
+/**
+ * Seeds the shared in-memory JSON cache (e.g. from the single-request `civic-fast-bundle.json`)
+ * so subsequent search-corpus or layer consumers resolve in 0 ms with zero duplicate network fetches.
+ */
+export function seedCivicJsonCache(url: string, data: unknown): void {
+  const fetchUrl = withCivicDataRelease(url);
+  if (!CIVIC_JSON_CACHE.has(fetchUrl)) {
+    CIVIC_JSON_CACHE.set(fetchUrl, Promise.resolve(data));
+  }
+}
+
 const ALLOWED_CIVIC_API_BUCKETS = new Set([
   "/api/health",
   "/api/geocode",
