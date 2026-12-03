@@ -1024,6 +1024,31 @@ export function buildCitizenBrief(
     };
   }
 
+  if (entity.kind === "forest-fire") {
+    return {
+      summaryTitle,
+      plainHeadline: isMl
+        ? `${formatDistrictMl(entity.district || "Kerala")} മേഖലയിൽ NASA FIRMS (${entity.sensor}) ഉപഗ്രഹം ${entity.acqDate} തീയതി രേഖപ്പെടുത്തിയ താപ-തീ സൂചന (FRP ${entity.frpMw.toFixed(1)} MW).`
+        : `Satellite thermal anomaly detected by NASA FIRMS (${entity.sensor}) near ${entity.district || "Kerala"} on ${entity.acqDate} (FRP ${entity.frpMw.toFixed(1)} MW, ${entity.confidence} confidence).`,
+      bullets: [
+        {
+          label: isMl ? "അടിയന്തര വനം ഹെൽപ്പ്‌ലൈൻ" : "24×7 Forest Emergency Helpline",
+          text: isMl
+            ? "കാട്ടുതീയോ വന്യജീവി സാന്നിധ്യമോ കണ്ടാൽ കേരള വനംവകുപ്പിന്റെ 24×7 ടോൾ-ഫ്രീ നമ്പറിൽ (1800-425-4733) ഉടൻ അറിയിക്കുക."
+            : "Report active forest fires or wildlife emergencies to the Kerala Forest Dept. 24×7 single-window call centre at 1800-425-4733.",
+        },
+      ],
+      jargonTerms: [
+        {
+          term: "FRP (Fire Radiative Power)",
+          meaning: isMl
+            ? "ഉപഗ്രഹം അളക്കുന്ന തീയുടെ താപശക്തി (മെഗാവാട്ടിൽ). ഉയർന്ന FRP തീവ്രതയേറിയ തീയെ സൂചിപ്പിക്കുന്നു."
+            : "Radiant heat output of an active fire measured in megawatts (MW) from orbit; higher FRP indicates stronger thermal intensity.",
+        },
+      ],
+    };
+  }
+
   if (entity.kind === "satellite") {
     return {
       summaryTitle,

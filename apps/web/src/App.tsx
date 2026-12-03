@@ -1,5 +1,5 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Scale, Shield, ShieldAlert, ShieldCheck, Siren, Store, Sun, Wallet, X, Zap } from "lucide-react";
+import { ArrowUpRight, Droplets, FileText, Globe, IndianRupee, Info, Landmark, Languages, Map as MapIcon, Megaphone, Moon, Satellite, Scale, Shield, ShieldAlert, ShieldCheck, Siren, Store, Sun, Trees, Wallet, X, Zap } from "lucide-react";
 import { LayerRail } from "./components/LayerRail";
 import { NarangamittayiCandyIcon, NarangamittayiSheet } from "./components/NarangamittayiSheet";
 import type { MoneyTabId } from "./components/CitizenFinanceDrawer";
@@ -166,6 +166,9 @@ const LazyCivicSlabsDrawer = lazyWithRetry(() =>
 const LazyDisasterModeDrawer = lazyWithRetry(() =>
   import("./components/DisasterModeDrawer").then((m) => ({ default: m.DisasterModeDrawer })),
 );
+const LazyForestDrawer = lazyWithRetry(() =>
+  import("./components/ForestDrawer").then((m) => ({ default: m.ForestDrawer })),
+);
 
 const LazyCitizenFinanceDrawer = lazyWithRetry(() =>
   import("./components/CitizenFinanceDrawer").then((m) => ({ default: m.CitizenFinanceDrawer })),
@@ -191,6 +194,7 @@ export const DISASTER_TRIAGE_LAYERS: Record<LayerId, boolean> = {
   universities: true,
   ecology: false,
   forests: false,
+  "forest-fires": true,
   festivals: false,
   "ai-cameras": false,
   dams: true,
@@ -223,6 +227,7 @@ export const INITIAL_LAYERS: Record<LayerId, boolean> = {
   universities: true,
   ecology: true,
   forests: true,
+  "forest-fires": true,
   festivals: true,
   "ai-cameras": true,
   dams: true,
@@ -501,7 +506,7 @@ export function App() {
   const [layersOpen, setLayersOpen] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth >= 900 : true,
   );
-  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | null>(() => {
+  const [rightSheet, setRightSheet] = useState<"almanac" | "about" | "narangamittayi" | "sitrep" | "slabs" | "disaster" | "finance" | "forest" | null>(() => {
     if (initialPermalink.view === "slabs") return "sitrep";
     if (initialPermalink.view === "almanac") return "finance";
     return initialPermalink.view ? initialPermalink.view : null;
@@ -538,6 +543,7 @@ export function App() {
   const slabsOpen = rightSheet === "slabs";
   const disasterOpen = rightSheet === "disaster";
   const financeOpen = rightSheet === "finance";
+  const forestOpen = rightSheet === "forest";
   const collapseLayersOnCompact = () => {
     if (typeof window !== "undefined" && window.innerWidth < 900) {
       layersOpenRef.current = false;
@@ -556,7 +562,7 @@ export function App() {
       engineRef.current?.clearFocusMarker();
     }
   }, []);
-  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance", initialTab?: "report" | "vigilance" | "antidrug" | "changes" | "welfare" | "pravasi") => {
+  const toggleRightSheet = (target: "almanac" | "about" | "narangamittayi" | "sitrep" | "finance" | "forest", initialTab?: "report" | "vigilance" | "antidrug" | "changes" | "welfare" | "pravasi") => {
     reverseAbortRef.current?.abort();
     const shouldSwitchAlmanacTab =
       target === "almanac" && rightSheet === "almanac" && initialTab !== undefined && initialTab !== almanacInitialTab;
@@ -2250,6 +2256,21 @@ export function App() {
 
         <button
           type="button"
+          onClick={() => toggleRightSheet("forest")}
+          aria-pressed={forestOpen}
+          title={lang === "ml" ? "വനം — കാട്ടുതീ (NASA FIRMS), തടി പെർമിറ്റ്, സംരക്ഷിത വനം & ഇക്കോടൂറിസം" : "Forest — Live Fire Hotspots (NASA FIRMS), TIMBER Analytics, Protected Areas & Ecotourism"}
+          className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[7px] border-0 px-1 py-1.5 text-[9.5px] font-semibold leading-tight transition-colors cursor-pointer active:scale-[0.97] ${
+            forestOpen
+              ? "bg-emerald-700 text-white"
+              : "bg-emerald-500/[0.09] dark:bg-transparent text-emerald-900 dark:text-[var(--ink-primary)] hover:bg-emerald-500/[0.18]"
+          }`}
+        >
+          <Trees className="h-3.5 w-3.5 shrink-0" />
+          <span className="max-w-full truncate">{lang === "ml" ? "വനം" : "Forest"}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => toggleRightSheet("almanac", "report")}
           aria-pressed={almanacOpen && almanacInitialTab === "report"}
           title={lang === "ml" ? "പരാതി നൽകുക, RTI" : "Fix & RTI — Civic Complaint Router & RTI"}
@@ -2422,6 +2443,21 @@ export function App() {
           >
             <Siren className={`h-[18px] w-[18px] shrink-0 ${disasterOpen ? "text-current" : "text-amber-700 dark:text-amber-400"}`} />
             <span className="whitespace-nowrap">{lang === "ml" ? "സുരക്ഷ" : "Safety"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleRightSheet("forest")}
+            aria-pressed={forestOpen}
+            title={lang === "ml" ? "വനം — കാട്ടുതീ, തടി പെർമിറ്റ് & ഇക്കോടൂറിസം" : "Forest — Fire Hotspots, TIMBER & Ecotourism"}
+            className={`flex w-full shrink-0 flex-col items-center justify-center gap-0.5 rounded-[9px] border-0 px-0.5 py-1.5 text-[7.5px] font-bold tracking-tight leading-none cursor-pointer touch-manipulation active:scale-[0.95] transition-colors ${
+              forestOpen
+                ? "bg-emerald-700 text-white shadow-sm"
+                : "bg-emerald-500/[0.11] dark:bg-white/[0.04] text-emerald-950 dark:text-emerald-300"
+            }`}
+          >
+            <Trees className={`h-[18px] w-[18px] shrink-0 ${forestOpen ? "text-current" : "text-emerald-700 dark:text-emerald-400"}`} />
+            <span className="whitespace-nowrap">{lang === "ml" ? "വനം" : "Forest"}</span>
           </button>
 
           <div className="my-0.5 w-full border-t border-black/10 dark:border-white/15" />
@@ -2804,6 +2840,34 @@ export function App() {
             />
           </Suspense>
         </DrawerErrorBoundary>
+      )}
+
+      {/* Forest, Live Fire Hotspots (NASA FIRMS), TIMBER BRAP 2026 & SFDA Ecotourism */}
+      {forestOpen && (
+        <aside
+          aria-label={lang === "ml" ? "കേരള വനം, കാട്ടുതീ & വന്യജീവി" : "Kerala Forest, Fire & Wildlife"}
+          className="atlas-sheet animate-sheet-left lg:animate-sheet-right fixed left-[64px] right-2 lg:left-auto lg:right-[82px] top-[56px] min-[900px]:top-[60px] bottom-2.5 lg:bottom-12 z-40 min-[900px]:z-30 flex lg:w-[416px] flex-col overflow-hidden rounded-[12px]"
+        >
+          <DrawerErrorBoundary lang={lang} onClose={() => setRightSheet(null)}>
+            <Suspense fallback={null}>
+              <LazyForestDrawer
+                lang={lang}
+                mapCenter={{ lon: cursor.lon, lat: cursor.lat }}
+                firesLayerVisible={visibleLayers["forest-fires"]}
+                onEnableFiresLayer={() => {
+                  if (!visibleLayers["forest-fires"]) handleToggleLayer("forest-fires");
+                }}
+                onFlyTo={(lon, lat, zoom = 12) => {
+                  engineRef.current?.flyTo(lon, lat, zoom);
+                  if (typeof window !== "undefined" && window.innerWidth < 900) {
+                    setRightSheet(null);
+                  }
+                }}
+                onClose={() => setRightSheet(null)}
+              />
+            </Suspense>
+          </DrawerErrorBoundary>
+        </aside>
       )}
 
       {/* Legacy Direct Slabs Fallback */}

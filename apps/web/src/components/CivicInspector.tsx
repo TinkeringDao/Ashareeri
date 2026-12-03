@@ -645,6 +645,7 @@ export function CivicInspector({
       entity.kind === "weather" ||
       entity.kind === "aircraft" ||
       entity.kind === "satellite" ||
+      entity.kind === "forest-fire" ||
       entity.kind === "train" ||
       entity.kind === "rail-station" ||
       entity.kind === "maritime-activity"
@@ -810,6 +811,10 @@ export function CivicInspector({
             : `Flight ${entity.callsign}`
           : entity.kind === "satellite"
             ? entity.name
+          : entity.kind === "forest-fire"
+            ? isMl
+              ? `${formatDistrictMl(entity.district)} താപ-തീ സൂചന`
+              : `${entity.district} Thermal Fire Hotspot`
           : entity.kind === "train"
             ? isMl
               ? `${entity.number} ${entity.nameMl}`
@@ -859,6 +864,10 @@ export function CivicInspector({
             ? isMl
               ? `തത്സമയ ഉപഗ്രഹം · NORAD #${entity.noradId} (${entity.orbitClass})`
               : `Live Orbital Pass · NORAD #${entity.noradId} (${entity.orbitClass})`
+          : entity.kind === "forest-fire"
+            ? isMl
+              ? `NASA FIRMS (${entity.sensor}) · ${entity.acqDate}`
+              : `NASA FIRMS (${entity.sensor}) · ${entity.acqDate}`
           : entity.kind === "train"
             ? isMl
               ? `${entity.category} · IST ടൈംടേബിൾ സ്ഥാനം`
@@ -948,6 +957,8 @@ export function CivicInspector({
           ? `https://globe.adsbexchange.com/?icao=${encodeURIComponent(entity.hex.toLowerCase())}`
           : entity.kind === "satellite"
             ? `https://www.n2yo.com/satellite/?s=${encodeURIComponent(String(entity.noradId))}`
+          : entity.kind === "forest-fire"
+            ? entity.sourceUrl || "https://fire.forest.kerala.gov.in/"
           : entity.kind === "train" || entity.kind === "rail-station"
             ? "https://enquiry.indianrail.gov.in/mntes/"
           : entity.kind === "maritime-activity"
@@ -984,6 +995,7 @@ export function CivicInspector({
             {entity.kind === "weather" && <CloudRain className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "aircraft" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "satellite" && <Radar className="h-3.5 w-3.5 shrink-0" />}
+            {entity.kind === "forest-fire" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {(entity.kind === "train" || entity.kind === "rail-station") && <TrainFront className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "maritime-activity" && <Radar className="h-3.5 w-3.5 shrink-0" />}
             {entity.kind === "airport" && <Plane className="h-3.5 w-3.5 shrink-0" />}
@@ -2498,6 +2510,37 @@ export function CivicInspector({
                         <dd className="m-0 text-[var(--ink-secondary)]">{entity.notes}</dd>
                       </div>
                     )}
+                  </dl>
+                )}
+
+                {entity.kind === "forest-fire" && (
+                  <dl className="m-0 grid grid-cols-2 gap-3">
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "ഉപഗ്രഹ സെൻസർ" : "Satellite Sensor"}</dt>
+                      <dd className="m-0 font-semibold">{entity.sensor}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "താപശക്തി (FRP)" : "Fire Radiative Power"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold text-amber-500">{entity.frpMw.toFixed(2)} MW</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "തീയതി & സമയം" : "Detected (UTC)"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">{entity.acqDate} · {entity.acqTimeUtc}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വിശ്വാസ്യത" : "Confidence / Pass"}</dt>
+                      <dd className="m-0 font-mono font-semibold uppercase">{entity.confidence} · {entity.daynight}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "താപനില (Bright)" : "Brightness Temp"}</dt>
+                      <dd className="tabular-nums m-0 font-mono font-semibold">{entity.brightnessK.toFixed(1)} K</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[11px] text-[var(--ink-muted)]">{isMl ? "വനം ഹെൽപ്പ്‌ലൈൻ" : "24×7 KFD Helpline"}</dt>
+                      <dd className="m-0 font-mono font-semibold">
+                        <a href="tel:18004254733" className="text-[var(--accent-primary)] underline">1800-425-4733</a>
+                      </dd>
+                    </div>
                   </dl>
                 )}
 

@@ -42,6 +42,7 @@ export type LayerId =
   | "universities"
   | "ecology"
   | "forests"
+  | "forest-fires"
   | "festivals"
   | "ai-cameras"
   | "dams"
@@ -976,6 +977,23 @@ export type SelectedEntity =
       district: string;
       year: string;
       material: string;
+      sourceUrl: string;
+      lon: number;
+      lat: number;
+    }
+  | {
+      kind: "forest-fire";
+      id: string;
+      name: string;
+      sensor: string;
+      satellite: string;
+      acqDate: string;
+      acqTimeUtc: string;
+      frpMw: number;
+      brightnessK: number;
+      confidence: "high" | "nominal" | "low";
+      daynight: string;
+      district: string;
       sourceUrl: string;
       lon: number;
       lat: number;

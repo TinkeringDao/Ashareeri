@@ -213,6 +213,8 @@ STAGE_CATALOG: dict[str, tuple[str, str, str]] = {
     "poi_photos": ("Open-Licensed POI Photo URL Index", "https://commons.wikimedia.org/", "verified_seed"),
     "civic_slabs": ("Statutory G.O.s, Police SCRB, VACB & CAG Audit Slabs", "https://niyamasabha.org/codes/bills-psd.htm", "live"),
     "satellites_omm": ("CelesTrak NORAD OMM Orbital Catalog (Starlink, ISRO, ISS, Weather, OneWeb)", "https://celestrak.org/NORAD/elements/", "live"),
+    "forest_fires": ("NASA FIRMS VIIRS 375m & MODIS Active Thermal Hotspots (7d)", "https://firms.modaps.eosdis.nasa.gov/", "live"),
+    "forest_telemetry": ("Kerala Forest Dept. TIMBER BRAP 2026 Live Analytics", "https://timber.forest.kerala.gov.in/app/user_analytics/", "live"),
 }
 
 
@@ -4140,7 +4142,10 @@ def main():
     c_for = rec.run_stage("forests", lambda: sync_forests_st_conflicts(geo_idx))
     c_photos = rec.run_stage("poi_photos", sync_poi_photos)
     c_slabs = rec.run_stage("civic_slabs", sync_statutory_civic_slabs)
+    from sync_forest_live import sync_forest_fires, sync_forest_telemetry
     c_sats = rec.run_stage("satellites_omm", sync_satellites_omm)
+    c_fires = rec.run_stage("forest_fires", lambda: sync_forest_fires(out_dir=OUT, districts=DISTRICTS_META, http_get_fn=http_get, geo_idx=geo_idx))
+    c_ftel = rec.run_stage("forest_telemetry", lambda: sync_forest_telemetry(out_dir=OUT, http_get_fn=http_get))
     assert_geospatial_integrity(geo_idx)
     manifest = rec.write_manifest(OUT / "sync-telemetry.json")
     now_utc = dt.datetime.now(dt.timezone.utc)
@@ -4196,6 +4201,8 @@ def main():
         "poi_photos": c_photos,
         "civic_slabs": c_slabs,
         "satellites_omm": c_sats,
+        "forest_fires": c_fires,
+        "forest_telemetry": c_ftel,
     }, pipeline_status=pipe_status)
     print(
         f"Sync telemetry recorded: {manifest['total_duration_ms']}ms across "
