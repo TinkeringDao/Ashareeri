@@ -449,6 +449,7 @@ describe("formatters & layman civic public seam", () => {
       universities: false,
       ecology: false,
       forests: false,
+      "forest-fires": true,
       festivals: false,
       "ai-cameras": false,
       dams: true,
@@ -738,12 +739,12 @@ describe("formatters & layman civic public seam", () => {
     expect(html).not.toContain("<script>");
   });
 
-  it("launches with 20 of 23 layers active (pwd-roads, kiifb-corridors and live-satellites off) and persists user toggles", () => {
+  it("launches with 21 of 24 layers active (pwd-roads, kiifb-corridors and live-satellites off) and persists user toggles", () => {
     const allKeys = Object.keys(INITIAL_LAYERS);
-    expect(allKeys).toHaveLength(23);
+    expect(allKeys).toHaveLength(24);
     const activeKeys = allKeys.filter((k) => INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
     const offKeys = allKeys.filter((k) => !INITIAL_LAYERS[k as keyof typeof INITIAL_LAYERS]);
-    expect(activeKeys).toHaveLength(20);
+    expect(activeKeys).toHaveLength(21);
     expect(offKeys.sort()).toEqual(["kiifb-corridors", "live-satellites", "pwd-roads"]);
 
     const mem = new Map<string, string>();

@@ -142,6 +142,7 @@ describe("OSINT maritime ship symbols", () => {
       ["dams-symbol", { is_mullaperiyar: false }, "icon-dam"],
       ["forests-symbol", { kind_sub: "st-settlement" }, "icon-forest-st"],
       ["forests-symbol", { kind_sub: "conflict-corridor" }, "icon-forest-conflict"],
+      ["forest-fires-symbol", {}, "icon-forest-fire"],
       ["forests-symbol", { kind_sub: "protected-area" }, "icon-forest"],
       ["landslides-symbol", {}, "icon-landslide"],
       ["landslides-dots", {}, "icon-landslide"],

@@ -30,6 +30,7 @@ export type MapIconId =
   | "icon-forest"
   | "icon-forest-st"
   | "icon-forest-conflict"
+  | "icon-forest-fire"
   | "icon-landslide"
   | "icon-kiifb-school"
   | "icon-kiifb-hospital"
@@ -103,6 +104,7 @@ export const REGISTERED_MAP_ICON_IDS: readonly MapIconId[] = [
   "icon-forest",
   "icon-forest-st",
   "icon-forest-conflict",
+  "icon-forest-fire",
   "icon-landslide",
   "icon-kiifb-school",
   "icon-kiifb-hospital",
@@ -162,6 +164,8 @@ export function resolvePoiHoverIconId(layerId: string, props: Record<string, unk
       if (sub === "encroachment-audit" || sub === "conflict-corridor") return "icon-forest-conflict";
       return "icon-forest";
     }
+    case "forest-fires-symbol":
+      return "icon-forest-fire";
     case "festivals-symbol":
       return String(props.category ?? "") === "Government Civic Event" ? "icon-civic-event" : "icon-festival-anim";
     case "public-industry-symbol": {
@@ -641,6 +645,14 @@ function getStaticSpecs(theme: ThemeMode): IconSpec[] {
         strokePath(ctx, "M12 7v5", 2.6);
         fillCircle(ctx, 12, 16.5, 1.3);
       },
+    },
+    {
+      id: "icon-forest-fire",
+      bg: isDark ? "#ef4444" : "#dc2626",
+      ring,
+      fg,
+      shape: "circle",
+      draw: (ctx) => strokePath(ctx, "M12 3c1.6 2.8 4.5 4.8 4.5 8.5a4.5 4.5 0 0 1-9 0c0-1.6.6-3 1.5-4.1.2 1.2 1 2 1.8 2.2C10.5 7.4 11 5 12 3z"),
     },
     {
       id: "icon-mullaperiyar-anim",

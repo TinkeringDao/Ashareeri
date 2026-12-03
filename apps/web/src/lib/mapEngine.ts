@@ -953,6 +953,7 @@ export class AshareeriMapEngine {
       ["festivals", "/data/festivals.geojson"],
       ["ecology", "/data/ecology.geojson"],
       ["forests", "/data/forests-kerala.geojson"],
+      ["forest-fires", "/data/forest-fires.geojson"],
       ["seamarks-kerala", "/data/seamarks-kerala.geojson"],
       ["public-industry", "/data/public-industry.geojson"],
       ["ksrtc", "/data/ksrtc-hubs.geojson"],
@@ -1508,6 +1509,43 @@ export class AshareeriMapEngine {
             "icon-forest",
           ],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 11, 0.86],
+          "icon-allow-overlap": true,
+        },
+      });
+    }
+
+    // 7b. Live NASA FIRMS VIIRS 375m & MODIS Thermal Fire Hotspots (7-Day Kerala Corridor)
+    this.ensureEmptyGeoJsonSource("forest-fires");
+    const fireVis = this.visibleLayers["forest-fires"] ? "visible" : "none";
+    if (!this.map.getLayer("forest-fires-halo")) {
+      this.map.addLayer({
+        id: "forest-fires-halo",
+        type: "circle",
+        source: "forest-fires",
+        layout: { visibility: fireVis },
+        paint: {
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 9, 10, 15, 13, 21],
+          "circle-color": [
+            "match",
+            ["get", "confidence"],
+            "high",
+            "#ef4444",
+            "#f97316",
+          ],
+          "circle-opacity": isDark ? 0.34 : 0.24,
+          "circle-blur": 0.65,
+        },
+      });
+    }
+    if (!this.map.getLayer("forest-fires-symbol")) {
+      this.map.addLayer({
+        id: "forest-fires-symbol",
+        type: "symbol",
+        source: "forest-fires",
+        layout: {
+          visibility: fireVis,
+          "icon-image": "icon-forest-fire",
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 6, 0.48, 10, 0.72, 13, 0.88],
           "icon-allow-overlap": true,
         },
       });
@@ -3180,6 +3218,7 @@ export class AshareeriMapEngine {
       "festivals-symbol",
       "ecology-symbol",
       "forests-symbol",
+      "forest-fires-symbol",
       "universities-symbol",
       "ai-cameras-symbol",
       "ai-cameras-dots",
@@ -3507,6 +3546,29 @@ export class AshareeriMapEngine {
           lon,
           lat,
         });
+      } else if (top.layer.id === "forest-fires-symbol") {
+        const confRaw = String(p.confidence ?? "nominal").toLowerCase();
+        const confidence: "high" | "nominal" | "low" =
+          confRaw === "high" ? "high" : confRaw === "low" ? "low" : "nominal";
+        const fireDistrict = String(p.district ?? "Kerala");
+        const fireDate = String(p.acq_date ?? "");
+        this.callbacks.onSelect({
+          kind: "forest-fire",
+          id: String(p.id ?? "fire"),
+          name: `${fireDistrict} Thermal Hotspot (${fireDate})`,
+          sensor: String(p.sensor ?? "NOAA-20 VIIRS 375m"),
+          satellite: String(p.satellite ?? "N20"),
+          acqDate: fireDate,
+          acqTimeUtc: String(p.acq_time_utc ?? ""),
+          frpMw: Number(p.frp_mw ?? 0),
+          brightnessK: Number(p.brightness_k ?? 0),
+          confidence,
+          daynight: String(p.daynight ?? "Day"),
+          district: fireDistrict,
+          sourceUrl: String(p.source_url ?? "https://fire.forest.kerala.gov.in/"),
+          lon,
+          lat,
+        });
       } else if (top.layer.id === "forests-symbol") {
         this.callbacks.onSelect({
           kind: "forest",
@@ -3723,6 +3785,7 @@ export class AshareeriMapEngine {
       "universities-symbol": { label: "University / Medical", color: "#1d4ed8" },
       "festivals-symbol": { label: "Civic Body", color: "#b45309" },
       "ecology-symbol": { label: "Ecology Hub", color: "#15803d" },
+      "forest-fires-symbol": { label: "NASA FIRMS Fire Hotspot", color: "#ef4444" },
       "public-industry-symbol": { label: "Public Industry", color: "#4338ca" },
       "kerala-weather-pills": { label: "Live Weather", color: "#0284c7" },
       "live-satellites-symbol": { label: "Live Satellite (SGP4)", color: "#38bdf8" },
@@ -4063,6 +4126,7 @@ export class AshareeriMapEngine {
       universities: ["universities-symbol"],
       ecology: ["ecology-symbol"],
       forests: ["forests-fill", "forests-outline", "forests-symbol"],
+      "forest-fires": ["forest-fires-halo", "forest-fires-symbol"],
       festivals: ["festivals-symbol"],
       "ai-cameras": ["ai-cameras-dots", "ai-cameras-symbol"],
       dams: ["dams-symbol"],

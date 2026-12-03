@@ -8,6 +8,7 @@ import {
   Construction,
   Droplets,
   Factory,
+  Flame,
   GraduationCap,
   Landmark,
   Layers,
@@ -114,6 +115,7 @@ const LAYER_GROUPS: LayerGroupDef[] = [
     labelMl: "വനം, അണക്കെട്ട് & ദുരന്തമേഖല",
     items: [
       { id: "forests", swatch: "#14532d", icon: Trees },
+      { id: "forest-fires", swatch: "#ef4444", icon: Flame },
       { id: "dams", swatch: "#5b2c7a", icon: Droplets },
       { id: "landslides", swatch: "#dc2626", icon: Mountain },
       { id: "ecology", swatch: "#1a6b3c", icon: Leaf },
