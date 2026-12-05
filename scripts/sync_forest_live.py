@@ -61,7 +61,7 @@ def sync_forest_fires(
                 continue
             if not (8.15 <= lat <= 12.85 and 74.8 <= lon <= 77.45):
                 continue
-            if geo_idx is not None and not geo_idx.is_inside_kerala(lon, lat):
+            if geo_idx is not None and not geo_idx.is_in_kerala(lon, lat):
                 if not any(abs(lat - float(d["lat"])) < 0.55 and abs(lon - float(d["lon"])) < 0.55 for d in districts):
                     continue
             acq_date = str(row.get("acq_date") or "").strip()
