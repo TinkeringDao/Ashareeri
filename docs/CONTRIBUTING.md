@@ -18,7 +18,7 @@ Whether you are contributing through a campus FOSS club (such as TinkerHub, ICFO
 | **Track D — MapLibre WebGL, Accessibility & Edge Engineering** | Frontend, graphics, mobile-web, and systems students | Improve keyboard navigation, screen-reader labels, low-bandwidth mobile performance, color-blind-safe cartography (`apps/web/`), or edge tests (`packages/compliance/`). |
 | **Track E — District Field-Check Verifiers & RTI Clinics** | Law students, NSS volunteers, and civil-engineering chapters | Help review blur-verified **Panoramax** street-level photos in your home district (`data/verifiers/VERIFIERS.json`) or improve statutory RTI Act Sec. 6(1) templates. |
 
-If your university team uses Ashareeri in academic coursework or publications, cite the repository via [`CITATION.cff`](CITATION.cff) (GitHub's **"Cite this repository"** button outputs formatted APA and BibTeX with permanent CERN Zenodo DOIs).
+If your university team uses Ashareeri in academic coursework or publications, cite the repository via [`CITATION.cff`](../CITATION.cff) (GitHub's **"Cite this repository"** button outputs formatted APA and BibTeX with permanent CERN Zenodo DOIs).
 
 ---
 
@@ -34,10 +34,10 @@ Because Ashareeri is a public-interest civic ledger, every issue and pull reques
    - Controlled factual enum tags only (`SURFACE_DAMAGED`, `UNPAVED`, `WORK_NOT_VISIBLE_AT_GPS`, `STREETLIGHT_OUT`, `WATERLOGGING`, `IN_PROGRESS`, `VERIFIED_INTACT`) with **zero free-text commentary**.
    - A geo-tagged (`<= 50 m`), EXIF-stripped, face- and license-plate-blurred photo hosted on an allowlisted **Panoramax** instance (`api.panoramax.xyz` or `panoramax.openstreetmap.fr`).
    - Cryptographically signed approvals from **at least 2 distinct registered District Verifiers** (the submitter cannot self-approve), plus automatic 48-hour pre-poll freeze in constituencies under `RPA 1951 § 126`.
-6. **Zero Secrets, Tracking Cookies, or Remote Fonts** — Never commit API keys, tokens, `.env` files, private LAN IPs, local workstation home-directory paths, third-party tracking SDKs/cookies, persistent browser identifiers, or remote third-party font CDNs (blocked by CI for GDPR compliance; all fonts must be local or system-hosted, and runtime crash/Web Vitals diagnostics must flow exclusively through the same-origin IP-stripping edge allowlist documented in [`LEGAL.md`](LEGAL.md) § 7). `Gitleaks` and `zizmor` scan every pull request.
+6. **Zero Secrets, Tracking Cookies, or Remote Fonts** — Never commit API keys, tokens, `.env` files, private LAN IPs, local workstation home-directory paths, third-party tracking SDKs/cookies, persistent browser identifiers, or remote third-party font CDNs (blocked by CI for GDPR compliance; all fonts must be local or system-hosted, and runtime crash/Web Vitals diagnostics must flow exclusively through the same-origin IP-stripping edge allowlist documented in [`LEGAL.md`](../LEGAL.md)). `Gitleaks` and `zizmor` scan every pull request.
 7. **Pin All GitHub Actions to 40-Character Commit SHAs** — Any workflow change under `.github/workflows/` must pin every `uses:` step to an immutable 40-character commit SHA (`# vX.Y.Z` comment) with `permissions: {}` at workflow root and `persist-credentials: false` on `actions/checkout`.
 
-Report security vulnerabilities or accidental PII exposures privately via [GitHub Private Security Advisories](https://github.com/TinkeringDao/Ashareeri/security/advisories/new) as documented in [`SECURITY.md`](SECURITY.md) — never in a public issue.
+Report security vulnerabilities or accidental PII exposures privately via [GitHub Private Security Advisories](https://github.com/TinkeringDao/Ashareeri/security/advisories/new) as documented in [`SECURITY.md`](https://github.com/TinkeringDao/.github/blob/main/SECURITY.md) — never in a public issue.
 
 ---
 
@@ -94,11 +94,11 @@ bun run build
 
 ## 4. Pull Request Checklist & Review Process
 
-1. **Follow [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) and [`LEGAL.md`](LEGAL.md)** across all code, comments, commit messages, and discussions.
+1. **Follow [`CODE_OF_CONDUCT.md`](https://github.com/TinkeringDao/.github/blob/main/CODE_OF_CONDUCT.md) and [`LEGAL.md`](../LEGAL.md)** across all code, comments, commit messages, and discussions.
 2. **Use Conventional Commits** for commit subjects and PR titles (`feat(web): ...`, `fix(data): ...`, `docs: ...`, `test(compliance): ...`, `ci: ...`). Keep each PR focused on one clear improvement.
-3. **Complete `.github/PULL_REQUEST_TEMPLATE.md`** citing primary `.gov.in` / `.nic.in` / open-data URLs, license compatibility, and your local test output.
+3. **Complete the pull request template** citing primary `.gov.in` / `.nic.in` / open-data URLs, license compatibility, and your local test output.
 4. **All Required Checks Must Pass (`ci` and `security`)** — Every commit in your PR must carry a verified cryptographic signature, pass `Gitleaks`, `zizmor`, `@ashareeri/compliance`, TypeScript strict checks, Vitest unit tests, and Vite production build. Approved pull requests squash-merge cleanly onto `main`.
 
 ### Inbound Licensing
 
-By submitting a contribution (code, documentation, translations, or curated public metadata) to Ashareeri, you confirm that the work is your original creation (or sourced exclusively from compatible open licenses documented in [`LEGAL.md`](LEGAL.md)) and agree that your contribution is licensed under the repository's [Apache License 2.0](LICENSE).
+By submitting a contribution (code, documentation, translations, or curated public metadata) to Ashareeri, you confirm that the work is your original creation (or sourced exclusively from compatible open licenses documented in [`LEGAL.md`](../LEGAL.md)) and agree that your contribution is licensed under the repository's [Apache License 2.0](../LICENSE).
