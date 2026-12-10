@@ -3088,6 +3088,10 @@ export class AshareeriMapEngine {
         return { icon, baseSize: lerp(6, 0.46, 11, 0.8) };
       case "forests-symbol":
         return { icon, baseSize: lerp(6, 0.5, 11, 0.86) };
+      case "forest-fires-symbol":
+        return { icon, baseSize: z < 10 ? lerp(6, 0.48, 10, 0.72) : lerp(10, 0.72, 13, 0.88) };
+      case "live-satellites-symbol":
+        return { icon, baseSize: z < 9 ? lerp(5, 0.56, 9, 0.8) : lerp(9, 0.8, 12, 0.96) };
       case "festivals-symbol":
         return { icon, baseSize: lerp(6, 0.5, 11, 0.84) };
       case "public-industry-symbol":

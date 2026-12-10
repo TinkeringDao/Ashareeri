@@ -12,7 +12,8 @@ from sync_forest_live import parse_timber_analytics_html, sync_forest_fires, wri
 
 class _StubGeoIdx:
     def is_in_kerala(self, lon: float, lat: float) -> bool:
-        return 8.2 <= lat <= 12.8 and 74.85 <= lon <= 77.4
+        # Thrissur (inside Kerala) -> True; Tiruppur/Mysuru (outside Kerala) -> False
+        return 8.2 <= lat <= 12.8 and 74.85 <= lon <= 76.85
 
 
 class TestSyncForestLive(unittest.TestCase):
@@ -20,8 +21,12 @@ class TestSyncForestLive(unittest.TestCase):
         csv_body = (
             "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,confidence,version,bright_ti5,frp,daynight\n"
             "10.52,76.21,332.5,0.4,0.4,2026-12-05,0815,N20,nominal,2.0NRT,280.1,4.2,D\n"
+            "11.113,77.004,340.0,0.4,0.4,2026-12-05,0815,N20,high,2.0NRT,285.0,9.5,D\n"
         ).encode("utf-8")
-        districts = [{"name": "Thrissur", "lat": 10.5276, "lon": 76.2144}]
+        districts = [
+            {"name": "Thrissur", "lat": 10.5276, "lon": 76.2144},
+            {"name": "Palakkad", "lat": 10.7867, "lon": 76.6548},
+        ]
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = pathlib.Path(tmp)
             cnt = sync_forest_fires(
@@ -32,6 +37,7 @@ class TestSyncForestLive(unittest.TestCase):
             )
             self.assertEqual(cnt, 1)
             fc = json.loads((out_dir / "forest-fires.geojson").read_text(encoding="utf-8"))
+            self.assertEqual(len(fc["features"]), 1)
             self.assertEqual(fc["features"][0]["properties"]["district"], "Thrissur")
 
     def test_parse_timber_analytics_html_and_fast_bundle(self) -> None:
