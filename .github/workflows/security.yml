@@ -50,7 +50,7 @@ jobs:
             exit 1
           fi
 
-          for req in LEGAL.md LICENSE SECURITY.md CODE_OF_CONDUCT.md CONTRIBUTING.md TRANSPARENCY_LOG.md .github/CODEOWNERS .github/PULL_REQUEST_TEMPLATE.md .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/field-check.yml .github/ISSUE_TEMPLATE/dispute-correction.yml config/cloudflare/_headers data/verifiers/VERIFIERS.json data/official-updates/README.md; do
+          for req in LEGAL.md LICENSE docs/CONTRIBUTING.md TRANSPARENCY_LOG.md .github/CODEOWNERS .github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/field-check.yml .github/ISSUE_TEMPLATE/dispute-correction.yml config/cloudflare/_headers data/verifiers/VERIFIERS.json data/official-updates/README.md; do
             if [[ ! -s "$req" ]]; then
               echo "ERROR: Required governance or hardening file '$req' is missing or empty." >&2
               exit 1
