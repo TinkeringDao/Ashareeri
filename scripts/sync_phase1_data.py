@@ -366,8 +366,39 @@ VERIFIED_COORDINATE_OVERRIDES: dict[str, tuple[float, float, str]] = {
     # Parassala MVD AI camera: upstream CSV had (8.31502, 77.12872) 620 m across TN border;
     # snap to Kaliyikkavila / Parassala MVD checkpost inside Parassala GP, Thiruvananthapuram.
     "KL-KEL-KMVD-50-AICS-01-1": (77.1365, 8.3396, "Thiruvananthapuram"),
-    # Malankara Dam (Muttom, Thodupuzha, Idukki): upstream feed had DMS-as-decimal 76.6250 (Kottayam).
-    "irrigation-4": (76.7439, 9.8528, "Idukki"),
+    # OSM waterway=dam ground-truth overrides for upstream KSEB/Irrigation rounded DMS coordinates:
+    "irrigation-4": (76.7439, 9.8528, "Idukki"),          # Malankara Dam (Muttom, Thodupuzha)
+    "irrigation-20": (75.60902, 11.97924, "Kannur"),      # Pazhassi Barrage (was 2,609 m off)
+    "irrigation-10": (76.53842, 10.98585, "Palakkad"),    # Kanjirappuzha Dam (was 2,202 m off)
+    "irrigation-18": (75.82332, 11.59655, "Kozhikode"),   # Kuttiyadi Dam (was 1,776 m off)
+    "irrigation-11": (76.79731, 10.62134, "Palakkad"),    # Meenkara Dam (was 1,362 m off)
+    "kseb-4": (75.95647, 11.67122, "Wayanad"),            # Banasura Sagar Dam (was 662 m off)
+    "irrigation-2": (77.06943, 8.95517, "Kollam"),        # Kallada / Parappar Dam (was 651 m off)
+    "irrigation-3": (76.87974, 9.32959, "Pathanamthitta"),# Maniyar Barrage (was 568 m off)
+    "irrigation-1": (77.14564, 8.53502, "Thiruvananthapuram"), # Neyyar Dam (was 516 m off)
+    "kseb-5": (76.73548, 10.32182, "Thrissur"),           # Sholayar Dam (was 469 m off)
+    # KIIFB upstream cross-district GIS errors (snapped to OSM town/harbour ground truth):
+    # Chettuva Fishing Harbour groyne (Thrissur) was placed 147 km north at Thalai Harbour (Kannur).
+    "FSH001-01-5": (76.04137, 10.50440, "Thrissur"),
+    # Malappuram coastal schools (Vallikunnu / Ariyalloor / Veliyamcode) stacked in Kozhikode.
+    "FSH002-08-9": (75.85693, 11.09451, "Malappuram"),
+    "FSH002-08-10": (75.85693, 11.09451, "Malappuram"),
+    "FSH002-08-12": (75.85693, 11.09451, "Malappuram"),
+    "FSH002-08-13": (75.85693, 11.09451, "Malappuram"),
+    "FSH002-08-14": (75.94922, 10.73115, "Malappuram"),
+    # Palakkad Forest Division solar-fence works (Agali/Sholayur/Pudussery/Dhoni/Mannarkkad) stacked in Wayanad.
+    "FOR001-01-4": (76.65476, 11.10571, "Palakkad"),
+    "FOR001-01-5": (76.65476, 11.10571, "Palakkad"),
+    "FOR001-01-6": (76.65476, 11.10571, "Palakkad"),
+    "FOR001-01-7": (76.65476, 11.10571, "Palakkad"),
+    "FOR001-01-16": (76.70415, 10.78443, "Palakkad"),
+    "FOR001-01-17": (76.70415, 10.78443, "Palakkad"),
+    "FOR001-01-18": (76.70415, 10.78443, "Palakkad"),
+    "FOR001-01-19": (76.70415, 10.78443, "Palakkad"),
+    "FOR001-01-23": (76.63037, 10.84463, "Palakkad"),
+    "FOR001-01-35": (76.45686, 10.99290, "Palakkad"),
+    "FOR001-01-36": (76.45686, 10.99290, "Palakkad"),
+    "FOR001-01-37": (76.45686, 10.99290, "Palakkad"),
 }
 
 
@@ -1258,6 +1289,8 @@ def _scrub_kiifb_features(features: list[dict], geo_idx: KeralaGeospatialIndex |
             continue
         rlon, rlat, rdist = reconciled
         p["district"] = rdist
+        if pid in VERIFIED_COORDINATE_OVERRIDES:
+            p["coord_source"] = "osm_verified_override"
         p["sector"] = classify_kiifb_sector(
             str(p.get("department") or ""),
             name,
@@ -1538,31 +1571,31 @@ def sync_universities():
     campuses = [
         # --- State Public & Statutory Universities (16) ---
         ("u-ku", "University of Kerala", "കേരള സർവകലാശാല", "State Public University", "Thiruvananthapuram", 8.5034, 76.9478, "https://www.keralauniversity.ac.in/", "150+ affiliated colleges · Senate House & Kariavattom campuses"),
-        ("u-ktu", "APJ Abdul Kalam Technological University (KTU)", "എ.പി.ജെ അബ്ദുൾ കലാം സാങ്കേതിക സർവകലാശാല", "State Technical University", "Thiruvananthapuram", 8.5458, 76.9062, "https://ktu.edu.in/", "Kerala's engineering & technology university (130+ affiliated colleges)"),
-        ("u-duk", "Digital University Kerala (KUDSIT)", "ഡിജിറ്റൽ യൂണിവേഴ്സിറ്റി കേരള", "State Digital University", "Thiruvananthapuram", 8.6238, 76.8758, "https://duk.ac.in/", "Technocity Pallipuram · AI, Cybersecurity, Geospatial & Electronics"),
+        ("u-ktu", "APJ Abdul Kalam Technological University (KTU)", "എ.പി.ജെ അബ്ദുൾ കലാം സാങ്കേതിക സർവകലാശാല", "State Technical University", "Thiruvananthapuram", 8.54140, 76.90587, "https://ktu.edu.in/", "Kerala's engineering & technology university (130+ affiliated colleges)"),
+        ("u-duk", "Digital University Kerala (KUDSIT)", "ഡിജിറ്റൽ യൂണിവേഴ്സിറ്റി കേരള", "State Digital University", "Thiruvananthapuram", 8.61639, 76.85259, "https://duk.ac.in/", "Technocity Pallipuram · AI, Cybersecurity, Geospatial & Electronics"),
         ("u-sngou", "Sree Narayana Guru Open University", "ശ്രീനാരായണഗുരു ഓപ്പൺ സർവകലാശാല", "State Open University", "Kollam", 8.8842, 76.6095, "https://sgou.ac.in/", "Kollam HQ · Statewide distance & open higher education"),
         ("u-mg", "Mahatma Gandhi University (MGU)", "മഹാത്മാഗാന്ധി സർവകലാശാല", "State Public University", "Kottayam", 9.6596, 76.5335, "https://www.mgu.ac.in/", "Athirampuzha campus · Central Kerala's primary affiliating university"),
         ("u-cusat", "Cochin University of Science & Technology (CUSAT)", "കൊച്ചിൻ ശാസ്ത്ര സാങ്കേതിക സർവകലാശാല", "State Science & Tech University", "Ernakulam", 10.0439, 76.3283, "https://cusat.ac.in/", "Thrikkakara & Lakeside campuses · Engineering, Marine, Law & Sciences"),
         ("u-nuals", "National University of Advanced Legal Studies (NUALS)", "നാഷണൽ യൂണിവേഴ്സിറ്റി ഓഫ് അഡ്വാൻസ്ഡ് ലീഗൽ സ്റ്റഡീസ്", "National Law University", "Ernakulam", 10.0457, 76.3422, "https://www.nuals.ac.in/", "Kalamassery · Kerala's public National Law University"),
         ("u-kufos", "Kerala University of Fisheries & Ocean Studies (KUFOS)", "കേരള ഫിഷറീസ് സമുദ്രപഠന സർവകലാശാല", "State Fisheries University", "Ernakulam", 9.8878, 76.3168, "https://kufos.ac.in/", "Panangad, Kochi · Fisheries, marine ecology & coastal science"),
-        ("u-ssus", "Sree Sankaracharya University of Sanskrit", "ശ്രീ ശങ്കരാചാര്യ സംസ്കൃത സർവകലാശാല", "State Public University", "Ernakulam", 10.1753, 76.4335, "https://ssus.ac.in/", "Kalady HQ · Sanskrit, Indian languages, humanities & arts"),
-        ("u-kau", "Kerala Agricultural University (KAU)", "കേരള കാർഷിക സർവകലാശാല", "State Agricultural University", "Thrissur", 10.5453, 76.2836, "https://kau.in/", "Vellanikkara HQ · Agricultural science, forestry & Krishi Vigyan Kendras"),
+        ("u-ssus", "Sree Sankaracharya University of Sanskrit", "ശ്രീ ശങ്കരാചാര്യ സംസ്കൃത സർവകലാശാല", "State Public University", "Ernakulam", 10.17075, 76.43909, "https://ssus.ac.in/", "Kalady HQ · Sanskrit, Indian languages, humanities & arts"),
+        ("u-kau", "Kerala Agricultural University (KAU)", "കേരള കാർഷിക സർവകലാശാല", "State Agricultural University", "Thrissur", 10.54881, 76.28145, "https://kau.in/", "Vellanikkara HQ · Agricultural science, forestry & Krishi Vigyan Kendras"),
         ("u-kuhs", "Kerala University of Health Sciences (KUHS)", "കേരള ആരോഗ്യ ശാസ്ത്ര സർവകലാശാല", "State Health University", "Thrissur", 10.6062, 76.2089, "https://kuhs.ac.in/", "Mulankunnathukavu · Affiliating medical, nursing, dental & pharmacy colleges"),
         ("u-kalamandalam", "Kerala Kalamandalam Deemed University", "കേരള കലാമണ്ഡലം", "Deemed Cultural University", "Thrissur", 10.7478, 76.2719, "https://kalamandalam.ac.in/", "Cheruthuruthy · Kathakali, Mohiniyattam, Koodiyattam & percussion arts"),
-        ("u-uoc", "University of Calicut", "കാലിക്കറ്റ് സർവകലാശാല", "State Public University", "Malappuram", 11.1342, 75.8951, "https://uoc.ac.in/", "Thenhipalam · Kerala's largest affiliating university by student enrollment"),
-        ("u-malayalam", "Thunchath Ezhuthachan Malayalam University", "തുഞ്ചത്തെഴുത്തച്ഛൻ മലയാളം സർവകലാശാല", "State Language University", "Malappuram", 10.8927, 75.9154, "https://malayalamuniversity.edu.in/", "Tirur · Malayalam linguistics, literature, heritage & media"),
+        ("u-uoc", "University of Calicut", "കാലിക്കറ്റ് സർവകലാശാല", "State Public University", "Malappuram", 11.13641, 75.89045, "https://uoc.ac.in/", "Thenhipalam · Kerala's largest affiliating university by student enrollment"),
+        ("u-malayalam", "Thunchath Ezhuthachan Malayalam University", "തുഞ്ചത്തെഴുത്തച്ഛൻ മലയാളം സർവകലാശാല", "State Language University", "Malappuram", 10.88326, 75.89488, "https://malayalamuniversity.edu.in/", "Tirur · Malayalam linguistics, literature, heritage & media"),
         ("u-kvasu", "Kerala Veterinary & Animal Sciences University (KVASU)", "കേരള വെറ്ററിനറി & അനിമൽ സയൻസസ് സർവകലാശാല", "State Veterinary University", "Wayanad", 11.5403, 76.0209, "https://kvasu.ac.in/", "Pookode, Wayanad · Veterinary medicine & dairy technology"),
-        ("u-kannur", "Kannur University", "കണ്ണൂർ സർവകലാശാല", "State Public University", "Kannur", 11.8698, 75.3774, "https://www.kannuruniversity.ac.in/", "Thavakkara HQ · Serving Kannur, Kasaragod & Mananthavady"),
+        ("u-kannur", "Kannur University", "കണ്ണൂർ സർവകലാശാല", "State Public University", "Kannur", 11.86750, 75.37443, "https://www.kannuruniversity.ac.in/", "Thavakkara HQ · Serving Kannur, Kasaragod & Mananthavady"),
 
         # --- Central Universities, Institutes of National Importance & National Research Campuses (10) ---
         ("u-nitc", "NIT Calicut (formerly Regional Engineering College / REC Calicut)", "എൻ.ഐ.ടി കോഴിക്കോട് (മുൻ ആർ.ഇ.സി കോഴിക്കോട്)", "Institute of National Importance", "Kozhikode", 11.3217, 75.9342, "https://nitc.ac.in/", "Chathamangalam · Est. 1961 as Regional Engineering College (REC) Calicut; upgraded to National Institute of Technology (INI)"),
-        ("u-iitpkd", "IIT Palakkad", "ഐ.ഐ.ടി പാലക്കാട്", "Institute of National Importance", "Palakkad", 10.8048, 76.7279, "https://iitpkd.ac.in/", "Nila & Sahyadri campuses · Premier Indian Institute of Technology"),
-        ("u-iimk", "IIM Kozhikode", "ഐ.ഐ.എം കോഴിക്കോട്", "Institute of National Importance", "Kozhikode", 11.2943, 75.8758, "https://iimk.ac.in/", "Kunnamangalam · Indian Institute of Management"),
+        ("u-iitpkd", "IIT Palakkad", "ഐ.ഐ.ടി പാലക്കാട്", "Institute of National Importance", "Palakkad", 10.80691, 76.72544, "https://iitpkd.ac.in/", "Nila & Sahyadri campuses · Premier Indian Institute of Technology"),
+        ("u-iimk", "IIM Kozhikode", "ഐ.ഐ.എം കോഴിക്കോട്", "Institute of National Importance", "Kozhikode", 11.29297, 75.87363, "https://iimk.ac.in/", "Kunnamangalam · Indian Institute of Management"),
         ("u-iiser", "IISER Thiruvananthapuram", "ഐസർ തിരുവനന്തപുരം", "Institute of National Importance", "Thiruvananthapuram", 8.6820, 77.1364, "https://www.iisertvm.ac.in/", "Vithura campus · Premier basic sciences research & BS-MS/PhD"),
         ("u-iist", "Indian Institute of Space Science and Technology (IIST)", "ഇന്ത്യൻ ഇൻസ്റ്റിറ്റ്യൂട്ട് ഓഫ് സ്പേസ് സയൻസ് ആൻഡ് ടെക്നോളജി (IIST)", "Central Deemed University (ISRO / Dept. of Space)", "Thiruvananthapuram", 8.6262, 77.0339, "https://www.iist.ac.in/", "Valiamala · Asia's first space university under ISRO & Department of Space, GoI"),
         ("u-iiitk", "Indian Institute of Information Technology (IIIT) Kottayam", "ഐ.ഐ.ഐ.ടി കോട്ടയം", "Institute of National Importance", "Kottayam", 9.7554, 76.6495, "https://www.iiitkottayam.ac.in/", "Valavoor, Pala · Public-private INI under Ministry of Education & Govt. of Kerala"),
         ("u-sctimst", "Sree Chitra Tirunal Institute for Medical Sciences & Technology (SCTIMST)", "ശ്രീചിത്ര തിരുനാൾ ഇൻസ്റ്റിറ്റ്യൂട്ട് ഓഫ് മെഡിക്കൽ സയൻസസ് & ടെക്നോളജി", "Institute of National Importance", "Thiruvananthapuram", 8.5206, 76.9264, "https://www.sctimst.ac.in/", "Medical College campus & Poojappura · Tertiary cardiology/neurology hospital & biomedical tech INI under DST, GoI"),
-        ("u-rgcb", "Rajiv Gandhi Centre for Biotechnology (RGCB)", "രാജീവ് ഗാന്ധി സെന്റർ ഫോർ ബയോടെക്നോളജി", "Central Public Research Institute", "Thiruvananthapuram", 8.5256, 76.9079, "https://rgcb.res.in/", "Jagathy & Akkulam · Autonomous life-sciences & molecular biology research institute under DBT, GoI"),
+        ("u-rgcb", "Rajiv Gandhi Centre for Biotechnology (RGCB)", "രാജീവ് ഗാന്ധി സെന്റർ ഫോർ ബയോടെക്നോളജി", "Central Public Research Institute", "Thiruvananthapuram", 8.49204, 76.96707, "https://rgcb.res.in/", "Jagathy & Akkulam · Autonomous life-sciences & molecular biology research institute under DBT, GoI"),
         ("u-niist", "CSIR-NIIST (National Institute for Interdisciplinary Science & Technology)", "സി.എസ്.ഐ.ആർ — എൻ.ഐ.ഐ.എസ്.ടി തിരുവനന്തപുരം", "Central Public Research Institute", "Thiruvananthapuram", 8.4700, 76.9929, "https://www.niist.res.in/", "Pappanamcode · Constituent CSIR national laboratory for materials, agro-processing & chemical sciences"),
         ("u-cuk", "Central University of Kerala (CUK)", "കേരള കേന്ദ്ര സർവകലാശാല", "Central University (GoI)", "Kasaragod", 12.3924, 75.0919, "https://www.cukerala.ac.in/", "Periye, Kasaragod · Central Government multidisciplinary campus"),
 
@@ -1663,11 +1696,11 @@ def sync_festivals():
         ("dev-tdb-hq", "Travancore Devaswom Board HQ", "തിരുവിതാംകൂർ ദേവസ്വം ബോർഡ് ആസ്ഥാനം", "Statutory Devaswom Board", "Thiruvananthapuram", "Statutory Body (1,248+ Temples)", "Active Authority", False, 8.5162, 76.9562, "Nanthancode HQ · Statutory board under Travancore-Cochin Hindu Religious Institutions Act 1950; accounts subject to Kerala High Court & Local Fund Audit.", "https://travancoredevaswomboard.org/"),
         ("dev-thrissur-pooram", "Vadakkunnathan Temple & Thrissur Pooram (Cochin Devaswom)", "വടക്കുന്നാഥൻ & തൃശ്ശൂർ പൂരം (കൊച്ചിൻ ദേവസ്വം)", "Statutory Devaswom & Civic Event", "Thrissur", "Next: Apr 17, 2027 (Medam)", "Statutory Devaswom", True, 10.5245, 76.2144, "Cochin Devaswom Board statutory venue (Thekkinkadu Maidan) · Fireworks subject to District Magistrate & PESO safety clearance (125 dB(AI) ceiling).", "https://cochindevaswomboard.org/"),
         ("dev-guruvayur", "Guruvayur Devaswom Board", "ഗുരുവായൂർ ദേവസ്വം ബോർഡ്", "Statutory Devaswom Board", "Thrissur", "Guruvayur Devaswom Act, 1978", "Active Authority", False, 10.5945, 76.0390, "Autonomous statutory Devaswom constituted under Kerala Act 14 of 1978; audited public institution managing Guruvayur Sri Krishna Temple, schools, and hospital.", "https://guruvayurdevaswom.in/"),
-        ("dev-koodalmanikyam", "Koodalmanikyam Devaswom", "കൂടൽമാണിക്യം ദേവസ്വം", "Statutory Devaswom Board", "Thrissur", "Koodalmanikyam Act, 2005", "Active Authority", False, 10.3489, 76.2134, "Irinjalakuda · Statutory Devaswom Board administered under Kerala Act 25 of 2005 with public audit disclosure.", "https://koodalmanikyam.com/"),
+        ("dev-koodalmanikyam", "Koodalmanikyam Devaswom", "കൂടൽമാണിക്യം ദേവസ്വം", "Statutory Devaswom Board", "Thrissur", "Koodalmanikyam Act, 2005", "Active Authority", False, 10.34636, 76.20341, "Irinjalakuda · Statutory Devaswom Board administered under Kerala Act 25 of 2005 with public audit disclosure.", "https://koodalmanikyam.com/"),
         ("dev-malabar-hq", "Malabar Devaswom Board HQ", "മലബാർ ദേവസ്വം ബോർഡ് ആസ്ഥാനം", "Statutory Devaswom Board", "Kozhikode", "Statutory HR&CE Board (1,400+ Temples)", "Active Authority", False, 11.2721, 75.7745, "Eranhipalam, Kozhikode · Statutory board overseeing North Kerala Devaswom temples & grants under the Madras HR&CE Act.", "https://malabardevaswom.kerala.gov.in/"),
         ("dev-kollam-asramam", "Asramam Temple & Kollam Pooram (Travancore Devaswom)", "ആശ്രാമം ക്ഷേത്രം & കൊല്ലം പൂരം (ദേവസ്വം)", "Statutory Devaswom & Civic Event", "Kollam", "Annual (Apr / Medam)", "Statutory Devaswom", True, 8.8942, 76.5973, "Asramam Sree Krishnaswamy Temple (Travancore Devaswom Board) & Kollam District Magistrate PESO-regulated public festival.", "https://travancoredevaswomboard.org/"),
         ("dev-arattupuzha", "Arattupuzha Temple & Pooram (Cochin Devaswom)", "ആറാട്ടുപുഴ ക്ഷേത്രം & പൂരം (കൊച്ചിൻ ദേവസ്വം)", "Statutory Devaswom", "Thrissur", "Annual (Mar–Apr / Meenam)", "Statutory Devaswom", True, 10.4314, 76.2130, "Arattupuzha Sree Sastha Temple under Cochin Devaswom Board administration.", "https://cochindevaswomboard.org/"),
-        ("civic-nehru-trophy", "Nehru Trophy Boat Race (Alappuzha District Admin)", "നെഹ്റു ട്രോഫി വള്ളംകളി (ജില്ലാ ഭരണകൂടം)", "Government Civic Event", "Alappuzha", "Annual (Aug / Chingam)", "Govt Administered", False, 9.5067, 76.3515, "Punnamada Lake · Organized by Nehru Trophy Boat Race Society chaired by the Alappuzha District Collector.", "https://nehrutrophy.nic.in/"),
+        ("civic-nehru-trophy", "Nehru Trophy Boat Race (Alappuzha District Admin)", "നെഹ്റു ട്രോഫി വള്ളംകളി (ജില്ലാ ഭരണകൂടം)", "Government Civic Event", "Alappuzha", "Annual (Aug / Chingam)", "Govt Administered", False, 9.50073, 76.35335, "Punnamada Lake · Organized by Nehru Trophy Boat Race Society chaired by the Alappuzha District Collector.", "https://nehrutrophy.nic.in/"),
         ("civic-cochin-carnival", "Cochin Carnival (Kochi Corp & District Admin)", "കൊച്ചിൻ കാർണിവൽ (കൊച്ചി കോർപറേഷൻ)", "Government Civic Event", "Ernakulam", "Dec 25 – Jan 1", "Govt Administered", True, 9.9658, 76.2421, "Fort Kochi Parade Ground · Public municipal/district civic festival coordinated with Kochi Corporation, Police & KMRL.", "https://ernakulam.nic.in/"),
     ]
     feats = [
@@ -1703,7 +1736,7 @@ def sync_airports_and_maritime():
     """
     airports = [
         ("air-trv", "Thiruvananthapuram International Airport", "തിരുവനന്തപുരം അന്താരാഷ്ട്ര വിമാനത്താവളം", "TRV", "VOTV", "International Airport (AAI / PPP)", "Thiruvananthapuram", 8.4821, 76.9201, "Kerala's first airport (1932) · 3,398 m runway · DGCA & Airports Authority of India regulatory oversight.", "https://www.aai.aero/"),
-        ("air-cok", "Cochin International Airport (CIAL)", "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം", "COK", "VOCI", "International Airport (GoK Public-Private CIAL)", "Ernakulam", 10.1520, 76.4019, "Nedumbassery · World's first fully solar-powered airport · Kerala's busiest international gateway (3,400 m runway).", "https://www.cial.aero/"),
+        ("air-cok", "Cochin International Airport (CIAL)", "കൊച്ചി അന്താരാഷ്ട്ര വിമാനത്താവളം", "COK", "VOCI", "International Airport (GoK Public-Private CIAL)", "Ernakulam", 10.15449, 76.39249, "Nedumbassery · World's first fully solar-powered airport · Kerala's busiest international gateway (3,400 m runway).", "https://www.cial.aero/"),
         ("air-ccj", "Calicut International Airport (Karipur)", "കോഴിക്കോട് അന്താരാഷ്ട്ര വിമാനത്താവളം", "CCJ", "VOCL", "International Airport (AAI)", "Malappuram", 11.1368, 75.9553, "Karipur · Tabletop runway operated directly by Airports Authority of India serving Malabar & Gulf corridors.", "https://www.aai.aero/en/airports/calicut"),
         ("air-cnn", "Kannur International Airport (KIAL)", "കണ്ണൂർ അന്താരാഷ്ട്ര വിമാനത്താവളം", "CNN", "VOKN", "International Airport (GoK Public-Private KIAL)", "Kannur", 11.9186, 75.5472, "Mattannur · 3,050 m runway serving North Kerala, Kasaragod & Kodagu.", "https://kannurairport.aero/"),
         ("air-garuda", "INS Garuda Naval Air Station", "ഐ.എൻ.എസ് ഗരുഡ നാവിക വിമാനത്താവളം", "—", "VOCC", "Indian Navy Air Station (Southern Naval Command)", "Ernakulam", 9.9462, 76.2724, "Willingdon Island, Kochi · Historic Southern Naval Command aviation base (restricted defence airfield).", "https://www.indiannavy.nic.in/"),
@@ -1732,14 +1765,14 @@ def sync_airports_and_maritime():
 
     maritime = [
         # Major & Minor Ports / Harbours
-        ("port-vizhinjam", "Vizhinjam International Seaport", "വിഴിഞ്ഞം അന്താരാഷ്ട്ര തുറമുഖം", "port", "Deepwater Transshipment Port", "VISL (GoK) / AVPPL PPP", "Thiruvananthapuram", 8.3788, 76.9882, "India's first dedicated deepwater container transshipment seaport (natural 20 m draft) along the East-West global shipping lane.", "https://www.vizhinjamport.in/"),
-        ("port-cochin", "Cochin Port & Vallarpadam ICTT", "കൊച്ചി തുറമുഖം & വല്ലാർപാടം", "port", "Major Port (Union Govt)", "Cochin Port Authority (MoPSW)", "Ernakulam", 9.9678, 76.2665, "Major Union Port at Willingdon Island & Vallarpadam International Container Transshipment Terminal, LNG terminal & Cruise berth.", "https://www.cochinport.gov.in/"),
-        ("port-kollam", "Kollam Port (Tangasseri)", "കൊല്ലം തുറമുഖം (തങ്കശ്ശേരി)", "port", "Minor Commercial Port", "Kerala Maritime Board", "Kollam", 8.8768, 76.5782, "Tangasseri · Coastal cargo, passenger cruises & integrated immigration check-post under Kerala Maritime Board.", "https://keralamaritimeboard.org/"),
+        ("port-vizhinjam", "Vizhinjam International Seaport", "വിഴിഞ്ഞം അന്താരാഷ്ട്ര തുറമുഖം", "port", "Deepwater Transshipment Port", "VISL (GoK) / AVPPL PPP", "Thiruvananthapuram", 8.37071, 76.99868, "India's first dedicated deepwater container transshipment seaport (natural 20 m draft) along the East-West global shipping lane.", "https://www.vizhinjamport.in/"),
+        ("port-cochin", "Cochin Port & Vallarpadam ICTT", "കൊച്ചി തുറമുഖം & വല്ലാർപാടം", "port", "Major Port (Union Govt)", "Cochin Port Authority (MoPSW)", "Ernakulam", 9.96482, 76.27213, "Major Union Port at Willingdon Island & Vallarpadam International Container Transshipment Terminal, LNG terminal & Cruise berth.", "https://www.cochinport.gov.in/"),
+        ("port-kollam", "Kollam Port (Tangasseri)", "കൊല്ലം തുറമുഖം (തങ്കശ്ശേരി)", "port", "Minor Commercial Port", "Kerala Maritime Board", "Kollam", 8.87759, 76.58359, "Tangasseri · Coastal cargo, passenger cruises & integrated immigration check-post under Kerala Maritime Board.", "https://keralamaritimeboard.org/"),
         ("port-neendakara", "Neendakara & Sakthikulangara Fishing Harbour", "നീണ്ടകര & ശക്തികുളങ്ങര മത്സ്യബന്ധന തുറമുഖം", "harbour", "Fishing Harbour", "Harbour Engineering Dept. (GoK)", "Kollam", 8.9383, 76.5416, "Ashtamudi estuary mouth · One of Kerala's largest marine fisheries landing centres & Coast Guard coastal watch zone.", "https://hed.kerala.gov.in/"),
         ("port-alappuzha", "Alappuzha Port Pier & Maritime Station", "ആലപ്പുഴ തുറമുഖം", "port", "Minor Port / Maritime Heritage", "Kerala Maritime Board", "Alappuzha", 9.4922, 76.3182, "Historic Arabian Sea port pier & coastal safety station administered by Kerala Maritime Board.", "https://keralamaritimeboard.org/"),
         ("port-munambam", "Munambam Fishing Harbour", "മുനമ്പം മത്സ്യബന്ധന തുറമുഖം", "harbour", "Fishing Harbour", "Harbour Engineering Dept. (GoK)", "Ernakulam", 10.1783, 76.1711, "Periyar estuary mouth at Vypeen north tip · Major trawl & deep-sea fishing harbour.", "https://hed.kerala.gov.in/"),
         ("port-ponnani", "Ponnani Port & Fishing Harbour", "പൊന്നാനി തുറമുഖം", "port", "Minor Port & Harbour", "Kerala Maritime Board", "Malappuram", 10.7834, 75.9154, "Bharathappuzha estuary · Minor port & coastal fisheries hub managed by Kerala Maritime Board.", "https://keralamaritimeboard.org/"),
-        ("port-beypore", "Beypore Port", "ബേപ്പൂർ തുറമുഖം", "port", "Minor Commercial Port", "Kerala Maritime Board", "Kozhikode", 11.1670, 75.8025, "Chaliyar River mouth · Primary Lakshadweep passenger & cargo gateway from Malabar + historic Uru shipbuilding yard.", "https://keralamaritimeboard.org/"),
+        ("port-beypore", "Beypore Port", "ബേപ്പൂർ തുറമുഖം", "port", "Minor Commercial Port", "Kerala Maritime Board", "Kozhikode", 11.16687, 75.80760, "Chaliyar River mouth · Primary Lakshadweep passenger & cargo gateway from Malabar + historic Uru shipbuilding yard.", "https://keralamaritimeboard.org/"),
         ("port-azhikkal", "Azhikkal Port", "അഴീക്കൽ തുറമുഖം", "port", "Minor Commercial Port", "Kerala Maritime Board", "Kannur", 11.9465, 75.3020, "Valapattanam River mouth · North Kerala coastal cargo & Malabar International Port development hub.", "https://keralamaritimeboard.org/"),
         ("port-kasaragod", "Kasaragod Coastal Harbour", "കാസർഗോഡ് തുറമുഖം", "harbour", "Fishing Harbour & Minor Port", "Kerala Maritime Board / HED", "Kasaragod", 12.4958, 74.9788, "Chandragiri estuary mouth · Northernmost Kerala coastal harbour and fisheries landing centre.", "https://keralamaritimeboard.org/"),
         # Kochi Water Metro (KMRL) Terminals
@@ -1751,7 +1784,7 @@ def sync_airports_and_maritime():
         ("wm-bolgatty", "Bolgatty Water Metro Terminal", "ബോൾഗാട്ടി വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 9.9912, 76.2755, "Bolgatty Island floating terminal serving Mulavukad & High Court loop.", "https://watermetro.co.in/"),
         ("wm-southchittoor", "South Chittoor Water Metro Terminal", "സൗത്ത് ചിറ്റൂർ വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 10.0335, 76.2738, "Northern backwater commuter link connecting Cheranalloor & Eloor islands.", "https://watermetro.co.in/"),
         ("wm-cheranalloor", "Cheranalloor Water Metro Terminal", "ചേരാനല്ലൂർ വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 10.0465, 76.2840, "Northern Kochi Water Metro terminal along Periyar distributary.", "https://watermetro.co.in/"),
-        ("wm-mattancherry", "Mattancherry Water Metro Terminal", "മട്ടാഞ്ചേരി വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 9.9575, 76.2570, "West Kochi heritage & commercial water-transit pontoon.", "https://watermetro.co.in/"),
+        ("wm-mattancherry", "Mattancherry Water Metro Terminal", "മട്ടാഞ്ചേരി വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 9.95889, 76.26058, "West Kochi heritage & commercial water-transit pontoon.", "https://watermetro.co.in/"),
         ("wm-willingdon", "Willingdon Island Water Metro", "വില്ലിംഗ്ടൺ ഐലൻഡ് വാട്ടർ മെട്രോ", "water-metro", "Kochi Water Metro (KMRL)", "Kochi Water Metro Ltd (KMRL)", "Ernakulam", 9.9540, 76.2710, "Port-zone transit terminal linking Willingdon Island to Fort Kochi & mainland.", "https://watermetro.co.in/"),
         # SWTD Public Boat Jetties
         ("jetty-alappuzha", "Alappuzha SWTD Main Boat Jetty", "ആലപ്പുഴ SWTD ബോട്ട് ജെട്ടി", "jetty", "Public Boat Jetty (SWTD)", "State Water Transport Dept. (GoK)", "Alappuzha", 9.4925, 76.3330, "Primary Kuttanad & Vembanad public ferry hub near KSRTC stand; runs daily budget services to Kottayam, Nedumudy & Kollam.", "https://swtd.kerala.gov.in/"),
@@ -1809,7 +1842,7 @@ def sync_public_industry_and_waste():
         ("psu-keltron", "KELTRON Equipment Complex (Karakulam)", "കെൽട്രോൺ (KELTRON)", "psu-factory", "State Electronics PSU", "Govt. of Kerala (Industries Dept. SLPE)", "Thiruvananthapuram", 8.5672, 77.0072, "State electronics PSU building defence sonar/space avionics, traffic AI systems & public IT hardware.", "https://keltron.org/"),
         ("psu-malabar-cements", "Malabar Cements Ltd (Walayar)", "മലബാർ സിമന്റ്സ് (വാളയാർ)", "psu-factory", "State PSU Factory", "Govt. of Kerala (Industries Dept. SLPE)", "Palakkad", 10.8482, 76.8355, "Walayar · Major state-owned cement plant supplying public infrastructure works.", "https://malabarcements.co.in/"),
         ("psu-kppl", "Kerala Paper Products Ltd (KPPL Velloor)", "കേരള പേപ്പർ പ്രോഡക്ട്സ് (വെള്ളൂർ)", "psu-factory", "State PSU Factory", "Govt. of Kerala (Industries Dept. SLPE)", "Kottayam", 9.8112, 76.4328, "Revived former Hindustan Newsprint plant taken over by Government of Kerala for newsprint & packaging paper production.", "https://kpplonline.in/"),
-        ("psu-ksdp", "Kerala State Drugs & Pharmaceuticals (KSDP)", "കേരള സ്റ്റേറ്റ് ഡ്രഗ്സ് & ഫാർമസ്യൂട്ടിക്കൽസ്", "psu-factory", "State Pharma PSU", "Govt. of Kerala (Industries Dept. SLPE)", "Alappuzha", 9.5382, 76.3315, "Kalavoor · State public pharmaceutical plant supplying essential medicines to KMSCL government hospitals.", "https://ksdp.co.in/"),
+        ("psu-ksdp", "Kerala State Drugs & Pharmaceuticals (KSDP)", "കേരള സ്റ്റേറ്റ് ഡ്രഗ്സ് & ഫാർമസ്യൂട്ടിക്കൽസ്", "psu-factory", "State Pharma PSU", "Govt. of Kerala (Industries Dept. SLPE)", "Alappuzha", 9.55434, 76.32715, "Kalavoor · State public pharmaceutical plant supplying essential medicines to KMSCL government hospitals.", "https://ksdp.co.in/"),
         ("psu-fact", "FACT — Fertilisers & Chemicals Travancore (Central PSU)", "ഫാക്ട് (FACT) ഉദ്യോഗമണ്ഡൽ", "psu-factory", "Central PSU Factory", "Central PSU (Ministry of Chemicals & Fertilizers)", "Ernakulam", 10.0714, 76.3016, "Udyogamandal & Ambalamedu · Major Union public sector fertilizer complex monitored by KSPCB Periyar air/water stations.", "https://fact.co.in/"),
         ("psu-csl", "Cochin Shipyard Limited (Central PSU)", "കൊച്ചിൻ ഷിപ്പ്‌യാർഡ് ലിമിറ്റഡ്", "psu-factory", "Central PSU Shipyard", "Central PSU (Ministry of Ports, Shipping & Waterways)", "Ernakulam", 9.9554, 76.2904, "Perumanoor, Kochi · India's premier public sector shipbuilding & ship-repair yard (aircraft carrier INS Vikrant & Water Metro vessels).", "https://cochinshipyard.in/"),
         # Public Solar Farms & Renewable Energy Parks (KSEB / ANERT / NTPC / CIAL)
@@ -1990,16 +2023,16 @@ def sync_ksrtc_network():
 
     hubs = [
         ("ksrtc-tvm", "Thampanoor KSRTC Central Bus Terminal", "തമ്പാനൂർ കെ.എസ്.ആർ.ടി.സി സെൻട്രൽ സ്റ്റാൻഡ്", "Thiruvananthapuram", 8.4876, 76.9522, "State HQ central depot & Swift interstate hub (Superfast, Minnal, Garuda, Low-Floor AC & City Electric buses)."),
-        ("ksrtc-klm", "Kollam KSRTC Bus Depot", "കൊല്ലം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Kollam", 8.8886, 76.5872, "Asramam Link Road · Major NH-66 & MC Road depot linked directly to Kollam SWTD Boat Jetty."),
-        ("ksrtc-pta", "Pathanamthitta KSRTC Depot (Pamba Hub)", "പത്തനംതിട്ട കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Pathanamthitta", 9.2651, 76.7875, "Primary Sabarimala pilgrimage Nilakkal–Pamba chain service & central Travancore hub."),
+        ("ksrtc-klm", "Kollam KSRTC Bus Depot", "കൊല്ലം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Kollam", 8.89104, 76.58514, "Asramam Link Road · Major NH-66 & MC Road depot linked directly to Kollam SWTD Boat Jetty."),
+        ("ksrtc-pta", "Pathanamthitta KSRTC Depot (Pamba Hub)", "പത്തനംതിട്ട കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Pathanamthitta", 9.26699, 76.78948, "Primary Sabarimala pilgrimage Nilakkal–Pamba chain service & central Travancore hub."),
         ("ksrtc-alp", "Alappuzha KSRTC Bus Station", "ആലപ്പുഴ കെ.എസ്.ആർ.ടി.സി സ്റ്റാൻഡ്", "Alappuzha", 9.4932, 76.3340, "Adjacent to Alappuzha SWTD Main Boat Jetty — coastal NH-66 & Kuttanad intermodal bus-boat hub."),
-        ("ksrtc-ktm", "Kottayam KSRTC Central Depot", "കോട്ടയം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Kottayam", 9.5912, 76.5205, "MC Road central Travancore & High Range (Kumily/Idukki/Sabarimala) bus interchange."),
-        ("ksrtc-idk", "Thodupuzha / Idukki KSRTC High-Range Hub", "തൊടുപുഴ കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Idukki", 9.8959, 76.7184, "High-range Idukki ghat & interstate Tamil Nadu corridor hub."),
+        ("ksrtc-ktm", "Kottayam KSRTC Central Depot", "കോട്ടയം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Kottayam", 9.58581, 76.52344, "MC Road central Travancore & High Range (Kumily/Idukki/Sabarimala) bus interchange."),
+        ("ksrtc-idk", "Thodupuzha / Idukki KSRTC High-Range Hub", "തൊടുപുഴ കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Idukki", 9.89448, 76.71562, "High-range Idukki ghat & interstate Tamil Nadu corridor hub."),
         ("ksrtc-ekm", "Ernakulam KSRTC & Vyttila Mobility Hub", "എറണാകുളം / വൈറ്റില മൊബിലിറ്റി ഹബ്", "Ernakulam", 9.9672, 76.3186, "Kerala's busiest intermodal terminal integrating KSRTC Swift, Kochi Metro Rail & Kochi Water Metro."),
         ("ksrtc-tsr", "Thrissur KSRTC Bus Station", "തൃശ്ശൂർ കെ.എസ്.ആർ.ടി.സി സ്റ്റാൻഡ്", "Thrissur", 10.5175, 76.2102, "Central Kerala NH-544 & Guruvayur / Palakkad / Kozhikode long-distance hub."),
-        ("ksrtc-pkd", "Palakkad KSRTC Bus Stand", "പാലക്കാട് കെ.എസ്.ആർ.ടി.സി സ്റ്റാൻഡ്", "Palakkad", 10.7745, 76.6525, "Primary interstate Palakkad Gap hub connecting Coimbatore, Bengaluru & Salem corridors."),
-        ("ksrtc-mlp", "Malappuram / Perinthalmanna KSRTC Hub", "മലപ്പുറം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Malappuram", 11.0432, 76.0825, "Malabar inland highway & Nilambur–Gudalur interstate corridor depot."),
-        ("ksrtc-kzd", "Kozhikode KSRTC Modern Bus Terminal (Mavoor Rd)", "കോഴിക്കോട് കെ.എസ്.ആർ.ടി.സി ടെർമിനൽ", "Kozhikode", 11.2572, 75.7885, "Flagship Malabar KSRTC Swift hub connecting Wayanad, Mysuru, Bengaluru & NH-66."),
+        ("ksrtc-pkd", "Palakkad KSRTC Bus Stand", "പാലക്കാട് കെ.എസ്.ആർ.ടി.സി സ്റ്റാൻഡ്", "Palakkad", 10.76716, 76.64946, "Primary interstate Palakkad Gap hub connecting Coimbatore, Bengaluru & Salem corridors."),
+        ("ksrtc-mlp", "Malappuram / Perinthalmanna KSRTC Hub", "മലപ്പുറം കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Malappuram", 11.04255, 76.08007, "Malabar inland highway & Nilambur–Gudalur interstate corridor depot."),
+        ("ksrtc-kzd", "Kozhikode KSRTC Modern Bus Terminal (Mavoor Rd)", "കോഴിക്കോട് കെ.എസ്.ആർ.ടി.സി ടെർമിനൽ", "Kozhikode", 11.25940, 75.78255, "Flagship Malabar KSRTC Swift hub connecting Wayanad, Mysuru, Bengaluru & NH-66."),
         ("ksrtc-wyd", "Kalpetta / Sulthan Bathery KSRTC Hub", "കൽപ്പറ്റ കെ.എസ്.ആർ.ടി.സി ഡിപ്പോ", "Wayanad", 11.6105, 76.0822, "Wayanad hill depot serving Thamarassery Ghat, Mysuru & Bengaluru interstate services."),
         ("ksrtc-knr", "Kannur KSRTC Bus Terminal", "കണ്ണൂർ കെ.എസ്.ആർ.ടി.സി ടെർമിനൽ", "Kannur", 11.8726, 75.3712, "North Malabar NH-66, Kodagu/Virajpet & Mangaluru interstate bus hub."),
         ("ksrtc-ksd", "Kasaragod KSRTC Bus Station", "കാസർഗോഡ് കെ.എസ്.ആർ.ടി.സി സ്റ്റാൻഡ്", "Kasaragod", 12.5015, 74.9896, "Northernmost Kerala depot serving Kasaragod–Mangaluru & coastal NH-66 services."),
@@ -2122,8 +2155,9 @@ def sync_dams(geo_idx: KeralaGeospatialIndex | None = None):
                     "date": scrub_text(latest.get("date") if isinstance(latest, dict) else ""),
                     "remarks": clean_remarks(latest.get("remarks") if isinstance(latest, dict) else ""),
                     "source_url": "https://sdma.kerala.gov.in/dam-water-level/",
+                    **({"coord_source": "osm_verified_override"} if did in VERIFIED_COORDINATE_OVERRIDES else {}),
                 },
-                "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
+                "geometry": {"type": "Point", "coordinates": [round(lon, 5), round(lat, 5)]},
             })
     (OUT / "dams.geojson").write_text(
         json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":"))
@@ -2402,19 +2436,19 @@ def sync_seamarks_lighthouses():
     Seamarks layer is visibly rich at every zoom level alongside OpenSeaMap buoys.
     """
     lighthouses = [
-        ("lh-vizhinjam", "Vizhinjam Lighthouse", "വിഴിഞ്ഞം ലൈറ്റ്ഹൗസ്", "Thiruvananthapuram", 8.3834, 76.9794, "36 m red-and-white banded coastal beacon overlooking Kovalam & Vizhinjam Deepwater Port approach."),
-        ("lh-tangasseri", "Tangasseri Lighthouse", "തങ്കശ്ശേരി ലൈറ്റ്ഹൗസ്", "Kollam", 8.8787, 76.5653, "41 m historic 1902 coastal lighthouse guiding Kollam Port & Ashtamudi approaches."),
-        ("lh-alappuzha", "Alappuzha Lighthouse", "ആലപ്പുഴ ലൈറ്റ്ഹൗസ്", "Alappuzha", 9.4910, 76.3186, "1862 heritage coastal lighthouse operated by DGLL (Ministry of Ports, Shipping & Waterways)."),
-        ("lh-vypeen", "Cochin / Vypeen Lighthouse", "വൈപ്പിൻ / കൊച്ചി ലൈറ്റ്ഹൗസ്", "Ernakulam", 9.9746, 76.2248, "46 m primary port-approach beacon guiding vessels into Cochin Port & Vallarpadam ICTT channel."),
-        ("lh-azhikode", "Azhikode Lighthouse", "അഴീക്കോട് ലൈറ്റ്ഹൗസ്", "Thrissur", 10.1932, 76.1618, "Periyar estuary north beacon guiding Munambam fishing harbour & coastal traffic."),
-        ("lh-chetwai", "Chetwai Lighthouse", "ചേറ്റുവ ലൈറ്റ്ഹൗസ്", "Thrissur", 10.5256, 76.0285, "Central Kerala DGLL coastal navigation beacon."),
-        ("lh-ponnani", "Ponnani Lighthouse", "പൊന്നാനി ലൈറ്റ്ഹൗസ്", "Malappuram", 10.7798, 75.9154, "Bharathappuzha river-mouth lighthouse aiding Ponnani Port & coastal fishing craft."),
-        ("lh-beypore", "Beypore Lighthouse", "ബേപ്പൂർ ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.1636, 75.8022, "Chaliyar estuary beacon guiding Beypore Port & Lakshadweep vessels."),
-        ("lh-kozhikode", "Kozhikode Lighthouse", "കോഴിക്കോട് ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.2528, 75.7720, "Historic Malabar coast beacon at Kozhikode Beach."),
-        ("lh-kadalur", "Kadalur Point Lighthouse", "കടലൂർ പോയിന്റ് ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.4675, 75.6368, "1907 DGLL headland lighthouse north of Koyilandy warning vessels of offshore reefs."),
-        ("lh-kannur", "Kannur Lighthouse", "കണ്ണൂർ ലൈറ്റ്ഹൗസ്", "Kannur", 11.8565, 75.3672, "Payyambalam / Fort St. Angelo DGLL lighthouse serving North Malabar coast."),
-        ("lh-mountdilli", "Mount Dilli (Ezhimala) Lighthouse", "ഏഴിമല ലൈറ്റ്ഹൗസ്", "Kannur", 12.0172, 75.2025, "Prominent headland navigation beacon near Indian Naval Academy, Ezhimala."),
-        ("lh-kasaragod", "Kasaragod Lighthouse", "കാസർഗോഡ് ലൈറ്റ്ഹൗസ്", "Kasaragod", 12.4955, 74.9822, "Northern Kerala coastal navigation beacon under DGLL."),
+        ("lh-vizhinjam", "Vizhinjam Lighthouse", "വിഴിഞ്ഞം ലൈറ്റ്ഹൗസ്", "Thiruvananthapuram", 8.38289, 76.97965, "36 m red-and-white banded coastal beacon overlooking Kovalam & Vizhinjam Deepwater Port approach."),
+        ("lh-tangasseri", "Tangasseri Lighthouse", "തങ്കശ്ശേരി ലൈറ്റ്ഹൗസ്", "Kollam", 8.88063, 76.56599, "41 m historic 1902 coastal lighthouse guiding Kollam Port & Ashtamudi approaches."),
+        ("lh-alappuzha", "Alappuzha Lighthouse", "ആലപ്പുഴ ലൈറ്റ്ഹൗസ്", "Alappuzha", 9.49390, 76.32095, "1862 heritage coastal lighthouse operated by DGLL (Ministry of Ports, Shipping & Waterways)."),
+        ("lh-vypeen", "Cochin / Vypeen Lighthouse", "വൈപ്പിൻ / കൊച്ചി ലൈറ്റ്ഹൗസ്", "Ernakulam", 9.99841, 76.22151, "46 m primary port-approach beacon guiding vessels into Cochin Port & Vallarpadam ICTT channel."),
+        ("lh-azhikode", "Azhikode Lighthouse", "അഴീക്കോട് ലൈറ്റ്ഹൗസ്", "Thrissur", 10.20333, 76.15768, "Periyar estuary north beacon guiding Munambam fishing harbour & coastal traffic."),
+        ("lh-chetwai", "Chetwai Lighthouse", "ചേറ്റുവ ലൈറ്റ്ഹൗസ്", "Thrissur", 10.55393, 76.01733, "Central Kerala DGLL coastal navigation beacon."),
+        ("lh-ponnani", "Ponnani Lighthouse", "പൊന്നാനി ലൈറ്റ്ഹൗസ്", "Malappuram", 10.77793, 75.91694, "Bharathappuzha river-mouth lighthouse aiding Ponnani Port & coastal fishing craft."),
+        ("lh-beypore", "Beypore Lighthouse", "ബേപ്പൂർ ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.15820, 75.80585, "Chaliyar estuary beacon guiding Beypore Port & Lakshadweep vessels."),
+        ("lh-kozhikode", "Kozhikode Lighthouse", "കോഴിക്കോട് ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.25844, 75.76917, "Historic Malabar coast beacon at Kozhikode Beach."),
+        ("lh-kadalur", "Kadalur Point Lighthouse", "കടലൂർ പോയിന്റ് ലൈറ്റ്ഹൗസ്", "Kozhikode", 11.46902, 75.63722, "1907 DGLL headland lighthouse north of Koyilandy warning vessels of offshore reefs."),
+        ("lh-kannur", "Kannur Lighthouse", "കണ്ണൂർ ലൈറ്റ്ഹൗസ്", "Kannur", 11.86048, 75.35592, "Payyambalam / Fort St. Angelo DGLL lighthouse serving North Malabar coast."),
+        ("lh-mountdilli", "Mount Dilli (Ezhimala) Lighthouse", "ഏഴിമല ലൈറ്റ്ഹൗസ്", "Kannur", 12.00716, 75.20193, "Prominent headland navigation beacon near Indian Naval Academy, Ezhimala."),
+        ("lh-kasaragod", "Kasaragod Lighthouse", "കാസർഗോഡ് ലൈറ്റ്ഹൗസ്", "Kasaragod", 12.50546, 74.97310, "Northern Kerala coastal navigation beacon under DGLL."),
     ]
     feats = [
         {

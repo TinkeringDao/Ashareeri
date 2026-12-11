@@ -1,12 +1,22 @@
+import json
+import tempfile
 import unittest
 from pathlib import Path
 import sys
+from unittest.mock import patch
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-from sync_phase1_data import KeralaGeospatialIndex, classify_kiifb_sector, pt_in_ring  # noqa: E402
+import sync_phase1_data  # noqa: E402
+from sync_phase1_data import (  # noqa: E402
+    CANONICAL_DISTRICT_MAP,
+    KeralaGeospatialIndex,
+    VERIFIED_COORDINATE_OVERRIDES,
+    classify_kiifb_sector,
+    pt_in_ring,
+)
 
 
 def _rect_ring(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
@@ -225,6 +235,72 @@ class KeralaGeospatialAccuracyTests(unittest.TestCase):
             classify_kiifb_sector("Public Works Department", "Neyyar Dam Road - BC Overlay", "KRFB", "PWD015-14"),
             "road",
         )
+
+    def test_verified_coordinate_overrides_within_kerala_bounds(self) -> None:
+        valid_districts = set(CANONICAL_DISTRICT_MAP.values())
+        self.assertGreaterEqual(len(VERIFIED_COORDINATE_OVERRIDES), 28)
+        for eid, (lon, lat, dist) in VERIFIED_COORDINATE_OVERRIDES.items():
+            self.assertTrue(74.80 <= lon <= 77.50, f"Override {eid} lon out of Kerala bounds: {lon}")
+            self.assertTrue(8.18 <= lat <= 12.80, f"Override {eid} lat out of Kerala bounds: {lat}")
+            self.assertIn(dist, valid_districts, f"Override {eid} non-canonical district: {dist}")
+
+    def test_reconcile_applies_osm_overrides_for_dams_and_kiifb_cross_district_bugs(self) -> None:
+        # Chettuva Fishing Harbour (Thrissur) previously misplaced 147 km north in Kannur
+        chettuva = self.geo.reconcile_point(
+            lon=75.51260,
+            lat=11.72407,
+            declared_district="Thrissur",
+            text_hint="Chettuva Fishing Harbour",
+            entity_id="FSH001-01-5",
+        )
+        self.assertEqual(chettuva, (76.04137, 10.50440, "Thrissur"))
+
+        # Pazhassi Barrage (Kannur) snapped to OSM waterway=dam wall
+        pazhassi = self.geo.reconcile_point(
+            lon=75.62750,
+            lat=11.99420,
+            declared_district="Kannur",
+            text_hint="Pazhassi (Barrage)",
+            entity_id="irrigation-20",
+        )
+        self.assertEqual(pazhassi, (75.60902, 11.97924, "Kannur"))
+
+    def test_curated_static_poi_generators_emit_valid_kerala_coords_and_unique_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_out = Path(tmpdir)
+            with patch.object(sync_phase1_data, "OUT", tmp_out):
+                sync_phase1_data.sync_universities()
+                sync_phase1_data.sync_festivals()
+                sync_phase1_data.sync_airports_and_maritime()
+                sync_phase1_data.sync_public_industry_and_waste()
+                sync_phase1_data.sync_seamarks_lighthouses()
+
+            expected_files = (
+                "universities.geojson",
+                "festivals.geojson",
+                "airports.geojson",
+                "maritime.geojson",
+                "public-industry.geojson",
+                "seamarks-kerala.geojson",
+            )
+            for fname in expected_files:
+                fc = json.loads((tmp_out / fname).read_text(encoding="utf-8"))
+                feats = fc.get("features", [])
+                self.assertGreater(len(feats), 0, f"{fname} emitted zero features")
+                seen_ids: set[str] = set()
+                for feat in feats:
+                    props = feat.get("properties") or {}
+                    fid = str(props.get("id") or "")
+                    self.assertTrue(fid, f"{fname} feature missing id")
+                    self.assertNotIn(fid, seen_ids, f"{fname} duplicate id: {fid}")
+                    seen_ids.add(fid)
+                    geom = feat.get("geometry") or {}
+                    if geom.get("type") == "Point":
+                        lon, lat = geom["coordinates"][:2]
+                        self.assertTrue(
+                            74.80 <= lon <= 77.50 and 8.18 <= lat <= 12.80,
+                            f"{fname}:{fid} out of Kerala bounds: ({lat}, {lon})",
+                        )
 
 
 if __name__ == "__main__":
