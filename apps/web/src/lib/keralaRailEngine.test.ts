@@ -61,6 +61,30 @@ describe("Kerala Rail Tracks & IST Scheduled Train Interpolation seam", () => {
     }
   });
 
+  it("keeps every rail leg path anchored within 50 m of its snapped station coordinates", () => {
+    const byCode = new Map(KERALA_RAIL_STATIONS.map((s) => [s.code, s]));
+    const haversineMeters = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)));
+    };
+    for (const [key, pts] of Object.entries(KERALA_RAIL_LEG_PATHS)) {
+      const [c1, c2] = key.split("-");
+      const s1 = byCode.get(c1!);
+      const s2 = byCode.get(c2!);
+      expect(s1).toBeDefined();
+      expect(s2).toBeDefined();
+      const [lonStart, latStart] = pts[0]!;
+      const [lonEnd, latEnd] = pts[pts.length - 1]!;
+      expect(haversineMeters(s1!.lat, s1!.lon, latStart, lonStart)).toBeLessThanOrEqual(50);
+      expect(haversineMeters(s2!.lat, s2!.lon, latEnd, lonEnd)).toBeLessThanOrEqual(50);
+    }
+  });
+
   it("maps active Kerala stations to official institutional GRP Railway PS & RPF Divisional Control landlines", () => {
     const ktym = getKeralaRailSecurityInfo("KTYM");
     expect(ktym.grpLandline).toBe("0481-2562628");

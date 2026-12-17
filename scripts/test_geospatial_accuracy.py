@@ -238,7 +238,7 @@ class KeralaGeospatialAccuracyTests(unittest.TestCase):
 
     def test_verified_coordinate_overrides_within_kerala_bounds(self) -> None:
         valid_districts = set(CANONICAL_DISTRICT_MAP.values())
-        self.assertGreaterEqual(len(VERIFIED_COORDINATE_OVERRIDES), 28)
+        self.assertGreaterEqual(len(VERIFIED_COORDINATE_OVERRIDES), 48)
         for eid, (lon, lat, dist) in VERIFIED_COORDINATE_OVERRIDES.items():
             self.assertTrue(74.80 <= lon <= 77.50, f"Override {eid} lon out of Kerala bounds: {lon}")
             self.assertTrue(8.18 <= lat <= 12.80, f"Override {eid} lat out of Kerala bounds: {lat}")
@@ -265,23 +265,49 @@ class KeralaGeospatialAccuracyTests(unittest.TestCase):
         )
         self.assertEqual(pazhassi, (75.60902, 11.97924, "Kannur"))
 
+        # Agency-HQ cross-district stacking overrides (e.g. Kathiroor Kannur hostel placed in Kollam)
+        kathiroor = self.geo.reconcile_point(
+            lon=77.11274,
+            lat=9.09318,
+            declared_district="Kollam",
+            text_hint="Electrification of Post Metric Hostel at Kadiroor in Kannur District",
+            entity_id="SCD002-04-29",
+        )
+        self.assertEqual(kathiroor, (75.54180, 11.79247, "Kannur"))
+
+        ramanattukara = self.geo.reconcile_point(
+            lon=76.93931,
+            lat=8.48526,
+            declared_district="Thiruvananthapuram",
+            text_hint="WORK NEAR HOME FACILITY AT KINFRA PARK, RAMANATTUKARA, KOZHIKODE",
+            entity_id="PEA001-01",
+        )
+        self.assertEqual(ramanattukara, (75.86436, 11.17942, "Kozhikode"))
+
     def test_curated_static_poi_generators_emit_valid_kerala_coords_and_unique_ids(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_out = Path(tmpdir)
-            with patch.object(sync_phase1_data, "OUT", tmp_out):
+            with (
+                patch.object(sync_phase1_data, "OUT", tmp_out),
+                patch.object(sync_phase1_data, "http_get", side_effect=RuntimeError("offline unit test")),
+            ):
                 sync_phase1_data.sync_universities()
+                sync_phase1_data.sync_ecology()
                 sync_phase1_data.sync_festivals()
                 sync_phase1_data.sync_airports_and_maritime()
                 sync_phase1_data.sync_public_industry_and_waste()
                 sync_phase1_data.sync_seamarks_lighthouses()
+                sync_phase1_data.sync_ksrtc_network()
 
             expected_files = (
                 "universities.geojson",
+                "ecology.geojson",
                 "festivals.geojson",
                 "airports.geojson",
                 "maritime.geojson",
                 "public-industry.geojson",
                 "seamarks-kerala.geojson",
+                "ksrtc-hubs.geojson",
             )
             for fname in expected_files:
                 fc = json.loads((tmp_out / fname).read_text(encoding="utf-8"))
