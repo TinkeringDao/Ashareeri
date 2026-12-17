@@ -1035,6 +1035,9 @@ export default defineConfig({
     __ASHAREERI_RELEASE__: JSON.stringify(resolveReleaseVersion()),
   },
   plugins: [react(), tailwindcss(), keralaPwdProxyPlugin()],
+  worker: {
+    format: "es",
+  },
   build: {
     chunkSizeWarningLimit: 1150,
     rollupOptions: {
