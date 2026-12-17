@@ -85,7 +85,11 @@ def sync_forest_fires(
             else:
                 confidence = "nominal"
             daynight = "Day" if str(row.get("daynight") or "D").upper() == "D" else "Night"
-            district = nearest_kerala_district(lat, lon, districts)
+            district: str | None = None
+            if geo_idx is not None and hasattr(geo_idx, "locate_lsgi_district"):
+                district, _ = geo_idx.locate_lsgi_district(lon, lat)
+            if not district:
+                district = nearest_kerala_district(lat, lon, districts)
             fid = f"fire-{acq_date}-{acq_time}-{len(features) + 1}"
             features.append(
                 {
