@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import type * as GeoJSON from "geojson";
 import * as maplibregl from "maplibre-gl";
 import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
