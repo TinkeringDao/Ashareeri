@@ -4,10 +4,10 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Bug,
+  Code2,
   Droplets,
   Factory,
   Gauge,
-  Github,
   Globe2,
   Landmark,
   Leaf,
@@ -1356,7 +1356,7 @@ export function CivicAlmanac({
             <section className="px-4 py-3.5 space-y-2.5">
               <div>
                 <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[var(--ink-primary)]">
-                  <Github className="h-4 w-4 text-[var(--accent-primary)]" />
+                  <Code2 className="h-4 w-4 text-[var(--accent-primary)]" />
                   {isMl ? "നിർദേശങ്ങളും പിഴവുകളും രേഖപ്പെടുത്താം" : "Suggest an Idea or Report a Problem"}
                 </div>
                 <p className="m-0 mt-0.5 text-[11px] text-[var(--ink-secondary)]">
