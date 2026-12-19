@@ -44,3 +44,6 @@ Thumbs.db
 *.swo
 .vscode/
 .idea/
+.promptfoo/
+evals/results.*
+proofs/.lake/

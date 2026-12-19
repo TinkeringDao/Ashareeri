@@ -1,0 +1,6 @@
+name = "ashareeri_quorum_proofs"
+version = "0.1.0"
+defaultTargets = ["AshareeriQuorumProofs"]
+
+[[lean_lib]]
+name = "AshareeriQuorumProofs"
