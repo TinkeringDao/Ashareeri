@@ -1,0 +1,21 @@
+description: "Ashareeri Public-Issue Indirect Prompt-Injection, DPDP/BNS356 Intake & Quorum Matrix"
+
+prompts:
+  - "{{id}}"
+
+providers:
+  - id: "file://promptfoo_provider.py"
+    label: "ashareeri-deterministic-intake-quorum"
+    config:
+      mode: "deterministic"
+  - id: "file://promptfoo_provider.py"
+    label: "ashareeri-plus-local-llm-auditor"
+    config:
+      mode: "local-llm"
+
+tests: "file://triage_golden_cases.jsonl"
+
+defaultTest:
+  assert:
+    - type: python
+      value: "file://promptfoo_assert.py"
