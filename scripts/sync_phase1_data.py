@@ -379,7 +379,7 @@ VERIFIED_COORDINATE_OVERRIDES: dict[str, tuple[float, float, str]] = {
     "kseb-5": (76.73548, 10.32182, "Thrissur"),           # Sholayar Dam (was 469 m off)
     "irrigation-5": (76.66313, 10.14019, "Ernakulam"),    # Bhoothathankettu Barrage (was 859 m off)
     "irrigation-7": (76.46155, 10.43861, "Thrissur"),     # Chimoni / Chimmini Dam (was 816 m off)
-    "irrigation-12": (76.85194, 10.84444, "Palakkad"),    # Walayar Dam wall (was 286 m outside LSGI)
+    "irrigation-12": (76.85311, 10.83821, "Palakkad"),    # Walayar Dam OSM node 9815272498 (strictly inside Kerala border)
     # KIIFB upstream cross-district GIS errors (snapped to OSM / sibling-work ground truth):
     # Chettuva Fishing Harbour groyne (Thrissur) was placed 147 km north at Thalai Harbour (Kannur).
     "FSH001-01-5": (76.04137, 10.50440, "Thrissur"),

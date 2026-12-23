@@ -265,6 +265,16 @@ class KeralaGeospatialAccuracyTests(unittest.TestCase):
         )
         self.assertEqual(pazhassi, (75.60902, 11.97924, "Kannur"))
 
+        # Walayar Dam (Palakkad) snapped to OSM node 9815272498 strictly inside Kerala state border
+        walayar = self.geo.reconcile_point(
+            lon=76.85194,
+            lat=10.84444,
+            declared_district="Palakkad",
+            text_hint="Walayar",
+            entity_id="irrigation-12",
+        )
+        self.assertEqual(walayar, (76.85311, 10.83821, "Palakkad"))
+
         # Agency-HQ cross-district stacking overrides (e.g. Kathiroor Kannur hostel placed in Kollam)
         kathiroor = self.geo.reconcile_point(
             lon=77.11274,
