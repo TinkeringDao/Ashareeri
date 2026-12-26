@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "lucide-react": "^1.83.0",
-    "maplibre-gl": "^6.22.0",
+    "maplibre-gl": "^6.23.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "satellite.js": "7.2.0"
