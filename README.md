@@ -118,6 +118,10 @@ bun run typecheck && bun run test && bun run build
 - [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md) — Civic Daylight and Tactical OSINT tokens and color-blind-safe palette.
 - [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) · [`CITATION.cff`](CITATION.cff) · [`TRANSPARENCY_LOG.md`](TRANSPARENCY_LOG.md) · [`LEGAL.md`](LEGAL.md)
 
+## Contributors
+
+- **Eldhose ([@Vikk20](https://github.com/Vikk20))** — SLDC Kerala sync timeout fix ([#156](https://github.com/TinkeringDao/Ashareeri/pull/156))
+
 ---
 
 *Maintained by **[TinkeringDao Labs](https://tinkeringdao.dev)** (`hello@tinkeringdao.dev`) under [`Apache-2.0`](LICENSE). Independent, non-commercial, non-partisan open-source software; not affiliated with the Government of Kerala or the Government of India.*
