@@ -3286,6 +3286,10 @@ KERALA_CITIZEN_PORTALS = [
 ]
 
 
+# sldckerala.com often takes about 20 s to start answering.
+SLDC_TIMEOUT_S = 45
+
+
 def parse_sldc_peak_demand_html(html: str) -> dict[str, object]:
     """Parses the SLDC Kerala "Others" page (index.php?id=9) for the previous day's maximum
     demand and the monthly / all-time records. All MW values are SLDC's 30-minute maximum
@@ -3348,7 +3352,7 @@ def parse_sldc_peak_demand_html(html: str) -> dict[str, object]:
 def fetch_sldc_peak_demand() -> dict[str, object] | None:
     """Fetches the previous day's Kerala maximum demand (MW) and records from SLDC Kerala."""
     try:
-        html = http_get("https://sldckerala.com/index.php?id=9", timeout=10).decode("utf-8", errors="ignore")
+        html = http_get("https://sldckerala.com/index.php?id=9", timeout=SLDC_TIMEOUT_S).decode("utf-8", errors="ignore")
     except Exception as exc:
         print(f"WARN: SLDC Kerala peak demand fetch failed ({exc})")
         return None
@@ -3486,7 +3490,7 @@ def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
         return float(m.group(0)) if m else None
 
     try:
-        gen_html = http_get("https://sldckerala.com/index.php?id=1", timeout=10).decode("utf-8", errors="ignore")
+        gen_html = http_get("https://sldckerala.com/index.php?id=1", timeout=SLDC_TIMEOUT_S).decode("utf-8", errors="ignore")
         for r in re.findall(r"<tr[^>]*>(.*?)</tr>", gen_html, re.S | re.I):
             cells = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", r, re.S | re.I)]
             cells = [c for c in cells if c]
@@ -3514,7 +3518,7 @@ def fetch_sldc_kerala_grid(now_utc: dt.datetime) -> dict[str, object]:
         print(f"WARN: SLDC Kerala generation fetch failed ({exc})")
 
     try:
-        stg_html = http_get("https://sldckerala.com/index.php?id=7", timeout=10).decode("utf-8", errors="ignore")
+        stg_html = http_get("https://sldckerala.com/index.php?id=7", timeout=SLDC_TIMEOUT_S).decode("utf-8", errors="ignore")
         storage = parse_sldc_storage_html(stg_html)
         result.update({k: v for k, v in storage.items() if v is not None})
         if storage["hydro_storage_pct"] is not None:
